@@ -3,6 +3,7 @@
 // para que os saldos batam com os que você já via. Funções puras: recebem dados e
 // devolvem resultados, sem acessar banco nem tela, o que facilita testar.
 import { monthKey as localMonthKey, today as localToday } from './dates';
+import { isBusinessDay, nextBusinessDay } from './businessDays';
 
 // Converte datas do app para Date no fuso LOCAL.
 // "2026-10-01" com new Date() vira meia-noite em UTC = 21h do dia 30/09 no Brasil,
@@ -17,9 +18,6 @@ const byDate = key => (a, b) => toDate(a[key]) - toDate(b[key]);
 const DAY = 86400000;
 // Número do dia no calendário (ignora a hora). Usar Date.UTC evita erro no horário de verão.
 const dayNumber = d => Math.round(Date.UTC(d.getFullYear(), d.getMonth(), d.getDate()) / DAY);
-// Dias de calendário COMPLETOS entre duas datas. Antes era Math.round da diferença em horas:
-// um aporte de hoje, olhado depois do meio-dia, já ganhava 1 dia de juros (0,54 dia → 1).
-const daysBetween = (a, b) => dayNumber(b) - dayNumber(a);
 
 export const brl = (value = 0) => new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' }).format(Number(value) || 0);
 export const usd = (value = 0) => `US$ ${Number(value || 0).toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
@@ -105,14 +103,35 @@ export function effectiveRate(bucket = {}) {
   const type = bucket.rate_type || 'custom';
   const base = Number(bucket.base_rate || 0);
   if (type === 'fed') return round(Math.max(0, base - Number(bucket.management_fee ?? 0.4)));
-  if (type === 'cdi') return round((base * Number(bucket.cdi_percentage ?? 100)) / 100);
+  if (type === 'cdi') return cdiAnnualRate(base, bucket.cdi_percentage ?? 100);
   return round(base);
+}
+// Taxa anual de um "% do CDI". O banco aplica o percentual sobre o CDI de CADA DIA ÚTIL, não sobre a
+// taxa anual: 121% de 13,65% a.a. = 16,74% a.a. (antes o app fazia 13,65 × 1,21 = 16,52%).
+export function cdiAnnualRate(cdi, percentage = 100) {
+  const daily = (Math.pow(1 + (Number(cdi) || 0) / 100, 1 / 252) - 1) * ((Number(percentage) || 0) / 100);
+  return round((Math.pow(1 + daily, 252) - 1) * 100);
+}
+// Linha do histórico de taxas. Em "% do CDI" marca que a taxa já foi calculada pelo fator diário.
+export const rateEntry = (bucket, start_date) => ({
+  rate: effectiveRate(bucket),
+  start_date,
+  ...((bucket.rate_type || 'custom') === 'cdi' ? { cdi_daily: true } : {})
+});
+// Linhas antigas de "% do CDI" (antes de 2026-11-30) guardavam CDI × %. Recalcula pelo fator diário,
+// usando o % do CDI do bucket para descobrir o CDI daquela época.
+function fixLegacyCdi(bucket, h) {
+  if ((bucket.rate_type || 'custom') !== 'cdi' || h.cdi_daily) return h;
+  const percentage = Number(h.cdi_percentage ?? bucket.cdi_percentage ?? 100);
+  if (!percentage) return h;
+  // O CDI tem 2 casas: 16,52 / 1,21 = 13,6529… → 13,65.
+  return { ...h, rate: cdiAnnualRate(round((Number(h.rate) * 100) / percentage), percentage), cdi_daily: true };
 }
 export function rateHistory(bucket = {}) {
   const history = Array.isArray(bucket.rate_history) ? bucket.rate_history : [];
-  if (history.length) return [...history].sort(byDate('start_date'));
+  if (history.length) return history.map(h => fixLegacyCdi(bucket, h)).sort(byDate('start_date'));
   const start = (bucket.created_date || localToday()).slice(0, 10);
-  return [{ rate: effectiveRate(bucket), start_date: start }];
+  return [rateEntry(bucket, start)];
 }
 
 // Histórico de taxas depois de editar o bucket (lápis). A taxa nova vale a partir de `start`
@@ -123,7 +142,7 @@ export function rateHistoryAfterEdit(current = {}, data = {}, start = localToday
   const history = rateHistory(current);
   const last = history[history.length - 1];
   if (round(eff) === round(last.rate)) return null;
-  return [...history.filter(h => h.start_date !== start), { rate: eff, start_date: start }].sort(byDate('start_date'));
+  return [...history.filter(h => h.start_date !== start), rateEntry({ ...current, ...data }, start)].sort(byDate('start_date'));
 }
 
 // ---------- Saldos dos buckets ----------
@@ -144,65 +163,60 @@ export function bucketContributions(bucketId, records = [], extras = [], withdra
   return [...monthly, ...avulsos, ...saques].sort(byDate('date'));
 }
 
-// Juros compostos DIÁRIOS: saldo *= (1 + taxa/100/365) ^ dias, trocando de taxa
-// quando o histórico muda e somando cada movimento na sua data.
-export function realBalance(bucket, contributions = [], asOf = new Date()) {
-  const asOfDate = toDate(asOf);
-  const contribs = contributions.filter(c => toDate(c.date) <= asOfDate).map(c => ({ date: toDate(c.date), amount: Number(c.amount) || 0 }));
-  const contributed = round(contribs.reduce((sum, c) => sum + c.amount, 0));
-  if (!contribs.length) return { balance: 0, contributed: 0, yield: 0 };
+// ---------- Rendimento ----------
+// Como o bucket conta os dias de rendimento:
+//  - 'business' (dias úteis): CDI, Selic, Tesouro, CDB, cofrinhos. Rende 1/252 da taxa anual por dia útil;
+//    sábado, domingo e feriado nacional não rendem.
+//  - 'calendar' (dias corridos): rende 1/365 da taxa anual todo dia. Padrão do dólar (Wise Rende+).
+export const DAY_COUNTS = { business: 'Dias úteis (CDI, Selic, Tesouro, CDB)', calendar: 'Todo dia, inclusive fim de semana' };
+export const dayCount = (bucket = {}) => bucket.day_count || (bucket.rate_type === 'fed' ? 'calendar' : 'business');
+
+// Fator de crescimento do bucket entre o primeiro movimento e `end`, dia a dia.
+// A taxa é ANUAL EFETIVA: o fator de um dia é (1 + taxa)^(1/252) ou (1 + taxa)^(1/365), e um ano
+// inteiro rende exatamente a taxa. Antes o app usava (1 + taxa/365) por dia, e 16,52% a.a. virava 17,96%.
+// O rendimento de um dia é creditado NA VIRADA para ele, sobre o dinheiro que estava lá antes dos
+// movimentos do dia, com a taxa do dia anterior.
+// Devolve growth(data, valor) = quanto 1 real lançado nessa data vale em `end`.
+//  - aporte em fim de semana ou feriado só começa a render no próximo dia útil;
+//  - saque em fim de semana ou feriado sai ANTES do crédito do próximo dia útil (não leva rendimento).
+function growthFor(bucket, start, end) {
   const history = rateHistory(bucket);
+  const business = dayCount(bucket) === 'business';
+  const perYear = business ? 252 : 365;
   const rateAt = d => {
     let rate = history[0].rate;
     for (const h of history) if (toDate(h.start_date) <= d) rate = h.rate;
     return rate;
   };
-  const events = new Set([asOfDate.getTime()]);
-  contribs.forEach(c => events.add(c.date.getTime()));
-  history.forEach(h => {
-    const d = toDate(h.start_date);
-    if (d <= asOfDate) events.add(d.getTime());
-  });
-  const sorted = [...events].sort((a, b) => a - b);
-  let balance = 0,
-    prev = null;
-  for (const t of sorted) {
-    const cur = new Date(t);
-    if (prev) {
-      const days = daysBetween(prev, cur);
-      if (days > 0) balance *= Math.pow(1 + rateAt(prev) / 100 / 365, days);
-    }
-    contribs
-      .filter(c => c.date.getTime() === t)
-      .forEach(c => {
-        balance += c.amount;
-      });
-    prev = cur;
+  const index = new Map();
+  let day = new Date(start.getFullYear(), start.getMonth(), start.getDate());
+  const last = new Date(end.getFullYear(), end.getMonth(), end.getDate());
+  let value = 1;
+  index.set(dayNumber(day), value);
+  while (day < last) {
+    const prev = day;
+    day = new Date(day.getFullYear(), day.getMonth(), day.getDate() + 1);
+    if (!business || isBusinessDay(day)) value *= Math.pow(1 + rateAt(prev) / 100, 1 / perYear);
+    index.set(dayNumber(day), value);
   }
-  return { balance: round(balance), contributed, yield: round(balance - contributed) };
+  const at = d => index.get(dayNumber(d)) ?? value; // depois de `end` não rende mais
+  return (date, amount) => {
+    const d = toDate(date);
+    const from = business && amount > 0 ? nextBusinessDay(d) : d;
+    return dayNumber(from) > dayNumber(last) ? 1 : value / at(from);
+  };
 }
 
-function compoundWithHistory(principal, startDate, endDate, history) {
-  if (startDate >= endDate || !history.length) return principal;
-  let balance = principal;
-  const sorted = [...history].sort(byDate('start_date'));
-  const points = [startDate];
-  for (const h of sorted) {
-    const d = toDate(h.start_date);
-    if (d > startDate && d < endDate) points.push(d);
-  }
-  points.push(endDate);
-  for (let i = 0; i < points.length - 1; i++) {
-    const from = points[i],
-      to = points[i + 1];
-    const days = daysBetween(from, to);
-    if (days > 0) {
-      let rate = sorted[0].rate;
-      for (const h of sorted) if (toDate(h.start_date) <= from) rate = h.rate;
-      balance *= Math.pow(1 + rate / 100 / 365, days);
-    }
-  }
-  return balance;
+// Saldo de um bucket em reais: cada movimento cresce da data dele até `asOf`.
+export function realBalance(bucket, contributions = [], asOf = new Date()) {
+  const asOfDate = toDate(asOf);
+  const contribs = contributions.filter(c => toDate(c.date) <= asOfDate).map(c => ({ date: toDate(c.date), amount: Number(c.amount) || 0 }));
+  const contributed = round(contribs.reduce((sum, c) => sum + c.amount, 0));
+  if (!contribs.length) return { balance: 0, contributed: 0, yield: 0 };
+  const first = contribs.reduce((min, c) => (c.date < min ? c.date : min), contribs[0].date);
+  const growth = growthFor(bucket, first, asOfDate);
+  const balance = contribs.reduce((sum, c) => sum + c.amount * growth(c.date, c.amount), 0);
+  return { balance: round(balance), contributed, yield: round(balance - contributed) };
 }
 
 // Bucket em dólar: cada aporte vira US$ pela cotação do dia, rende em US$,
@@ -212,17 +226,18 @@ export function dollarRealBalance(bucket, contributions = [], currentRate, asOf 
   const contribs = contributions.filter(c => toDate(c.date) <= asOfDate);
   const contributed = round(contribs.reduce((s, c) => s + Number(c.amount || 0), 0));
   if (!contribs.length) return { balance: 0, contributed: 0, yield: 0, exchange: 0, usdBalance: 0, usdContributed: 0, usdYield: 0, usdExchange: 0 };
-  const history = rateHistory(bucket);
   // Sem cotação atual, usa a do primeiro lançamento que tiver cotação (antes caía em US$ 1 = R$ 1).
   const rate = Number(currentRate) || Number(contribs.find(c => Number(c.dollar_rate) > 0)?.dollar_rate) || 1;
   let usdBalance = 0,
     usdContributed = 0,
     yieldBRL = 0,
     exchangeBRL = 0;
+  const first = contribs.reduce((min, c) => (toDate(c.date) < min ? toDate(c.date) : min), toDate(contribs[0].date));
+  const growth = growthFor(bucket, first, asOfDate);
   for (const c of contribs) {
     const entryRate = Number(c.dollar_rate) || rate;
     const usdAmount = Number(c.amount) / entryRate;
-    const compoundedUSD = compoundWithHistory(usdAmount, toDate(c.date), asOfDate, history);
+    const compoundedUSD = usdAmount * growth(c.date, usdAmount);
     usdBalance += compoundedUSD;
     usdContributed += usdAmount;
     yieldBRL += (compoundedUSD - usdAmount) * entryRate;

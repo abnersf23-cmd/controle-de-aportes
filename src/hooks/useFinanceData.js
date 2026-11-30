@@ -7,7 +7,8 @@ import { db, newId, stamp } from '@/db/database';
 import {
   colors,
   round,
-  effectiveRate,
+  dayCount,
+  rateEntry,
   rateHistory,
   stockQuantity,
   bucketCategory,
@@ -102,7 +103,8 @@ export default function useFinanceData() {
         cdi_percentage: Number(data.cdi_percentage ?? 100),
         rate_updated_date: today()
       };
-      payload.rate_history = [{ rate: effectiveRate(payload), start_date: start }];
+      if (data.day_count) payload.day_count = data.day_count;
+      payload.rate_history = [rateEntry(payload, start)];
       if (payload.rate_type === 'fed')
         Object.assign(payload, {
           current_dollar_rate: Number(data.current_dollar_rate) || 5.4,
@@ -113,21 +115,25 @@ export default function useFinanceData() {
     });
 
   const updateBucket = (id, data) =>
-    db.transaction('rw', db.buckets, async () => {
-      const all = await getBuckets();
-      const current = all.find(x => x.id === id);
-      const out = { ...data };
-      if (data.percentage !== undefined && round(Number(data.percentage)) !== round(Number(current.percentage))) {
-        await putPercentages(rebalanceForEdit(all, id, round(Number(data.percentage))));
-        out.percentage = round(Number(data.percentage));
-      }
-      if (data.rate_type || data.base_rate !== undefined || data.management_fee !== undefined || data.cdi_percentage !== undefined) {
-        const next = rateHistoryAfterEdit(current, data, today());
-        if (next) out.rate_history = next;
-        if (data.base_rate !== undefined && Number(data.base_rate) !== Number(current.base_rate)) out.rate_updated_date = today();
-      }
-      await db.buckets.update(id, out);
-    });
+    db
+      .transaction('rw', db.buckets, async () => {
+        const all = await getBuckets();
+        const current = all.find(x => x.id === id);
+        const out = { ...data };
+        if (data.percentage !== undefined && round(Number(data.percentage)) !== round(Number(current.percentage))) {
+          await putPercentages(rebalanceForEdit(all, id, round(Number(data.percentage))));
+          out.percentage = round(Number(data.percentage));
+        }
+        if (data.rate_type || data.base_rate !== undefined || data.management_fee !== undefined || data.cdi_percentage !== undefined) {
+          const next = rateHistoryAfterEdit(current, data, today());
+          if (next) out.rate_history = next;
+          if (data.base_rate !== undefined && Number(data.base_rate) !== Number(current.base_rate)) out.rate_updated_date = today();
+        }
+        await db.buckets.update(id, out);
+        // Mudar o jeito de contar os dias muda o saldo de todo o passado do bucket.
+        if (dayCount({ ...current, ...data }) !== dayCount(current)) return current.created_date;
+      })
+      .then(since => invalidateSnapshots(since));
 
   const removeBucket = bucket =>
     db.transaction('rw', db.buckets, async () => {
@@ -149,9 +155,8 @@ export default function useFinanceData() {
   // Nova taxa a partir de uma data: entra no histórico, então o passado continua com a taxa antiga.
   const updateRate = async (id, { base_rate, date }) => {
     const current = await db.buckets.get(id);
-    const eff = effectiveRate({ ...current, base_rate: Number(base_rate) });
     const start = date || today();
-    const history = [...rateHistory(current).filter(h => h.start_date !== start), { rate: eff, start_date: start }].sort((a, b) =>
+    const history = [...rateHistory(current).filter(h => h.start_date !== start), rateEntry({ ...current, base_rate: Number(base_rate) }, start)].sort((a, b) =>
       a.start_date.localeCompare(b.start_date)
     );
     await db.buckets.update(id, { base_rate: Number(base_rate), rate_history: history, rate_updated_date: today() });
