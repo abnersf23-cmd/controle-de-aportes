@@ -3,7 +3,7 @@
 process.env.TZ = 'America/Sao_Paulo';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { monthKey, today, toDateKey } from './dates';
-import { toDate, totalBalance, realBalance, dateLabel } from './finance';
+import { toDate, totalBalance, realBalance, dateLabel, round } from './finance';
 
 afterEach(() => vi.useRealTimers());
 
@@ -30,7 +30,7 @@ describe('data local (fuso de Brasília)', () => {
     expect(totalBalance(buckets, records, [], [], new Date(2026, 9, 1, 12))).toBe(100);
   });
   it('juros de um dia continuam contando 1 dia certinho', () => {
-    const b = { rate_history: [{ rate: 36.5, start_date: '2026-10-01' }] };
-    expect(realBalance(b, [{ date: '2026-10-01', amount: 1000 }], toDate('2026-10-02')).balance).toBe(1001);
+    const b = { day_count: 'calendar', rate_history: [{ rate: 36.5, start_date: '2026-10-01' }] };
+    expect(realBalance(b, [{ date: '2026-10-01', amount: 1000 }], toDate('2026-10-02')).balance).toBe(round(1000 * Math.pow(1.365, 1 / 365)));
   });
 });

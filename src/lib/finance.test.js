@@ -27,15 +27,19 @@ import {
 
 describe('taxa efetiva', () => {
   it('Selic usa a taxa base', () => expect(effectiveRate({ rate_type: 'selic', base_rate: 14.25 })).toBe(14.25));
-  it('CDI aplica o percentual', () => expect(effectiveRate({ rate_type: 'cdi', base_rate: 13.9, cdi_percentage: 121 })).toBe(16.82));
+  it('CDI aplica o percentual sobre o CDI de cada dia útil', () => {
+    // 121% de 13,65%: 16,74% a.a. (não 13,65 × 1,21 = 16,52%)
+    expect(effectiveRate({ rate_type: 'cdi', base_rate: 13.65, cdi_percentage: 121 })).toBe(16.74);
+    expect(effectiveRate({ rate_type: 'cdi', base_rate: 13.65, cdi_percentage: 100 })).toBe(13.65);
+  });
   it('Fed desconta a taxa de gestão', () => expect(effectiveRate({ rate_type: 'fed', base_rate: 3.75, management_fee: 0.4 })).toBe(3.35));
 });
 
 describe('saldo com juros compostos diários', () => {
-  const bucket = { rate_history: [{ rate: 10, start_date: '2025-01-01' }] };
-  it('R$ 1.000 a 10% a.a. por 365 dias', () => {
+  const bucket = { day_count: 'calendar', rate_history: [{ rate: 10, start_date: '2025-01-01' }] };
+  it('R$ 1.000 a 10% a.a. por 365 dias corridos rende exatamente 10%', () => {
     const r = realBalance(bucket, [{ date: '2025-01-01', amount: 1000 }], '2026-01-01');
-    expect(r.balance).toBe(round(1000 * Math.pow(1 + 0.1 / 365, 365)));
+    expect(r.balance).toBe(1100);
     expect(r.contributed).toBe(1000);
   });
   it('saque reduz o saldo na data em que acontece', () => {
@@ -51,13 +55,14 @@ describe('saldo com juros compostos diários', () => {
   });
   it('mudança de taxa só vale a partir da data', () => {
     const b = {
+      day_count: 'calendar',
       rate_history: [
         { rate: 0, start_date: '2025-01-01' },
         { rate: 36.5, start_date: '2025-01-11' }
       ]
     };
     const r = realBalance(b, [{ date: '2025-01-01', amount: 100 }], '2025-01-12');
-    expect(r.balance).toBe(round(100 * 1.001)); // 10 dias a 0% + 1 dia a 0,1%/dia
+    expect(r.balance).toBe(round(100 * Math.pow(1.365, 1 / 365))); // 10 dias a 0% + 1 dia a 36,5% a.a.
   });
   it('saques em bucket de dólar viram reais pela cotação', () => {
     const c = bucketContributions('d', [], [], [{ bucket_id: 'd', date: '2025-02-01', amount: 10, dollar_rate: 5 }]);
@@ -119,7 +124,7 @@ describe('correções da auditoria de 18/11', () => {
     expect(realBalance(cx, c, new Date(2026, 10, 18, 11, 0)).balance).toBe(1000);
     expect(realBalance(cx, c, new Date(2026, 10, 18, 13, 0)).balance).toBe(1000);
     expect(realBalance(cx, c, new Date(2026, 10, 18, 23, 59)).balance).toBe(1000);
-    expect(realBalance(cx, c, new Date(2026, 10, 19, 0, 1)).balance).toBe(1000.38);
+    expect(realBalance(cx, c, new Date(2026, 10, 19, 0, 1)).balance).toBe(round(1000 * Math.pow(1.14, 1 / 252)));
   });
   it('venda com lucro não some do patrimônio', () => {
     const stocks = [
@@ -255,8 +260,8 @@ describe('aporte mensal rende a partir do dia real', () => {
   it('no dia do aporte o rendimento é zero', () => {
     expect(bucketBalance(bucket, comData, [], [], '2026-11-18')).toEqual({ balance: 1000, contributed: 1000, yield: 0 });
   });
-  it('rende só os dias depois do aporte (12 dias até 30/11)', () => {
-    const esperado = Math.round(1000 * Math.pow(1 + 0.14 / 365, 12) * 100) / 100;
+  it('rende só os dias úteis depois do aporte (7 até 30/11: 20/11 é feriado)', () => {
+    const esperado = round(1000 * Math.pow(1.14, 7 / 252));
     expect(bucketBalance(bucket, comData, [], [], '2026-11-30').balance).toBe(esperado);
   });
   it('antes do dia do aporte ele ainda não aparece no saldo', () => {
@@ -264,6 +269,7 @@ describe('aporte mensal rende a partir do dia real', () => {
   });
   it('aportes antigos sem dia continuam no dia 01 (sem mudar saldos já lançados)', () => {
     expect(bucketContributions('b1', semData)[0].date).toBe('2026-11-01');
-    expect(bucketBalance(bucket, semData, [], [], '2026-11-18').balance).toBe(1006.54);
+    // 01/11 é domingo e 02/11 é feriado: começa a render em 03/11, 11 dias úteis até 18/11
+    expect(bucketBalance(bucket, semData, [], [], '2026-11-18').balance).toBe(round(1000 * Math.pow(1.14, 11 / 252)));
   });
 });

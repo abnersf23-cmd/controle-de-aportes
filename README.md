@@ -131,7 +131,11 @@ sem React e sem banco: recebe dados, devolve números. Isso permite testar cada 
 Os principais cálculos:
 
 - **Juros compostos diários** com histórico de taxas: quando a taxa muda, o passado continua com a
-  taxa antiga. Fórmula: `saldo × (1 + taxa/100/365)^dias`.
+  taxa antiga. A taxa é anual efetiva: por dia útil o saldo cresce `(1 + taxa)^(1/252)`
+  (CDI, Selic, Tesouro, CDB; fim de semana e feriado nacional não rendem) e, em buckets em dias
+  corridos (padrão do dólar), `(1 + taxa)^(1/365)` por dia. Aporte feito em dia não útil só começa a
+  render no próximo dia útil, e saque feito em dia não útil não leva rendimento. Cada bucket escolhe
+  em "Quando rende". "% do CDI" aplica o percentual sobre o CDI de cada dia (121% de 13,65% = 16,74% a.a.).
 - **Bucket em dólar:** cada aporte é convertido pela cotação do dia, rende em US$, e o app separa o
   rendimento do ativo da variação cambial.
 - **Preço médio** de ações e FIIs considerando compras e vendas.

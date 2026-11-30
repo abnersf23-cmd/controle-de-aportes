@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { Field } from '@/components/ui/Bits';
 import { today } from '@/lib/dates';
-import { effectiveRate, pct } from '@/lib/finance';
+import { DAY_COUNTS, dayCount, effectiveRate, pct } from '@/lib/finance';
 
 const typeLabels = { selic: 'Taxa Selic (% a.a.)', cdi: 'Taxa CDI (% a.a.)', fed: 'Taxa Fed Funds (% a.a.)', custom: 'Taxa de referência (% a.a.)' };
 const ICONS = ['💵', '🏛️', '💲', '📈', '🐷', '🏦', '💰', '🪙', '🏠', '🎯', '📊', '💎'];
@@ -19,7 +19,8 @@ export default function BucketForm({ bucket, onSave, onCancel, allowPercentage =
           rate_type: bucket.rate_type || 'custom',
           base_rate: bucket.base_rate ?? '',
           management_fee: bucket.management_fee ?? 0.4,
-          cdi_percentage: bucket.cdi_percentage ?? 100
+          cdi_percentage: bucket.cdi_percentage ?? 100,
+          day_count: bucket.day_count || ''
         }
       : {
           name: '',
@@ -31,6 +32,7 @@ export default function BucketForm({ bucket, onSave, onCancel, allowPercentage =
           base_rate: '',
           management_fee: 0.4,
           cdi_percentage: 100,
+          day_count: '',
           start_date: today(),
           current_dollar_rate: ''
         }
@@ -114,6 +116,16 @@ export default function BucketForm({ bucket, onSave, onCancel, allowPercentage =
               <input type="number" step="0.01" value={form.cdi_percentage} onChange={e => set('cdi_percentage', e.target.value)} className="field" />
             </Field>
           )}
+          <Field label="Quando rende" className="sm:col-span-2">
+            <select value={form.day_count} onChange={e => set('day_count', e.target.value)} className="field">
+              <option value="">Automático: {DAY_COUNTS[dayCount({ rate_type: form.rate_type })]}</option>
+              {Object.entries(DAY_COUNTS).map(([value, label]) => (
+                <option key={value} value={value}>
+                  {label}
+                </option>
+              ))}
+            </select>
+          </Field>
           {!bucket && form.rate_type === 'fed' && (
             <Field label="Cotação do dólar (R$)">
               <input
