@@ -21,7 +21,7 @@ export async function startFresh(page) {
   await mockInternet(page);
   await page.goto('/');
   await page.getByRole('button', { name: 'Começar do zero' }).click();
-  await expect(page.getByRole('heading', { name: 'Previsto x realizado' })).toBeVisible();
+  await expect(page.getByText('Patrimônio investido', { exact: true })).toBeVisible();
 }
 
 export const goTo = (page, tab) => page.goto(`/#${tab}`);

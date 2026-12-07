@@ -1,8 +1,9 @@
 import { expect, test } from '@playwright/test';
-import { SELIC, startFresh } from './helpers';
+import { SELIC, goTo, startFresh } from './helpers';
 
 test('previsto x realizado divide o plano de R$ 600 pelos percentuais', async ({ page }) => {
   await startFresh(page);
+  await goTo(page, 'carteira/mes');
   const card = page.locator('section', { has: page.getByRole('heading', { name: 'Previsto x realizado' }) });
   await expect(card.getByRole('row', { name: /Caixa/ })).toContainText('R$ 240,00');
   await expect(card.getByRole('row', { name: /Total/ })).toContainText('R$ 600,00');

@@ -104,7 +104,8 @@ export default function Bucket({ data, goTo }) {
             <div className="flex flex-col gap-1">
               <span className="text-[13px] text-muted">
                 <span className="mr-1">{bucket.icon}</span>
-                {bucket.name} · {pct(effectiveRate(bucket))} a.a. · taxa de {dateLabel(bucket.rate_updated_date)}
+                <h1 className="inline font-medium text-ink">{bucket.name}</h1> · {pct(effectiveRate(bucket))} a.a. · taxa de{' '}
+                {dateLabel(bucket.rate_updated_date)}
               </span>
               <span className="num text-[40px] font-extrabold leading-none">{isDollar ? usd(bal.usdBalance) : brl(bal.balance)}</span>
               {isDollar && (

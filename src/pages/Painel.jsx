@@ -8,6 +8,10 @@ import QuickExpense from '@/components/conta/QuickExpense';
 import useAccount from '@/hooks/useAccount';
 import useSetting from '@/hooks/useSetting';
 import useInvestments from '@/hooks/useInvestments';
+import useAssistant from '@/hooks/useAssistant';
+import useMarketRates from '@/hooks/useMarketRates';
+import RatesNotice from '@/components/cards/RatesNotice';
+import BudgetAlert from '@/components/cards/BudgetAlert';
 import { db } from '@/db/database';
 import { monthKey } from '@/lib/dates';
 import { PLAN_DEFAULTS, contributionPlan } from '@/lib/plan';
@@ -31,6 +35,8 @@ export default function Painel({ data, goTo }) {
   const { buckets, records, extras, withdrawals, stocks } = data;
   const acc = useAccount(data);
   const [range, setRange] = useState(12);
+  const assistant = useAssistant();
+  const market = useMarketRates();
   const [plan] = useSetting('contributionPlan', PLAN_DEFAULTS);
   const snapshots = useLiveQuery(async () => (await db.settings.get(SNAPSHOT_KEY))?.value || {}, []);
   const month = monthKey();
@@ -87,6 +93,9 @@ export default function Painel({ data, goTo }) {
           ))}
         </div>
       </div>
+
+      <RatesNotice market={market} buckets={buckets} updateRate={data.updateRate} />
+      <BudgetAlert assistant={assistant} goTo={goTo} />
 
       {/* Conta corrente + gasto rápido | calendário */}
       <div className="flex flex-wrap gap-4">

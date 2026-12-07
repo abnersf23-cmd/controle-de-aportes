@@ -15,10 +15,11 @@ test('Ctrl+K abre a busca e leva direto para um simulador', async ({ page }) => 
   await expect(page.getByLabel('Quantos anos você tem?')).toBeVisible();
 });
 
-test('as abas do Início ficam no endereço e voltam ao recarregar', async ({ page }) => {
+test('as abas de Metas e assistente ficam no endereço e voltam ao recarregar', async ({ page }) => {
   await startFresh(page);
+  await goTo(page, 'carteira/mes');
   await page.getByRole('button', { name: 'Carteira', exact: true }).click();
-  await expect(page).toHaveURL(/#inicio\/carteira$/);
+  await expect(page).toHaveURL(/#carteira\/carteira$/);
   await expect(page.getByText('Patrimônio líquido').first()).toBeVisible();
   await page.reload();
   await expect(page.getByText('Patrimônio líquido').first()).toBeVisible();
@@ -55,7 +56,7 @@ test('slider e campo andam juntos: arrastar o prazo muda o número e a resposta'
 
 test('patrimônio líquido explica a diferença para o total da carteira', async ({ page }) => {
   await startFresh(page);
-  await goTo(page, 'inicio/carteira');
+  await goTo(page, 'carteira/carteira');
   await page.getByRole('button', { name: 'Editar outras dívidas' }).click();
   await page.getByLabel('Nome da dívida').fill('Cartão');
   await page.getByLabel('Saldo devedor').fill('500');

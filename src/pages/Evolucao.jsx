@@ -85,7 +85,7 @@ export default function Evolucao({ data }) {
       <section className="card hero rise flex flex-col gap-4 p-6">
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div className="flex flex-col gap-1">
-            <span className="text-[13px] text-muted">{selectedName}</span>
+            <h1 className="text-[13px] font-normal text-muted">{selectedName}</h1>
             <span className="num text-[38px] font-extrabold leading-none">{brl(summary?.now || 0)}</span>
             {summary && (
               <span className={`num text-[13px] font-semibold ${summary.growth >= 0 ? 'text-accent' : 'text-bad'}`}>

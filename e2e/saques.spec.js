@@ -3,7 +3,7 @@ import { goTo, startFresh } from './helpers';
 
 // O saque precisa de saldo no bucket: coloca R$ 200 na Caixa por um aporte avulso.
 async function fundCaixa(page) {
-  await goTo(page, 'inicio/carteira');
+  await goTo(page, 'carteira/carteira');
   await page.getByRole('button', { name: 'Abrir Caixa' }).click();
   await page.getByRole('button', { name: 'Aporte avulso' }).click();
   const dialog = page.getByRole('dialog');
