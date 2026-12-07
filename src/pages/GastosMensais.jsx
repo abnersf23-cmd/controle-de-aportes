@@ -1,10 +1,10 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { Archive, CopyPlus, FileDown, Scale } from 'lucide-react';
-import MonthCalendar, { DueList } from '@/components/conta/MonthCalendar';
+import { Archive, CopyPlus, FileDown, List, Scale, Table2 } from 'lucide-react';
+import MonthAportes from '@/components/gastos/MonthAportes';
 import { Field } from '@/components/ui/Bits';
 import Modal from '@/components/ui/Modal';
 import BudgetCard from '@/components/cards/BudgetCard';
-import ExpenseTable from '@/components/gastos/ExpenseTable';
+import ExpenseTable, { billType } from '@/components/gastos/ExpenseTable';
 import SheetSummary from '@/components/gastos/SheetSummary';
 import DuplicateForm from '@/components/gastos/DuplicateForm';
 import { ParcelForm } from '@/components/gastos/Parcels';
@@ -16,15 +16,15 @@ import { useClosedMonths } from '@/hooks/useMonthClose';
 import { downloadReports } from '@/services/monthReports';
 import { isArchived } from '@/lib/monthClose';
 import { db, newId } from '@/db/database';
-import { applyFixed, freshCopy } from '@/db/expenses';
+import { applyFixed, freshCopy, parcelNumber } from '@/db/expenses';
 import { payBill, unpayBill } from '@/db/account';
 import useAccount from '@/hooks/useAccount';
-import { billKey, halfValue, paidSoFar } from '@/lib/account';
+import { billKey, halfValue, monthBills, paidSoFar } from '@/lib/account';
 import { addMonths, monthKey } from '@/lib/dates';
 import { nameKey } from '@/lib/text';
-import { brl, monthLabel } from '@/lib/finance';
+import { brl, monthLabel, round } from '@/lib/finance';
 import { sheetTotals } from '@/lib/sheet';
-import { learnedCategories, totalsByCategory } from '@/lib/categories';
+import { CATEGORIES, categoryById, categoryOf, learnedCategories, totalsByCategory } from '@/lib/categories';
 
 const empty = { income_15: '', income_30: '', items: [], fixed_applied: [] };
 // fixed_id marca a linha que veio de uma conta fixa; fixed_applied lista as contas fixas que o mês já recebeu.
@@ -49,6 +49,23 @@ export default function GastosMensais({ data: app, goTo }) {
   const { records, fixed, loading, save, duplicate, pinItem, unpinItem, updatePinned, setParcels } = useExpenses();
   const [parcelFor, setParcelFor] = useState(null);
   const [partialFor, setPartialFor] = useState(null);
+  const [editFor, setEditFor] = useState(null);
+  const [view, setViewState] = useState(() => {
+    try {
+      return localStorage.getItem('gastos-vista') === 'planilha' ? 'planilha' : 'lista';
+    } catch {
+      return 'lista';
+    }
+  });
+  const setView = v => {
+    commit();
+    setViewState(v);
+    try {
+      localStorage.setItem('gastos-vista', v);
+    } catch {
+      /* sem localStorage */
+    }
+  };
   const [dupOpen, setDupOpen] = useState(false);
   const run = useAction();
   const confirm = useConfirm();
@@ -94,8 +111,8 @@ export default function GastosMensais({ data: app, goTo }) {
 
   // Depois de fixar/desafixar, relê o mês direto do banco (os outros meses já foram atualizados).
   const reload = async () => show(await db.expenses.where('month').equals(month).first(), await db.fixed.toArray());
-  const togglePin = async i => {
-    await commit();
+  const togglePin = async (i, commitFirst = true) => {
+    if (commitFirst) await commit();
     if (!i.fixed_id) {
       if (await run(() => pinItem(month, i), `"${i.name}" fixada: vai se repetir de ${monthLabel(month)} em diante.`)) await reload();
     } else if (
@@ -160,12 +177,12 @@ export default function GastosMensais({ data: app, goTo }) {
     }
   };
   // Única = só neste mês; Fixa = repete todo mês sem fim; Parcelada = repete por N meses.
-  const changeType = async (i, type) => {
-    await commit();
+  const changeType = async (i, type, commitFirst = true) => {
+    if (commitFirst) await commit();
     const f = fixed.find(x => x.id === i.fixed_id);
-    if (type === 'unica' && i.fixed_id) return togglePin(i);
+    if (type === 'unica' && i.fixed_id) return togglePin(i, false);
     if (type === 'fixa') {
-      if (!i.fixed_id) return togglePin(i);
+      if (!i.fixed_id) return togglePin(i, false);
       if (f?.parcels && (await run(() => setParcels(f.id, month, { parcels: 0 }), 'Agora é fixa: repete todo mês, sem fim.'))) await reload();
       return;
     }
@@ -198,57 +215,99 @@ export default function GastosMensais({ data: app, goTo }) {
     run(async () => {}, `${missing.length} conta${missing.length > 1 ? 's' : ''} copiada${missing.length > 1 ? 's' : ''} do mês anterior.`);
   };
 
+  // Linhas da lista: uma por metade (vale / pagamento) com valor, na ordem do vencimento.
+  const thisMonth = monthKey();
+  const todayDay = month === thisMonth ? new Date().getDate() : month < thisMonth ? 99 : null;
+  const bills = monthBills({ ...data, month }, accountOut, todayDay);
+  const paidTotal = round(bills.reduce((t, x) => t + x.paid, 0));
+  const billTotal = round(bills.reduce((t, x) => t + x.value, 0));
+  const lateTotal = round(bills.filter(x => x.status === 'atrasada').reduce((t, x) => t + x.left, 0));
+  const typeOf = i => billType(i, fixed);
+  const next = addMonths(month, 1);
+  const idx = months.indexOf(month);
+  const goMonth = m => {
+    commit();
+    loadedFor.current = null;
+    setMonth(m);
+  };
+  const saveBill = async form => {
+    const isNew = !data.items.some(i => i.id === form.id);
+    const prevItem = data.items.find(i => i.id === form.id);
+    const item = {
+      ...(prevItem || {}),
+      id: form.id,
+      name: form.name.trim(),
+      vale: form.vale,
+      pagamento: form.pagamento,
+      category: form.category || undefined,
+      due: form.due
+    };
+    const items = isNew ? [...data.items.filter(i => String(i.name || '').trim()), item] : data.items.map(i => (i.id === item.id ? item : i));
+    const nextData = { ...data, items };
+    setData(nextData);
+    await save(month, toPayload(nextData));
+    if (item.fixed_id) await run(() => updatePinned(month, item));
+    if (form.type !== typeOf(item)) await changeType(item, form.type, false);
+    else if (isNew) run(async () => {}, `"${item.name}" adicionada.`);
+    setEditFor(null);
+  };
+  const removeBill = async item => {
+    if (
+      !(await confirm(`Apagar "${item.name}" de ${monthLabel(month)}?`, {
+        message: item.fixed_id ? 'Ela continua nos meses seguintes (é fixa).' : undefined,
+        confirmLabel: 'Apagar'
+      }))
+    )
+      return;
+    persist({ ...data, items: data.items.filter(x => x.id !== item.id) });
+    setEditFor(null);
+  };
+
   return (
     <div className="space-y-5">
       <PageHeader
         title="Gastos mensais"
-        subtitle={
-          acc.account
-            ? 'Suas contas do mês. Marcar como paga tira o valor da conta corrente.'
-            : 'Sua planilha do mês: contas pagas com o vale e com o pagamento.'
-        }
+        subtitle={acc.account ? '"Pagar" tira o valor da conta corrente. "Parcial" tira só o que você digitar.' : 'Suas contas do mês: marque o que já pagou.'}
       >
-        <button
-          onClick={() => {
-            commit();
-            setDupOpen(true);
-          }}
-          disabled={!data.items.some(i => String(i.name || '').trim())}
-          className="btn-primary"
-        >
-          <CopyPlus size={16} /> Duplicar mês
-        </button>
+        <div className="flex flex-wrap items-center gap-2">
+          <button
+            type="button"
+            onClick={() => goMonth(months[idx - 1])}
+            disabled={idx <= 0}
+            aria-label="Mês anterior"
+            className="grid h-10 w-10 place-items-center rounded-[10px] border border-line bg-surface disabled:opacity-40"
+          >
+            ‹
+          </button>
+          <span className="min-w-[150px] text-center font-semibold">
+            {monthLabel(month)}
+            {month === thisMonth ? (
+              <span className="block text-[11px] font-normal text-faint">mês atual</span>
+            ) : closed[month] ? (
+              <span className="block text-[11px] font-normal text-faint">fechado</span>
+            ) : null}
+          </span>
+          <button
+            type="button"
+            onClick={() => goMonth(months[idx + 1])}
+            disabled={idx >= months.length - 1}
+            aria-label="Próximo mês"
+            className="grid h-10 w-10 place-items-center rounded-[10px] border border-line bg-surface disabled:opacity-40"
+          >
+            ›
+          </button>
+          <button
+            onClick={() => {
+              commit();
+              setDupOpen(true);
+            }}
+            disabled={!data.items.some(i => String(i.name || '').trim())}
+            className="min-h-[40px] rounded-[10px] border border-line bg-surface px-3.5 text-[13px] font-semibold hover:bg-muted/10 disabled:opacity-40"
+          >
+            <CopyPlus size={15} className="mr-1 inline" /> Duplicar para {monthLabel(next).split(' ')[0].toLowerCase()}
+          </button>
+        </div>
       </PageHeader>
-      <div className="flex gap-1.5 overflow-x-auto pb-1">
-        {months.map(m => (
-          <button
-            key={m}
-            onClick={() => {
-              loadedFor.current = null;
-              setMonth(m);
-            }}
-            className={`whitespace-nowrap rounded-xl px-3 py-2 text-xs font-semibold transition ${m === month ? 'bg-accent text-white' : 'border border-line bg-surface text-muted hover:text-ink'}`}
-          >
-            {monthLabel(m)}
-            {m === monthKey() ? ' · atual' : ''}
-            {closed[m] ? ' · fechado' : ''}
-          </button>
-        ))}
-        {archived.length > 0 && (
-          <button
-            onClick={() => {
-              if (showArchived && archived.includes(month)) {
-                loadedFor.current = null;
-                setMonth(monthKey());
-              }
-              setShowArchived(v => !v);
-            }}
-            className="btn-ghost whitespace-nowrap py-2 text-xs"
-          >
-            <Archive size={14} /> {showArchived ? 'Ocultar meses fechados' : `Ver meses anteriores (${archived.length})`}
-          </button>
-        )}
-      </div>
       {closed[month] && (
         <Notice tone="good" icon={Archive}>
           {monthLabel(month)} já foi fechado: o relatório foi {closed[month].how === 'download' ? 'baixado' : 'salvo na pasta'} em{' '}
@@ -266,59 +325,141 @@ export default function GastosMensais({ data: app, goTo }) {
           </button>
         </Notice>
       )}
-      {/* Resumo primeiro: a planilha precisa de largura, então só fica ao lado em telas bem largas. */}
-      <div className="grid items-start gap-4 2xl:grid-cols-[1.7fr_1fr]">
-        <div className="grid items-start gap-4 md:grid-cols-2 2xl:order-2 2xl:grid-cols-1">
-          <SheetSummary t={totals} />
-          <MonthCalendar month={month} today={acc.today} incomes={acc.incomes} bills={acc.bills} compact />
-          <div className="card no-lift space-y-2 p-4">
-            <h2 className="font-bold">Próximos vencimentos</h2>
-            <DueList bills={acc.bills} today={acc.today} />
-          </div>
+
+      <div className="flex flex-wrap gap-4">
+        <PaidRing paid={paidTotal} total={billTotal} late={lateTotal} />
+        <div className="min-w-0 flex-[2_1_420px]">
           <BudgetCard byCategory={byCategory} />
+        </div>
+      </div>
+
+      {view === 'lista' ? (
+        <section className="card rise flex flex-col gap-2 rounded-[20px] px-[22px] py-5">
+          <div className="mb-1 flex flex-wrap items-baseline justify-between gap-2">
+            <span className="text-[15px] font-bold">Contas de {monthLabel(month).split(' ')[0].toLowerCase()}</span>
+            <span className="flex flex-wrap gap-2">
+              <button
+                onClick={() => setView('planilha')}
+                className="min-h-[40px] rounded-[10px] border border-line px-3 text-[13px] font-semibold text-muted hover:text-ink"
+              >
+                <Table2 size={15} className="mr-1 inline" /> Ver como planilha
+              </button>
+              <button
+                onClick={copyPrevious}
+                className="min-h-[40px] rounded-[10px] border border-line px-3 text-[13px] font-semibold text-muted hover:text-ink"
+              >
+                Copiar do mês anterior
+              </button>
+              <button
+                onClick={() => setEditFor({ id: newId(), name: '', vale: '', pagamento: '', isNew: true })}
+                className="btn-primary min-h-[40px] rounded-[10px] text-[13px]"
+              >
+                + Nova conta
+              </button>
+            </span>
+          </div>
+          {!bills.length && <p className="px-1 py-4 text-sm text-muted">Nenhuma conta neste mês. Clique em "+ Nova conta" ou copie do mês anterior.</p>}
+          {bills.map(x => (
+            <BillRow
+              key={x.key}
+              bill={x}
+              month={month}
+              type={typeOf(x.item)}
+              parcel={fixed.find(f => f.id === x.item.fixed_id)}
+              category={categoryById(categoryOf(x.item, learned)).label}
+              hasAccount={!!accountId}
+              onPay={() => togglePaid(x.item.id, x.half === 15 ? 'paid_15' : 'paid_30')}
+              onPartial={() => {
+                commit();
+                setPartialFor({ item: { ...x.item, vale: Number(x.item.vale) || 0, pagamento: Number(x.item.pagamento) || 0 }, half: x.half });
+              }}
+              onEdit={() => setEditFor(x.item)}
+            />
+          ))}
           {parcelled > 0 && (
-            <button onClick={() => goTo('simuladores/antecipar')} className="card lift flex w-full items-center gap-3 p-4 text-left text-sm">
-              <Scale size={18} className="shrink-0 text-accent" />
-              <span className="flex-1">
-                <strong>
-                  {parcelled} {parcelled > 1 ? 'contas parceladas' : 'conta parcelada'}
-                </strong>
-                <span className="block text-xs text-muted">Vale antecipar? Veja quanto de juros você economiza.</span>
-              </span>
+            <button
+              onClick={() => goTo('simuladores/antecipar')}
+              className="mt-1 flex items-center gap-2 px-1 text-left text-[13px] text-muted hover:text-accent"
+            >
+              <Scale size={15} className="text-accent" /> {parcelled} {parcelled > 1 ? 'contas parceladas' : 'conta parcelada'}: vale antecipar? Veja quanto de
+              juros você economiza.
             </button>
           )}
+        </section>
+      ) : (
+        <div className="space-y-3">
+          <div className="flex justify-end">
+            <button
+              onClick={() => setView('lista')}
+              className="min-h-[40px] rounded-[10px] border border-line px-3 text-[13px] font-semibold text-muted hover:text-ink"
+            >
+              <List size={15} className="mr-1 inline" /> Ver como lista
+            </button>
+          </div>
+          <div className="grid items-start gap-4 2xl:grid-cols-[1.7fr_1fr]">
+            <div className="2xl:order-2">
+              <SheetSummary t={totals} />
+            </div>
+            <ExpenseTable
+              className="2xl:order-1"
+              data={data}
+              totals={totals}
+              fixed={fixed}
+              month={month}
+              learned={learned}
+              plan={acc.plan}
+              paidAmount={paidAmount}
+              on={{
+                income: (key, value) => setData(d => ({ ...d, [key]: value })),
+                commit,
+                commitRow,
+                update: updateItem,
+                pin: togglePin,
+                parcels: setParcelFor,
+                category: setCategory,
+                paid: togglePaid,
+                type: changeType,
+                partial: accountId
+                  ? (i, half) => {
+                      commit();
+                      setPartialFor({ item: { ...i, vale: Number(i.vale) || 0, pagamento: Number(i.pagamento) || 0 }, half });
+                    }
+                  : undefined,
+                remove: id => persist({ ...data, items: data.items.filter(x => x.id !== id) }),
+                add: () => persist({ ...data, items: [...data.items, { id: newId(), name: '', vale: '', pagamento: '' }] }),
+                copyPrevious
+              }}
+            />
+          </div>
         </div>
-        <ExpenseTable
-          className="2xl:order-1"
-          data={data}
-          totals={totals}
-          fixed={fixed}
-          month={month}
-          learned={learned}
-          plan={acc.plan}
-          paidAmount={paidAmount}
-          on={{
-            income: (key, value) => setData(d => ({ ...d, [key]: value })),
-            commit,
-            commitRow,
-            update: updateItem,
-            pin: togglePin,
-            parcels: setParcelFor,
-            category: setCategory,
-            paid: togglePaid,
-            type: changeType,
-            partial: accountId
-              ? (i, half) => {
-                  commit();
-                  setPartialFor({ item: { ...i, vale: Number(i.vale) || 0, pagamento: Number(i.pagamento) || 0 }, half });
-                }
-              : undefined,
-            remove: id => persist({ ...data, items: data.items.filter(x => x.id !== id) }),
-            add: () => persist({ ...data, items: [...data.items, { id: newId(), name: '', vale: '', pagamento: '' }] }),
-            copyPrevious
+      )}
+
+      {month === thisMonth && <MonthAportes data={app} hasAccount={!!accountId} goTo={goTo} />}
+
+      {archived.length > 0 && (
+        <button
+          onClick={() => {
+            if (showArchived && archived.includes(month)) goMonth(thisMonth);
+            setShowArchived(v => !v);
           }}
-        />
-      </div>
+          className="btn-ghost text-xs"
+        >
+          <Archive size={14} /> {showArchived ? 'Ocultar meses fechados' : `Ver meses anteriores (${archived.length})`}
+        </button>
+      )}
+
+      <Modal open={!!editFor} title={editFor?.isNew ? 'Nova conta' : 'Editar conta'} subtitle={monthLabel(month)} onClose={() => setEditFor(null)}>
+        {editFor && (
+          <BillForm
+            item={editFor}
+            type={editFor.isNew ? 'unica' : typeOf(editFor)}
+            learned={learned}
+            onCancel={() => setEditFor(null)}
+            onSave={saveBill}
+            onDelete={editFor.isNew ? null : () => removeBill(editFor)}
+          />
+        )}
+      </Modal>
       <Modal open={!!parcelFor} title="Parcelas" subtitle={parcelFor?.name} onClose={() => setParcelFor(null)}>
         {parcelFor && <ParcelForm f={parcelFor} month={month} onCancel={() => setParcelFor(null)} onSave={onSaveParcels} />}
       </Modal>
@@ -345,6 +486,195 @@ export default function GastosMensais({ data: app, goTo }) {
         />
       </Modal>
     </div>
+  );
+}
+
+const STATUS = {
+  paga: ['Paga', 'text-accent', 'border-line text-muted'],
+  atrasada: ['Atrasada', 'text-bad', 'border-red-500 text-bad'],
+  hoje: ['Vence hoje', 'text-warn', 'border-amber-500 text-warn'],
+  parcial: ['Parcial', 'text-warn', 'border-line text-muted'],
+  aberta: ['A vencer', 'text-faint', 'border-line text-muted']
+};
+const TYPE_LABEL = { unica: 'Única', fixa: 'Fixa', parcelada: 'Parcelada' };
+
+function BillRow({ bill, month, type, parcel, category, hasAccount, onPay, onPartial, onEdit }) {
+  const [label, color, box] = STATUS[bill.status] || STATUS.aberta;
+  const paid = bill.status === 'paga';
+  const tag = type === 'parcelada' && parcel?.parcels ? `${parcelNumber(parcel, month)}/${parcel.parcels}` : TYPE_LABEL[type];
+  return (
+    <div className="flex flex-wrap items-center gap-3 rounded-[14px] border border-line px-3.5 py-3 hover:bg-muted/10">
+      <span className={`flex h-[46px] w-[46px] flex-none flex-col items-center justify-center rounded-xl border ${box}`}>
+        <span className="text-[10px] uppercase">{monthLabel(month).slice(0, 3)}</span>
+        <span className="num text-base font-extrabold leading-none">{bill.due ? String(bill.due).padStart(2, '0') : '—'}</span>
+      </span>
+      <button onClick={onEdit} className="flex min-w-0 flex-[1_1_160px] flex-col gap-0.5 text-left" aria-label={`Editar ${bill.name}`}>
+        <span className="font-semibold hover:text-accent">{bill.name}</span>
+        <span className="text-xs text-faint">
+          {category} · {tag} · {bill.half === 15 ? 'no vale' : 'no pagamento'}
+        </span>
+      </button>
+      <span className={`rounded-full bg-muted/10 px-2.5 py-0.5 text-xs font-bold ${color}`}>{label}</span>
+      <span className="num min-w-[100px] text-right font-bold">
+        {bill.status === 'parcial' ? (
+          <>
+            {brl(bill.paid)} <span className="text-xs font-normal text-faint">de {brl(bill.value)}</span>
+          </>
+        ) : (
+          brl(bill.value)
+        )}
+      </span>
+      {paid ? (
+        <button
+          onClick={onPay}
+          className="min-h-[40px] rounded-[10px] border border-line px-3.5 text-[13px] text-muted hover:text-ink"
+          aria-label={`Desfazer pagamento de ${bill.name}`}
+        >
+          Desfazer
+        </button>
+      ) : (
+        <span className="flex gap-1.5">
+          <button
+            onClick={onPay}
+            className="min-h-[40px] rounded-[10px] bg-emerald-500 px-4 text-[13px] font-bold text-emerald-950 hover:bg-emerald-400"
+            aria-label={`Pagar ${bill.name}`}
+          >
+            Pagar
+          </button>
+          {hasAccount && (
+            <button
+              onClick={onPartial}
+              className="min-h-[40px] rounded-[10px] border border-line px-3.5 text-[13px] font-semibold hover:bg-muted/10"
+              aria-label={`Pagamento parcial de ${bill.name}`}
+            >
+              Parcial
+            </button>
+          )}
+        </span>
+      )}
+    </div>
+  );
+}
+
+const PaidRing = ({ paid, total, late }) => {
+  const C = 2 * Math.PI * 54;
+  const f = total > 0 ? Math.min(1, paid / total) : 0;
+  return (
+    <section className="card rise flex flex-[1_1_300px] flex-wrap items-center gap-5 rounded-[20px] p-[22px]">
+      <div className="relative h-[130px] w-[130px] flex-none">
+        <svg viewBox="0 0 130 130" width="130" height="130" role="img" aria-label={`${Math.round(f * 100)}% das contas pagas`} className="-rotate-90">
+          <circle cx="65" cy="65" r="54" fill="none" stroke="rgb(var(--muted) / 0.1)" strokeWidth="12" />
+          <circle cx="65" cy="65" r="54" fill="none" stroke="#10B981" strokeWidth="12" strokeLinecap="round" strokeDasharray={`${f * C} ${C}`} />
+        </svg>
+        <div className="absolute inset-0 grid place-content-center text-center">
+          <span className="num text-2xl font-extrabold">{Math.round(f * 100)}%</span>
+          <span className="text-[11px] text-muted">pago</span>
+        </div>
+      </div>
+      <div className="flex flex-[1_1_140px] flex-col gap-2">
+        <div className="flex flex-col">
+          <span className="text-xs text-muted">Já pago</span>
+          <span className="num text-lg font-bold text-accent">{brl(paid)}</span>
+        </div>
+        <div className="flex flex-col">
+          <span className="text-xs text-muted">Falta pagar</span>
+          <span className="num text-lg font-bold">{brl(Math.max(0, total - paid))}</span>
+        </div>
+        <div className="flex flex-col">
+          <span className="text-xs text-muted">Atrasadas</span>
+          <span className="num text-lg font-bold text-bad">{brl(late)}</span>
+        </div>
+      </div>
+    </section>
+  );
+};
+
+// Formulário de uma conta: nome, categoria, tipo (única/fixa/parcelada), vencimento e os valores.
+function BillForm({ item, type: initialType, learned, onSave, onCancel, onDelete }) {
+  const [f, setF] = useState({
+    id: item.id,
+    name: item.name || '',
+    category: item.category || (item.name ? categoryOf(item, learned) : ''),
+    type: initialType,
+    due: item.due || '',
+    vale: item.vale || '',
+    pagamento: item.pagamento || ''
+  });
+  const set = (k, v) => setF(x => ({ ...x, [k]: v }));
+  return (
+    <form
+      className="space-y-3"
+      onSubmit={e => {
+        e.preventDefault();
+        onSave({
+          ...f,
+          due: Number(f.due) >= 1 && Number(f.due) <= 31 ? Math.floor(Number(f.due)) : '',
+          vale: Number(f.vale) || 0,
+          pagamento: Number(f.pagamento) || 0
+        });
+      }}
+    >
+      <Field label="Nome da conta">
+        <input autoFocus required value={f.name} onChange={e => set('name', e.target.value)} placeholder="Ex.: Internet" maxLength={60} className="field" />
+      </Field>
+      <div className="grid gap-3 sm:grid-cols-2">
+        <Field label="Categoria">
+          <select value={f.category} onChange={e => set('category', e.target.value)} className="field">
+            <option value="">Automática</option>
+            {CATEGORIES.map(c => (
+              <option key={c.id} value={c.id}>
+                {c.label}
+              </option>
+            ))}
+          </select>
+        </Field>
+        <Field label="Vence dia">
+          <input type="number" min="1" max="31" value={f.due} onChange={e => set('due', e.target.value)} placeholder="—" className="field" />
+        </Field>
+      </div>
+      <fieldset>
+        <legend className="label mb-1">Tipo</legend>
+        <div className="flex flex-wrap gap-2">
+          {Object.entries(TYPE_LABEL).map(([v, l]) => (
+            <button
+              type="button"
+              key={v}
+              onClick={() => set('type', v)}
+              aria-pressed={f.type === v}
+              className={`min-h-[40px] rounded-xl border px-3.5 text-sm font-semibold ${f.type === v ? 'border-accent bg-accent/10 text-accent' : 'border-line text-muted hover:text-ink'}`}
+            >
+              {l}
+            </button>
+          ))}
+        </div>
+        <p className="mt-1 text-xs text-faint">
+          {f.type === 'unica' ? 'Só neste mês.' : f.type === 'fixa' ? 'Repete todo mês, sem fim.' : 'Repete pelo número de parcelas (você escolhe a seguir).'}
+        </p>
+      </fieldset>
+      <div className="grid gap-3 sm:grid-cols-2">
+        <Field label="Paga com o vale (R$)">
+          <input type="number" min="0" step="0.01" value={f.vale} onChange={e => set('vale', e.target.value)} placeholder="0,00" className="field" />
+        </Field>
+        <Field label="Paga com o pagamento (R$)">
+          <input type="number" min="0" step="0.01" value={f.pagamento} onChange={e => set('pagamento', e.target.value)} placeholder="0,00" className="field" />
+        </Field>
+      </div>
+      <div className="flex flex-wrap justify-between gap-2 pt-1">
+        {onDelete ? (
+          <button type="button" onClick={onDelete} className="btn-ghost text-bad">
+            Apagar conta
+          </button>
+        ) : (
+          <span />
+        )}
+        <span className="flex gap-2">
+          <button type="button" onClick={onCancel} className="btn-secondary">
+            Cancelar
+          </button>
+          <button className="btn-primary">Salvar</button>
+        </span>
+      </div>
+    </form>
   );
 }
 

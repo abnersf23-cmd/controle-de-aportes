@@ -4,9 +4,6 @@ import useSetting from '@/hooks/useSetting';
 import { CATEGORIES, budgetStatus } from '@/lib/categories';
 import { brl } from '@/lib/finance';
 
-const barColor = { over: 'bg-bad', warn: 'bg-warn', ok: 'bg-good' };
-const textColor = { over: 'text-bad', warn: 'text-warn', ok: 'text-muted' };
-
 // "Por categoria" da planilha de gastos, com limite (orçamento) por categoria.
 // Os limites valem para todos os meses e ficam em db.settings 'budgets' ({ categoria: R$ }).
 export default function BudgetCard({ byCategory }) {
@@ -24,12 +21,15 @@ export default function BudgetCard({ byCategory }) {
   };
 
   return (
-    <section className="card space-y-3 p-5">
-      <div className="flex items-center justify-between">
-        <p className="text-xs font-bold uppercase tracking-wider text-muted">Por categoria</p>
-        <button onClick={() => setEditing(e => !e)} className="btn-ghost -my-1 py-1 text-xs" aria-expanded={editing}>
-          <Pencil size={14} /> Orçamento
-        </button>
+    <section className="card rise flex flex-col gap-3 rounded-[20px] p-[22px]">
+      <div className="flex flex-wrap items-baseline justify-between gap-1.5">
+        <span className="text-[15px] font-bold">Por categoria x orçamento</span>
+        <span className="flex items-center gap-2">
+          <span className="text-xs text-faint">risco = limite do orçamento</span>
+          <button onClick={() => setEditing(e => !e)} className="btn-ghost -my-1 py-1 text-xs" aria-expanded={editing}>
+            <Pencil size={14} /> Orçamento
+          </button>
+        </span>
       </div>
       {editing ? (
         <form onSubmit={onSave} className="space-y-2">
@@ -60,43 +60,33 @@ export default function BudgetCard({ byCategory }) {
           </div>
         </form>
       ) : (
-        <>
-          {total > 0 && (
-            <div className="flex h-3 overflow-hidden rounded-full bg-surface2">
-              {byCategory.map(c => (
-                <div key={c.id} style={{ width: `${c.pct}%`, background: c.color }} title={c.label} />
-              ))}
+        list.map(c => {
+          // Com limite: a escala é o maior entre gasto e limite (o risco marca o limite).
+          // Sem limite: compara com a maior categoria do mês.
+          const top = Math.max(...list.map(x => x.value), 1);
+          const max = c.limit > 0 ? Math.max(c.value, c.limit) * 1.1 : top;
+          const over = c.level === 'over';
+          return (
+            <div
+              key={c.id}
+              className="grid grid-cols-[minmax(90px,130px)_minmax(0,1fr)_minmax(120px,auto)] items-center gap-3 text-[13px]"
+              title={c.level && c.level !== 'ok' ? (over ? `Passou ${brl(-c.left)} do limite` : `${Math.round(c.ratio * 100)}% do limite`) : undefined}
+            >
+              <span className="truncate text-muted">{c.label}</span>
+              <div className="relative h-3 rounded-full bg-muted/10">
+                <div
+                  className={`absolute inset-y-0 left-0 rounded-full ${over ? 'bg-gradient-to-r from-red-700 to-red-400' : c.level === 'warn' ? 'bg-gradient-to-r from-amber-600 to-amber-400' : 'bg-gradient-to-r from-emerald-700 to-emerald-400'}`}
+                  style={{ width: `${(c.value / max) * 100}%` }}
+                />
+                {c.limit > 0 && <span className="absolute -bottom-[3px] -top-[3px] w-0.5 rounded bg-ink/50" style={{ left: `${(c.limit / max) * 100}%` }} />}
+              </div>
+              <span className={`num text-right ${over ? 'text-bad' : c.level === 'warn' ? 'text-warn' : 'text-muted'}`}>
+                {brl(c.value)}
+                {c.limit > 0 ? ` / ${brl(c.limit).replace('R$', '').trim()}` : total ? ` · ${Math.round((c.value / total) * 100)}%` : ''}
+              </span>
             </div>
-          )}
-          <ul className="space-y-2 text-sm">
-            {list.map(c => (
-              <li key={c.id}>
-                <div className="flex items-center gap-2">
-                  <span className="h-2.5 w-2.5 shrink-0 rounded-full" style={{ background: c.color }} />
-                  <span className="flex-1 text-muted">{c.label}</span>
-                  <strong>{brl(c.value)}</strong>
-                  {c.limit > 0 ? (
-                    <span className={`w-24 text-right text-xs ${textColor[c.level]}`}>de {brl(c.limit)}</span>
-                  ) : (
-                    <span className="w-24 text-right text-xs text-faint">{total ? `${Math.round((c.value / total) * 100)}%` : ''}</span>
-                  )}
-                </div>
-                {c.limit > 0 && (
-                  <>
-                    <div className="mt-1 h-1.5 overflow-hidden rounded-full bg-surface2">
-                      <div className={`bar-fill h-full rounded-full ${barColor[c.level]}`} style={{ width: `${Math.min(100, c.ratio * 100)}%` }} />
-                    </div>
-                    {c.level !== 'ok' && (
-                      <p className={`mt-0.5 text-xs ${textColor[c.level]}`}>
-                        {c.level === 'over' ? `Passou ${brl(-c.left)} do limite` : `${Math.round(c.ratio * 100)}% do limite · resta ${brl(c.left)}`}
-                      </p>
-                    )}
-                  </>
-                )}
-              </li>
-            ))}
-          </ul>
-        </>
+          );
+        })
       )}
     </section>
   );
