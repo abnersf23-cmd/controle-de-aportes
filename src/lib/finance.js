@@ -168,7 +168,11 @@ export function bucketContributions(bucketId, records = [], extras = [], withdra
 //  - 'business' (dias úteis): CDI, Selic, Tesouro, CDB, cofrinhos. Rende 1/252 da taxa anual por dia útil;
 //    sábado, domingo e feriado nacional não rendem.
 //  - 'calendar' (dias corridos): rende 1/365 da taxa anual todo dia. Padrão do dólar (Wise Rende+).
-export const DAY_COUNTS = { business: 'Dias úteis (CDI, Selic, Tesouro, CDB)', calendar: 'Todo dia, inclusive fim de semana' };
+export const DAY_COUNTS = {
+  business: 'Dias úteis (CDI, Selic, Tesouro, CDB)',
+  calendar: 'Todo dia, inclusive fim de semana',
+  cycle30: 'Só após 30 dias parado (saldo da conta PicPay)'
+};
 export const dayCount = (bucket = {}) => bucket.day_count || (bucket.rate_type === 'fed' ? 'calendar' : 'business');
 
 // Fator de crescimento do bucket entre o primeiro movimento e `end`, dia a dia.
@@ -209,6 +213,7 @@ function growthFor(bucket, start, end) {
 
 // Saldo de um bucket em reais: cada movimento cresce da data dele até `asOf`.
 export function realBalance(bucket, contributions = [], asOf = new Date()) {
+  if (dayCount(bucket) === 'cycle30') return cycleBalance(bucket, contributions, asOf);
   const asOfDate = toDate(asOf);
   const contribs = contributions.filter(c => toDate(c.date) <= asOfDate).map(c => ({ date: toDate(c.date), amount: Number(c.amount) || 0 }));
   const contributed = round(contribs.reduce((sum, c) => sum + c.amount, 0));
@@ -217,6 +222,87 @@ export function realBalance(bucket, contributions = [], asOf = new Date()) {
   const growth = growthFor(bucket, first, asOfDate);
   const balance = contribs.reduce((sum, c) => sum + c.amount * growth(c.date, c.amount), 0);
   return { balance: round(balance), contributed, yield: round(balance - contributed) };
+}
+
+// Conta que só rende em ciclos de 30 dias (saldo da conta PicPay, 102% do CDI):
+//  - cada entrada abre um ciclo de 30 dias corridos;
+//  - no 30º dia o banco calcula o rendimento do ciclo (taxa anual em dias úteis, base 252) e
+//    credita no dia útil seguinte; o dinheiro (e o rendimento creditado) começa um novo ciclo;
+//  - o que sai antes do fim do ciclo não rende nada naquele ciclo. Os saques consomem primeiro o
+//    dinheiro mais antigo (regra conservadora: rende só o que ficou parado o ciclo inteiro);
+//  - o rendimento de cada ciclo é truncado no centavo, como o banco credita.
+// Devolve { balance, contributed, yield, pending }, onde `pending` é o rendimento já calculado
+// mas ainda não creditado (o banco paga no dia útil seguinte ao 30º dia).
+export const CYCLE_DAYS = 30;
+export function cycleBalance(bucket, contributions = [], asOf = new Date()) {
+  const asOfDate = toDate(asOf);
+  const end = new Date(asOfDate.getFullYear(), asOfDate.getMonth(), asOfDate.getDate());
+  const contribs = contributions
+    .filter(c => toDate(c.date) <= asOfDate)
+    .map(c => ({ date: toDate(c.date), amount: Number(c.amount) || 0 }))
+    .sort((a, b) => a.date - b.date);
+  const contributed = round(contribs.reduce((sum, c) => sum + c.amount, 0));
+  if (!contribs.length) return { balance: 0, contributed: 0, yield: 0, pending: 0 };
+  const history = rateHistory(bucket);
+  const rateAt = d => {
+    let rate = history[0].rate;
+    for (const h of history) if (toDate(h.start_date) <= d) rate = h.rate;
+    return rate;
+  };
+  const addDays = (d, n) => new Date(d.getFullYear(), d.getMonth(), d.getDate() + n);
+  // Fator do ciclo: produto dos fatores diários dos dias úteis em (início, início + 30].
+  const cycleFactor = start => {
+    let f = 1;
+    for (let d = addDays(start, 1); d <= addDays(start, CYCLE_DAYS); d = addDays(d, 1))
+      if (isBusinessDay(d)) f *= Math.pow(1 + rateAt(addDays(d, -1)) / 100, 1 / 252);
+    return f;
+  };
+  let lots = []; // { amount, start } em ordem de início
+  const credits = []; // { date, amount } rendimento calculado, a creditar
+  let earned = 0;
+  const startDay = new Date(contribs[0].date.getFullYear(), contribs[0].date.getMonth(), contribs[0].date.getDate());
+  let i = 0;
+  for (let day = startDay; day <= end; day = addDays(day, 1)) {
+    const key = dayNumber(day);
+    // 1) crédito do rendimento de ciclos que fecharam
+    for (const c of credits.filter(c => dayNumber(c.date) === key)) {
+      lots.push({ amount: c.amount, start: day });
+      earned += c.amount;
+    }
+    // 2) ciclos que completam 30 dias hoje: calcula o rendimento e reinicia o ciclo
+    for (const lot of lots) {
+      if (lot.amount <= 0 || dayNumber(addDays(lot.start, CYCLE_DAYS)) !== key) continue;
+      const y = Math.floor(lot.amount * (cycleFactor(lot.start) - 1) * 100) / 100;
+      if (y > 0) credits.push({ date: nextBusinessDay(addDays(day, 1)), amount: y });
+      lot.start = day;
+    }
+    // 3) movimentos do dia
+    for (; i < contribs.length && dayNumber(contribs[i].date) === key; i++) {
+      const c = contribs[i];
+      if (c.amount > 0) {
+        let left = c.amount;
+        for (const lot of lots.filter(l => l.amount < 0)) {
+          const cover = Math.min(-lot.amount, left);
+          lot.amount += cover;
+          left -= cover;
+        }
+        if (left > 0) lots.push({ amount: left, start: day });
+      } else {
+        let out = -c.amount;
+        for (const lot of lots) {
+          if (out <= 0) break;
+          const take = Math.min(lot.amount, out);
+          lot.amount -= take;
+          out -= take;
+        }
+        if (out > 0) lots.push({ amount: -out, start: day }); // saldo negativo não rende
+      }
+    }
+    lots = lots.filter(l => Math.abs(l.amount) >= 0.005).sort((a, b) => a.start - b.start);
+  }
+  const pending = credits.filter(c => dayNumber(c.date) > dayNumber(end)).reduce((s, c) => s + c.amount, 0);
+  const balance = contributed + earned;
+  return { balance: round(balance), contributed, yield: round(earned), pending: round(pending) };
 }
 
 // Bucket em dólar: cada aporte vira US$ pela cotação do dia, rende em US$,
