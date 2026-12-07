@@ -18,7 +18,8 @@ import {
   Settings2,
   Sun,
   TrendingUp,
-  Wallet
+  Wallet,
+  PieChart
 } from 'lucide-react';
 import { db } from '@/db/database';
 import useFinanceData from '@/hooks/useFinanceData';
@@ -41,13 +42,15 @@ import Bucket from '@/pages/Bucket';
 import Fechamento from '@/pages/Fechamento';
 import Gerenciar from '@/pages/Gerenciar';
 import Projecao from '@/pages/Projecao';
+import PlanoAporte from '@/pages/PlanoAporte';
 import Simuladores, { SIMULATORS } from '@/pages/Simuladores';
 import Backup from '@/pages/Backup';
 import Boasvindas from '@/pages/Boasvindas';
 import ContaCorrente from '@/pages/ContaCorrente';
 import Aparencia from '@/pages/Aparencia';
 import { findAccount } from '@/lib/account';
-import { brl, bucketBalance, monthKey, totalBalance } from '@/lib/finance';
+import { brl, bucketBalance, monthKey } from '@/lib/finance';
+import { investmentsOf } from '@/hooks/useInvestments';
 import CountUp from '@/components/ui/CountUp';
 
 // Todas as telas. O menu mostra só 5 seções (mais Configurações embaixo); as telas de uma
@@ -66,6 +69,7 @@ const PAGES = [
   { id: 'projecao', label: 'Projeção', icon: LineChart, Component: Projecao, keywords: 'futuro crescimento inflação metas milhão' },
   { id: 'simuladores', label: 'Simuladores', icon: Calculator, Component: Simuladores, keywords: 'aposentadoria consignado comparador antecipar juros' },
   { id: 'gerenciar', label: 'Ativos', icon: Settings2, Component: Gerenciar, keywords: 'gerenciar buckets taxas percentuais' },
+  { id: 'plano', label: 'Plano de aporte', icon: PieChart, Component: PlanoAporte, keywords: 'divisão percentuais aporte mensal valor' },
   { id: 'backup', label: 'Backup', icon: Database, Component: Backup, keywords: 'exportar importar senha' },
   { id: 'aparencia', label: 'Aparência', icon: Palette, Component: Aparencia, keywords: 'tema claro escuro animações' },
   // #bucket/<id> é a página de um bucket (abre pela seção Investimentos).
@@ -98,8 +102,8 @@ const CONFIG = {
   label: 'Configurações',
   icon: Settings,
   go: 'gerenciar',
-  has: t => ['gerenciar', 'backup', 'aparencia'].includes(t),
-  tabs: ['gerenciar', 'backup', 'aparencia']
+  has: t => ['gerenciar', 'plano', 'backup', 'aparencia'].includes(t),
+  tabs: ['gerenciar', 'plano', 'backup', 'aparencia']
 };
 const MOBILE = SECTIONS;
 
@@ -217,7 +221,8 @@ export default function App() {
   const page = PAGES.find(p => p.id === tab);
   const Page = page.Component;
   const account = findAccount(data.buckets);
-  const total = totalBalance(data.buckets, data.records, data.extras, data.withdrawals, new Date(), data.stocks);
+  // Mesmo cálculo do Início e de Investimentos (FIIs e Ações a preço de mercado).
+  const invested = investmentsOf(data).total;
   const accountBalance = account ? bucketBalance(account, data.records, data.extras, data.withdrawals).balance : 0;
   const section = [...SECTIONS, CONFIG].find(x => x.has(tab, sub)) || SECTIONS[0];
   const label = id => PAGES.find(p => p.id === id)?.label;
@@ -281,7 +286,7 @@ export default function App() {
           )}
           <p className="text-xs text-muted">{account ? 'Investido' : 'Patrimônio'}</p>
           <p className="num text-base font-bold">
-            <CountUp value={brl(account ? total - accountBalance : total)} />
+            <CountUp value={brl(invested)} />
           </p>
         </div>
         <button

@@ -4,8 +4,8 @@ import { useMemo } from 'react';
 import { isAccount } from '@/lib/account';
 import { bucketBalance, round, stockInvested, stockMarketValue } from '@/lib/finance';
 
-export default function useInvestments({ buckets, records, extras, withdrawals, stocks, quotes }) {
-  return useMemo(() => {
+export function investmentsOf({ buckets, records, extras, withdrawals, stocks, quotes = {} }) {
+  {
     const list = buckets
       .filter(b => !isAccount(b) && b.kind !== 'stocks')
       .map(b => {
@@ -21,5 +21,9 @@ export default function useInvestments({ buckets, records, extras, withdrawals, 
     const total = round(list.reduce((s, x) => s + x.value, 0));
     const gain = round(list.reduce((s, x) => s + x.gain, 0));
     return { list, total, gain };
-  }, [buckets, records, extras, withdrawals, stocks, quotes]);
+  }
+}
+
+export default function useInvestments({ buckets, records, extras, withdrawals, stocks, quotes }) {
+  return useMemo(() => investmentsOf({ buckets, records, extras, withdrawals, stocks, quotes }), [buckets, records, extras, withdrawals, stocks, quotes]);
 }
