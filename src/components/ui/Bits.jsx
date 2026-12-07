@@ -16,15 +16,15 @@ export function PageHeader({ title, subtitle, children }) {
 export function Stat({ icon: Icon, label, value, hint, tone = 'ink', iconTone = 'text-accent' }) {
   const toneClass = { ink: 'text-ink', good: 'text-good', bad: 'text-bad', warn: 'text-warn', info: 'text-info' }[tone] || 'text-ink';
   return (
-    <div className="card lift group flex items-center gap-3 p-4">
+    <div className="card lift rise group flex items-center gap-3.5 px-[18px] py-4">
       {Icon && (
-        <div className={`lift-icon grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-surface2 ${iconTone}`}>
-          <Icon size={20} />
+        <div className={`lift-icon grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-muted/10 ${iconTone}`}>
+          <Icon size={18} />
         </div>
       )}
       <div className="min-w-0">
-        <p className="text-xs text-muted">{label}</p>
-        <strong className={`block truncate text-lg ${toneClass}`}>
+        <p className="text-[13px] text-muted">{label}</p>
+        <strong className={`num block truncate text-[22px] font-bold ${toneClass}`}>
           <CountUp value={value} />
         </strong>
         {hint && <p className="truncate text-xs text-faint">{hint}</p>}

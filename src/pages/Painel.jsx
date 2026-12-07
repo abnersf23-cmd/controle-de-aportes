@@ -7,12 +7,12 @@ import MonthCalendar from '@/components/conta/MonthCalendar';
 import QuickExpense from '@/components/conta/QuickExpense';
 import useAccount from '@/hooks/useAccount';
 import useSetting from '@/hooks/useSetting';
+import useInvestments from '@/hooks/useInvestments';
 import { db } from '@/db/database';
-import { isAccount } from '@/lib/account';
 import { monthKey } from '@/lib/dates';
 import { PLAN_DEFAULTS, contributionPlan } from '@/lib/plan';
 import { MILESTONE_TARGETS, SNAPSHOT_KEY, buildTimeline, computedBalances, contributionEvents, monthRange, nextMilestone, trimEmptyStart } from '@/lib/history';
-import { brl, bucketBalance, dateLabel, monthLabel, round, stockInvested, stockMarketValue } from '@/lib/finance';
+import { brl, dateLabel, monthLabel, round } from '@/lib/finance';
 
 const RANGES = [
   { value: 3, label: '3 meses' },
@@ -28,31 +28,14 @@ function greeting(d = new Date()) {
 }
 
 export default function Painel({ data, goTo }) {
-  const { buckets, records, extras, withdrawals, stocks, quotes } = data;
+  const { buckets, records, extras, withdrawals, stocks } = data;
   const acc = useAccount(data);
   const [range, setRange] = useState(12);
   const [plan] = useSetting('contributionPlan', PLAN_DEFAULTS);
   const snapshots = useLiveQuery(async () => (await db.settings.get(SNAPSHOT_KEY))?.value || {}, []);
   const month = monthKey();
 
-  // Saldos de hoje: buckets (sem a conta) + FIIs e Ações a preço de mercado.
-  const invest = useMemo(() => {
-    const list = buckets
-      .filter(b => !isAccount(b) && b.kind !== 'stocks')
-      .map(b => {
-        const bal = bucketBalance(b, records, extras, withdrawals);
-        return { b, value: bal.balance, gain: (bal.yield || 0) + (bal.exchange || 0) };
-      });
-    const sb = buckets.find(b => b.kind === 'stocks');
-    if (sb) {
-      const value = round(stocks.reduce((s, st) => s + (stockMarketValue(st, quotes[st.ticker]) ?? stockInvested(st)), 0));
-      const cost = round(stocks.reduce((s, st) => s + stockInvested(st), 0));
-      list.push({ b: sb, value, gain: round(value - cost), stocks: true });
-    }
-    return list;
-  }, [buckets, records, extras, withdrawals, stocks, quotes]);
-  const totalInvested = round(invest.reduce((s, x) => s + x.value, 0));
-  const totalGain = round(invest.reduce((s, x) => s + x.gain, 0));
+  const { list: invest, total: totalInvested, gain: totalGain } = useInvestments(data);
 
   // Linha do tempo do patrimônio investido (total menos a conta corrente).
   const points = useMemo(() => {

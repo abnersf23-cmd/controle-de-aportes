@@ -31,6 +31,7 @@ import CommandPalette from '@/components/CommandPalette';
 import MonthCloseBanner from '@/components/MonthCloseBanner';
 import Inicio from '@/pages/Inicio';
 import Painel from '@/pages/Painel';
+import Investimentos from '@/pages/Investimentos';
 import Acoes from '@/pages/Acoes';
 import Saques from '@/pages/Saques';
 import GastosMensais from '@/pages/GastosMensais';
@@ -53,7 +54,8 @@ import CountUp from '@/components/ui/CountUp';
 // seção aparecem como abas no topo dela. Os endereços antigos (#evolucao, #saques...) continuam valendo.
 const PAGES = [
   { id: 'inicio', label: 'Início', icon: Home, Component: Painel, keywords: 'resumo saldo patrimônio gráfico meta' },
-  { id: 'carteira', label: 'Carteira', icon: Wallet, Component: Inicio, keywords: 'aporte sobra assistente carteira metas' },
+  { id: 'investimentos', label: 'Investimentos', icon: TrendingUp, Component: Investimentos, keywords: 'carteira buckets plano divisão' },
+  { id: 'carteira', label: 'Metas e assistente', icon: Wallet, Component: Inicio, keywords: 'aporte sobra assistente carteira metas' },
   { id: 'conta', label: 'Conta corrente', icon: Landmark, Component: ContaCorrente, keywords: 'saldo extrato salário vale gasto rápido calendário' },
   { id: 'gastos', label: 'Gastos mensais', icon: CalendarRange, Component: GastosMensais, keywords: 'contas planilha vale pagamento orçamento vencimento' },
   { id: 'acoes', label: 'FIIs e Ações', icon: TrendingUp, Component: Acoes, keywords: 'dividendos cotação compra venda' },
@@ -79,8 +81,8 @@ const SECTIONS = [
     id: 'investimentos',
     label: 'Investimentos',
     icon: TrendingUp,
-    go: 'carteira/carteira',
-    has: t => t === 'acoes' || t === 'bucket' || t === 'carteira'
+    go: 'investimentos',
+    has: t => t === 'acoes' || t === 'bucket' || t === 'investimentos' || t === 'carteira'
   },
   {
     id: 'analises',
@@ -108,13 +110,13 @@ const readTab = () => {
 // Abas do topo de uma seção (Análises, Configurações, Investimentos).
 function SectionTabs({ items, active, goTo }) {
   return (
-    <nav aria-label="Abas da seção" className="mb-5 flex gap-1.5 overflow-x-auto pb-1 print:hidden">
+    <nav aria-label="Abas da seção" className="mb-5 flex w-fit max-w-full gap-1 overflow-x-auto rounded-xl border border-line bg-surface p-1 print:hidden">
       {items.map(i => (
         <button
           key={i.go}
           onClick={() => goTo(i.go)}
           aria-current={active(i) ? 'page' : undefined}
-          className={`whitespace-nowrap rounded-xl px-3 py-2 text-sm font-semibold transition ${active(i) ? 'bg-accent/15 text-accent' : 'text-muted hover:bg-surface2 hover:text-ink'}`}
+          className={`min-h-[36px] whitespace-nowrap rounded-lg px-3.5 text-[13px] font-semibold transition ${active(i) ? 'bg-accent/15 text-accent' : 'text-muted hover:text-ink'}`}
         >
           {i.label}
         </button>
@@ -221,9 +223,10 @@ export default function App() {
   const label = id => PAGES.find(p => p.id === id)?.label;
   // Investimentos: Visão geral, FIIs e Ações e a página de cada bucket.
   const investTabs = [
-    { go: 'carteira/carteira', label: 'Visão geral' },
+    { go: 'investimentos', label: 'Visão geral' },
     ...(data.buckets.some(b => b.kind === 'stocks') ? [{ go: 'acoes', label: 'FIIs e Ações' }] : []),
-    ...data.buckets.filter(b => b.kind !== 'stocks' && b.kind !== 'account').map(b => ({ go: `bucket/${b.id}`, label: b.name }))
+    ...data.buckets.filter(b => b.kind !== 'stocks' && b.kind !== 'account').map(b => ({ go: `bucket/${b.id}`, label: b.name })),
+    { go: 'carteira/metas', label: 'Metas' }
   ];
   const sectionTabs = section.id === 'investimentos' ? investTabs : section.tabs ? section.tabs.map(id => ({ go: id, label: label(id) })) : null;
   const isActiveTab = i => {
