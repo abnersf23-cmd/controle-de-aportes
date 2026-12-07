@@ -276,7 +276,8 @@ export default function Bucket({ data, goTo }) {
                     rate_type: f.rate_type,
                     base_rate: Number(f.base_rate),
                     management_fee: Number(f.management_fee),
-                    cdi_percentage: Number(f.cdi_percentage)
+                    cdi_percentage: Number(f.cdi_percentage),
+                    day_count: f.day_count || ''
                   }),
                 'Bucket atualizado.'
               )

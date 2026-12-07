@@ -106,3 +106,19 @@ test('"aportei" deixa corrigir o valor e o previsto x realizado conta o valor re
   await page.getByRole('dialog').getByRole('button', { name: 'Adicionar aporte' }).click();
   await expect(page.locator('section', { hasText: 'Aporte de' })).toContainText('R$ 460,00');
 });
+
+test('editar o bucket grava o "Quando rende" (ex.: só após 30 dias parado)', async ({ page }) => {
+  await startFresh(page);
+  await goTo(page, 'gerenciar');
+  const row = page.locator('article, li, div.card', { hasText: 'Caixa' }).last();
+  await row.getByRole('button', { name: 'Editar' }).click();
+  let dialog = page.getByRole('dialog');
+  await dialog.getByLabel('Quando rende').selectOption('cycle30');
+  await dialog.getByRole('button', { name: 'Salvar' }).click();
+  await expect(page.getByText('Bucket atualizado.')).toBeVisible();
+
+  await page.reload();
+  await page.locator('article, li, div.card', { hasText: 'Caixa' }).last().getByRole('button', { name: 'Editar' }).click();
+  dialog = page.getByRole('dialog');
+  await expect(dialog.getByLabel('Quando rende')).toHaveValue('cycle30');
+});
