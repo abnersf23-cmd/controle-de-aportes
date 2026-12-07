@@ -37,7 +37,13 @@ export default function ProjectionChart({ data, showReal = false }) {
               </linearGradient>
             </defs>
             <CartesianGrid {...gridProps} />
-            <XAxis dataKey="n" tickFormatter={tick} {...axisProps} interval={rows.length > 24 ? 11 : rows.length > 12 ? 5 : 2} />
+            <XAxis
+              dataKey="n"
+              tickFormatter={tick}
+              {...axisProps}
+              interval={rows.length > 24 ? 0 : rows.length > 12 ? 5 : 2}
+              ticks={rows.length > 24 ? rows.filter(r => r.n % (rows.length > 120 ? 60 : 12) === 0).map(r => r.n) : undefined}
+            />
             <YAxis tickFormatter={compactBrl} {...axisProps} width={96} />
             <Tooltip {...tooltipProps} labelFormatter={n => tick(n)} formatter={(v, name) => [brl(v), SERIES.find(s => s.key === name)?.label || name]} />
             <Area type="monotone" dataKey="Total" stroke="rgb(var(--accent))" strokeWidth={2} fill="url(#proj)" activeDot={activeDot('rgb(var(--accent))')} />

@@ -68,6 +68,51 @@ export default function Fechamento({ data }) {
         <Empty>Nada registrado em {monthLabel(month)}.</Empty>
       ) : (
         <>
+          <div className="grid grid-cols-2 gap-3.5 lg:grid-cols-4">
+            <FStat label={`Aportado em ${monthLabel(month).split(' ')[0].toLowerCase()}`} value={brl(c.contributed)} cls="text-accent" />
+            <FStat label="Retirado dos investimentos" value={brl(c.withdrawn)} cls={c.withdrawn > 0 ? 'text-bad' : ''} />
+            <FStat label="Rendimento do mês" value={brl(p.earned)} cls={tone(p.earned)} />
+            <FStat
+              label="Variação do patrimônio"
+              value={p.changePct != null ? `${p.changePct > 0 ? '+' : ''}${p.changePct.toLocaleString('pt-BR')}%` : signed(p.change)}
+              cls={tone(p.change)}
+            />
+          </div>
+
+          <section className="card rise flex flex-col gap-3.5 p-[22px]">
+            <div className="flex flex-wrap items-baseline justify-between gap-2">
+              <h2 className="text-[15px] font-bold">Previsto x realizado · {monthLabel(month).toLowerCase()}</h2>
+              <span className="num text-[13px] text-muted">
+                {brl(c.plan.actual)} de {brl(c.plan.planned)}
+                {c.plan.planned > 0 && ` · ${Math.round((c.plan.actual / c.plan.planned) * 100)}%`}
+              </span>
+            </div>
+            {c.plan.rows.map(r => {
+              const scale = Math.max(r.planned, r.actual) * 1.1 || 1;
+              const color = buckets.find(b => b.id === r.id)?.color || 'rgb(var(--accent))';
+              return (
+                <div key={r.id} className="flex flex-col gap-1.5">
+                  <div className="flex flex-wrap justify-between gap-1.5 text-[13px]">
+                    <span className="font-semibold">
+                      {r.icon} {r.name}
+                    </span>
+                    <span className="num text-muted">
+                      {brl(r.actual)} de {brl(r.planned)}
+                      {r.planned > 0 && ` · ${Math.round((r.actual / r.planned) * 100)}%`}
+                      {r.diff !== 0 && <span className={`ml-1 ${tone(r.diff)}`}>({signed(r.diff)})</span>}
+                    </span>
+                  </div>
+                  <div className="relative h-3.5 rounded-full bg-muted/10">
+                    <div className="absolute inset-y-0 left-0 rounded-full" style={{ width: `${(r.actual / scale) * 100}%`, background: color }} />
+                    {r.planned > 0 && (
+                      <span className="absolute -inset-y-[3px] w-0.5 bg-ink opacity-50" style={{ left: `${(r.planned / scale) * 100}%` }} title="Previsto" />
+                    )}
+                  </div>
+                </div>
+              );
+            })}
+          </section>
+
           <section className="card p-5">
             <h2 className="mb-2 font-bold">Resumo</h2>
             <ul className="list-disc space-y-1 pl-5 text-sm">
@@ -160,38 +205,6 @@ export default function Fechamento({ data }) {
             </section>
           )}
 
-          <section className="card overflow-x-auto p-5">
-            <h2 className="mb-3 font-bold">Aportes: previsto x realizado</h2>
-            <table className="w-full min-w-[420px] text-sm">
-              <thead>
-                <tr className="text-left text-xs text-muted">
-                  <th className="pb-1">Bucket</th>
-                  <th className="pb-1 text-right">Previsto</th>
-                  <th className="pb-1 text-right">Entrou</th>
-                  <th className="pb-1 text-right">Diferença</th>
-                </tr>
-              </thead>
-              <tbody>
-                {c.plan.rows.map(r => (
-                  <tr key={r.id} className="border-t border-line">
-                    <td className="py-1.5">
-                      {r.icon} {r.name}
-                    </td>
-                    <td className="py-1.5 text-right">{brl(r.planned)}</td>
-                    <td className="py-1.5 text-right font-semibold">{brl(r.actual)}</td>
-                    <td className={`py-1.5 text-right ${tone(r.diff)}`}>{signed(r.diff)}</td>
-                  </tr>
-                ))}
-                <tr className="border-t border-line font-bold">
-                  <td className="py-1.5">Total</td>
-                  <td className="py-1.5 text-right">{brl(c.plan.planned)}</td>
-                  <td className="py-1.5 text-right">{brl(c.plan.actual)}</td>
-                  <td className={`py-1.5 text-right ${tone(c.plan.diff)}`}>{signed(c.plan.diff)}</td>
-                </tr>
-              </tbody>
-            </table>
-          </section>
-
           {c.withdrawals.length > 0 && (
             <section className="card p-5">
               <h2 className="mb-3 font-bold">Saques e gastos tirados dos investimentos</h2>
@@ -213,3 +226,10 @@ export default function Fechamento({ data }) {
     </div>
   );
 }
+
+const FStat = ({ label, value, cls = '' }) => (
+  <section className="card rise flex flex-col gap-0.5 px-[18px] py-4">
+    <span className="text-[13px] text-muted">{label}</span>
+    <span className={`num text-[22px] font-bold ${cls}`}>{value}</span>
+  </section>
+);
