@@ -70,7 +70,7 @@ export default function Inicio({ data, goTo }) {
   const [modal, setModal] = useState(null); // { kind, bucket }
   const [showZero, setShowZero] = useState(false);
   const [tab, setTab] = useSubTab(
-    'inicio',
+    'carteira',
     TABS.map(t => t.value),
     'mes'
   );

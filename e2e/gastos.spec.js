@@ -4,6 +4,7 @@ import { goTo, startFresh } from './helpers';
 test('orçamento por categoria avisa no Início e saldo do mês é projetado', async ({ page }) => {
   await startFresh(page);
   await goTo(page, 'gastos');
+  await page.getByRole('button', { name: 'Ver como planilha' }).click();
 
   await page.getByLabel('Entrada do vale').fill('1000');
   await page.getByLabel('Entrada do pagamento').fill('2000');
@@ -22,12 +23,13 @@ test('orçamento por categoria avisa no Início e saldo do mês é projetado', a
   await page.getByRole('button', { name: 'Orçamento' }).click();
   await page.getByLabel('Limite de Assinaturas e contas').fill('150');
   await page.getByRole('button', { name: 'Salvar' }).click();
-  await expect(page.getByText('Passou R$ 10,00 do limite')).toBeVisible();
+  await expect(page.getByTitle(/Passou R\$\s10,00 do limite/)).toBeVisible();
 
   await goTo(page, 'inicio');
   await expect(page.getByText('Orçamento do mês:')).toBeVisible();
   await expect(page.getByText('Assinaturas e contas passou R$ 10,00 do limite')).toBeVisible();
 
+  await goTo(page, 'carteira/mes');
   const cash = page.locator('section', { has: page.getByRole('heading', { name: 'Saldo até o fim do mês' }) });
   await expect(cash).toContainText('Sobra no fim do mês');
   await expect(cash.getByText('Sobra no fim do mês').locator('..')).toContainText('R$ 2.840,00');

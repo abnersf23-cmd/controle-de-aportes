@@ -46,7 +46,7 @@ export default function Projecao({ data }) {
   );
   const avgRate = weightedAverageRate(buckets, rates);
   const goals = milestones(current, monthly, avgRate, inflation);
-  const marks = [6, 12, 24, 60, 120].filter(m => m <= horizon);
+  const marks = [6, 12, 24, 60, 120, 240, 360].filter(m => m <= horizon);
 
   return (
     <div className="space-y-5">
@@ -58,7 +58,8 @@ export default function Projecao({ data }) {
             { value: 12, label: '1 ano' },
             { value: 24, label: '2 anos' },
             { value: 60, label: '5 anos' },
-            { value: 120, label: '10 anos' }
+            { value: 120, label: '10 anos' },
+            { value: 360, label: '30 anos' }
           ]}
         />
       </PageHeader>

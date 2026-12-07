@@ -1,8 +1,7 @@
 import { useMemo, useState } from 'react';
 import { useLiveQuery } from 'dexie-react-hooks';
-import { Flag, PiggyBank, Sprout, Wallet } from 'lucide-react';
 import { db } from '@/db/database';
-import { Empty, PageHeader, Stat } from '@/components/ui/Bits';
+import { Empty, PageHeader } from '@/components/ui/Bits';
 import TimelineChart, { TYPE_LABEL } from '@/components/charts/TimelineChart';
 import { monthKey } from '@/lib/dates';
 import { brl, dateLabel, monthLabel, pct } from '@/lib/finance';
@@ -36,7 +35,7 @@ export default function Evolucao({ data }) {
   const snapshots = useLiveQuery(async () => (await db.settings.get(SNAPSHOT_KEY))?.value || {}, []);
   const [asset, setAsset] = useState(TOTAL);
   const [showAll, setShowAll] = useState(false);
-  const PREVIEW = 6; // meses mostrados na lista antes do "Ver todos"
+  const PREVIEW = 3; // meses mostrados na lista antes do "Ver todos"
 
   const events = useMemo(() => contributionEvents({ buckets, records, extras, withdrawals, stocks }), [buckets, records, extras, withdrawals, stocks]);
   const assets = useMemo(() => assetList(buckets, stocks, events), [buckets, stocks, events]);
@@ -58,6 +57,12 @@ export default function Evolucao({ data }) {
   const lines = reached.filter(m => m.month || (next && m.target === next.target && m.target <= Math.max(summary.now, 1) * 2.5));
 
   const hasStocks = assets.some(a => a.kind === 'stock');
+  const stockAssets = assets.filter(a => a.kind === 'stock');
+  const chips = [
+    { id: TOTAL, label: 'Total' },
+    ...(hasStocks ? [{ id: ALL_STOCKS, label: 'FIIs e Ações' }] : []),
+    ...assets.filter(a => a.kind === 'bucket').map(a => ({ id: a.id, label: a.name }))
+  ];
   const selectedName = isTotal ? 'Patrimônio total' : asset === ALL_STOCKS ? 'FIIs e Ações' : assets.find(a => a.id === asset)?.name;
   const mine = points.flatMap(p => p.events).reverse();
   const grouped = mine.reduce((list, e) => {
@@ -77,55 +82,59 @@ export default function Evolucao({ data }) {
 
   return (
     <div className="space-y-5">
-      <PageHeader title="Evolução do patrimônio" subtitle="De onde você saiu, cada aporte que fez e quanto tem hoje.">
-        <label className="flex items-center gap-2 text-sm font-semibold">
-          Ver
-          <select value={asset} onChange={e => setAsset(e.target.value)} className="field mt-0 w-auto" aria-label="Escolher ativo">
-            <option value={TOTAL}>Patrimônio total</option>
-            {hasStocks && <option value={ALL_STOCKS}>📊 FIIs e Ações (todos)</option>}
-            <optgroup label="Renda fixa">
-              {assets
-                .filter(a => a.kind === 'bucket')
-                .map(a => (
+      <section className="card hero rise flex flex-col gap-4 p-6">
+        <div className="flex flex-wrap items-start justify-between gap-3">
+          <div className="flex flex-col gap-1">
+            <h1 className="text-[13px] font-normal text-muted">{selectedName}</h1>
+            <span className="num text-[38px] font-extrabold leading-none">{brl(summary?.now || 0)}</span>
+            {summary && (
+              <span className={`num text-[13px] font-semibold ${summary.growth >= 0 ? 'text-accent' : 'text-bad'}`}>
+                {summary.growth >= 0 ? '+' : ''}
+                {brl(summary.growth)} desde {monthLabel(summary.from)}
+              </span>
+            )}
+          </div>
+          <div className="flex max-w-full flex-wrap items-center gap-1.5" role="group" aria-label="Escolher o que ver">
+            {chips.map(c => (
+              <button
+                key={c.id}
+                onClick={() => setAsset(c.id)}
+                aria-pressed={asset === c.id}
+                className={`min-h-[34px] rounded-full border px-3 text-xs font-semibold transition ${asset === c.id ? 'border-accent bg-accent/15 text-accent' : 'border-line text-muted hover:text-ink'}`}
+              >
+                {c.label}
+              </button>
+            ))}
+            {stockAssets.length > 0 && (
+              <select
+                value={stockAssets.some(a => a.id === asset) ? asset : ''}
+                onChange={e => e.target.value && setAsset(e.target.value)}
+                className="field mt-0 min-h-[34px] w-auto rounded-full py-0 text-xs"
+                aria-label="Escolher um FII ou ação"
+              >
+                <option value="">Um ativo…</option>
+                {stockAssets.map(a => (
                   <option key={a.id} value={a.id}>
-                    {a.icon} {a.name}
+                    {a.name}
                   </option>
                 ))}
-            </optgroup>
-            {hasStocks && (
-              <optgroup label="FIIs e Ações">
-                {assets
-                  .filter(a => a.kind === 'stock')
-                  .map(a => (
-                    <option key={a.id} value={a.id}>
-                      {a.name}
-                    </option>
-                  ))}
-              </optgroup>
+              </select>
             )}
-          </select>
-        </label>
-      </PageHeader>
-
-      {summary && (
-        <section className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-          <Stat icon={Flag} iconTone="text-muted" label={`Começou em ${monthLabel(summary.from)}`} value={brl(summary.start)} />
-          <Stat icon={Wallet} label="Tem hoje" value={brl(summary.now)} hint={`${summary.growth >= 0 ? '+' : ''}${brl(summary.growth)} desde o começo`} />
-          <Stat icon={PiggyBank} iconTone="text-info" label="Saiu do seu bolso" value={brl(summary.invested)} hint={`${summary.count} lançamentos`} />
-          <Stat icon={Sprout} iconTone="text-good" label="Rendeu sozinho" value={brl(summary.gain)} tone={summary.gain >= 0 ? 'good' : 'bad'} />
-        </section>
-      )}
-
-      <section className="card p-5">
-        <h3 className="font-bold">{selectedName}</h3>
-        <p className="mb-3 text-xs text-muted">
-          Passe o mouse na curva para ver cada lançamento do mês. Ponto verde = aporte; ponto vermelho = saque ou venda.
-        </p>
+          </div>
+        </div>
+        {summary && (
+          <div className="grid grid-cols-3 gap-2.5">
+            <Tile label={`Começou em ${monthLabel(summary.from)}`} value={brl(summary.start)} />
+            <Tile label={`Saiu do seu bolso · ${summary.count} lançamentos`} value={brl(summary.invested)} />
+            <Tile label="Rendeu sozinho" value={brl(summary.gain)} cls={summary.gain >= 0 ? 'text-accent' : 'text-bad'} />
+          </div>
+        )}
         {points.length < 2 ? (
           <p className="py-10 text-center text-sm text-muted">O gráfico aparece a partir do segundo mês. Os lançamentos já estão listados abaixo.</p>
         ) : (
           <TimelineChart points={points} milestones={lines} />
         )}
+        <p className="text-xs text-muted">Passe o mouse na curva para ver cada lançamento do mês. Ponto verde = aporte; ponto vermelho = saque ou venda.</p>
       </section>
 
       {isTotal && (
@@ -203,3 +212,10 @@ export default function Evolucao({ data }) {
     </div>
   );
 }
+
+const Tile = ({ label, value, cls = '' }) => (
+  <div className="tile flex min-w-0 flex-col gap-0.5">
+    <span className="truncate text-xs text-muted">{label}</span>
+    <span className={`num font-bold ${cls}`}>{value}</span>
+  </div>
+);

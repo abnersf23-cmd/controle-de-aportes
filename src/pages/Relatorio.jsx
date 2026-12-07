@@ -1,20 +1,9 @@
 import { useMemo, useState } from 'react';
-import {
-  Activity,
-  ArrowDownRight,
-  ArrowRight,
-  Milestone,
-  ArrowUpRight,
-  ChevronLeft,
-  ChevronRight,
-  Download,
-  TrendingDown,
-  TrendingUp,
-  Wallet
-} from 'lucide-react';
+import { Activity, ArrowDownRight, ArrowUpRight, ChevronLeft, ChevronRight, Download, TrendingDown, TrendingUp, Wallet } from 'lucide-react';
 import { Empty, PageHeader, Segmented, Stat } from '@/components/ui/Bits';
 import downloadCsv from '@/lib/csv';
-import { today, toDateKey } from '@/lib/dates';
+import { addMonths, today, toDateKey } from '@/lib/dates';
+import useInvestments from '@/hooks/useInvestments';
 import { allocationDate, brl, usd, dateLabel, monthLabel, totalBalance, round, withdrawalBrl } from '@/lib/finance';
 
 const typeMeta = {
@@ -41,7 +30,7 @@ function shift(ref, period, dir) {
   return toDateKey(d);
 }
 
-export default function Relatorio({ data, goTo }) {
+export default function Relatorio({ data }) {
   const { records, extras, withdrawals, buckets, stocks } = data;
   const [period, setPeriod] = useState('mes');
   const [ref, setRef] = useState(today());
@@ -123,6 +112,18 @@ export default function Relatorio({ data, goTo }) {
       : period === 'semana'
         ? `Semana de ${dateLabel(weekRange(ref).start)} a ${dateLabel(weekRange(ref).end)}`
         : monthLabel(ref.slice(0, 7));
+  const inv = useInvestments(data);
+  const maxGain = Math.max(1, ...inv.list.map(x => Math.abs(x.gain)));
+  const byMonth = useMemo(() => {
+    const now = today().slice(0, 7);
+    const months = Array.from({ length: 12 }, (_, i) => addMonths(now, i - 11));
+    return months.map(month => {
+      const items = all.filter(t => (t.date || '').slice(0, 7) === month);
+      const sum = list => round(list.reduce((s, t) => s + (t.type === 'aporte' || t.type === 'venda' ? t.amount : withdrawalBrl(t)), 0));
+      return { month, in: sum(items.filter(t => t.type === 'aporte')), out: sum(items.filter(t => t.type !== 'aporte')) };
+    });
+  }, [all]);
+  const maxMonth = Math.max(1, ...byMonth.map(m => Math.max(m.in, m.out)));
   const colorOf = t => t.color || buckets.find(b => b.id === t.bucket_id)?.color || '#64748b';
   const exportCsv = () =>
     downloadCsv(
@@ -174,43 +175,95 @@ export default function Relatorio({ data, goTo }) {
           tone={variation == null ? 'ink' : variation >= 0 ? 'good' : 'bad'}
         />
       </section>
-      <button onClick={() => goTo('evolucao')} className="card lift flex w-full items-center gap-3 p-4 text-left">
-        <Milestone size={20} className="text-accent" />
-        <span className="flex-1">
-          <strong className="block">Evolução do patrimônio</strong>
-          <span className="text-xs text-muted">Linha do tempo com todos os aportes, ativo por ativo, e os marcos de R$ 10 mil a R$ 1 milhão.</span>
-        </span>
-        <ArrowRight size={18} className="text-muted" />
-      </button>
+      <div className="grid gap-4 lg:grid-cols-[3fr_2fr]">
+        <section className="card rise flex min-w-0 flex-col gap-3.5 p-[22px]">
+          <div className="flex flex-wrap justify-between gap-2">
+            <h2 className="text-[15px] font-bold">Aportes x saques por mês</h2>
+            <span className="flex gap-3.5 text-xs text-muted">
+              <span className="flex items-center gap-1.5">
+                <i className="h-2.5 w-2.5 rounded-[3px] bg-good" />
+                Aportes
+              </span>
+              <span className="flex items-center gap-1.5">
+                <i className="h-2.5 w-2.5 rounded-[3px] bg-bad" />
+                Saques e gastos
+              </span>
+            </span>
+          </div>
+          <div className="flex h-[220px] items-end gap-2">
+            {byMonth.map(m => (
+              <div
+                key={m.month}
+                title={`${monthLabel(m.month)}: aportes ${brl(m.in)}, saques e gastos ${brl(m.out)}`}
+                className="flex h-full flex-1 flex-col items-center justify-end gap-1.5 rounded-lg px-0.5 transition hover:bg-muted/10"
+              >
+                <div className="flex h-full w-full items-end justify-center gap-[3px]">
+                  <div className="w-[42%] max-w-[22px] rounded-t-md bg-good" style={{ height: `${(m.in / maxMonth) * 100}%` }} />
+                  <div className="w-[42%] max-w-[22px] rounded-t-md bg-bad/80" style={{ height: `${Math.max(0.5, (m.out / maxMonth) * 100)}%` }} />
+                </div>
+                <span className="text-[11px] text-faint">{shortMonth(m.month)}</span>
+              </div>
+            ))}
+          </div>
+        </section>
+        <section className="card rise flex min-w-0 flex-col gap-1.5 p-[22px]">
+          <h2 className="mb-1.5 text-[15px] font-bold">Rendimento por investimento</h2>
+          {inv.list.map(x => (
+            <div
+              key={x.b.id}
+              className="grid grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)_96px] items-center gap-3 rounded-lg px-2.5 py-2 text-[13px] transition hover:bg-muted/10"
+            >
+              <span className="truncate">
+                {x.b.icon} {x.b.name}
+              </span>
+              <div className="h-2 overflow-hidden rounded-full bg-muted/10">
+                <div className={`h-full rounded-full ${x.gain < 0 ? 'bg-bad' : 'bg-good'}`} style={{ width: `${(Math.abs(x.gain) / maxGain) * 100}%` }} />
+              </div>
+              <span className={`num text-right font-semibold ${x.gain < 0 ? 'text-bad' : 'text-accent'}`}>
+                {x.gain > 0 ? '+' : ''}
+                {brl(x.gain)}
+              </span>
+            </div>
+          ))}
+          <p className="mt-1 text-xs text-muted">Desde o primeiro aporte. FIIs e Ações a preço de mercado.</p>
+        </section>
+      </div>
       <p className="text-sm font-medium text-muted">
         {filtered.length} lançamento{filtered.length !== 1 ? 's' : ''} no período
       </p>
-      <div className="space-y-2">
-        {!filtered.length && <Empty>Nenhum lançamento neste período.</Empty>}
-        {filtered.map(t => {
-          const meta = typeMeta[t.type],
-            Icon = meta.icon,
-            dollarOut = t.type !== 'aporte' && t.dollar_rate != null;
-          return (
-            <article key={t.id} className="card flex items-center gap-3 p-3.5">
-              <i className="h-10 w-1.5 shrink-0 rounded-full" style={{ backgroundColor: colorOf(t) }} />
-              <div className="min-w-0 flex-1">
-                <div className="flex flex-wrap items-center gap-2">
-                  <strong>{dollarOut ? usd(t.amount) : brl(t.amount)}</strong>
-                  <span className={`chip ${meta.cls}`}>
-                    <Icon size={13} /> {meta.label}
-                  </span>
+      {!filtered.length ? (
+        <Empty>Nenhum lançamento neste período.</Empty>
+      ) : (
+        <section className="card divide-y divide-line px-2 py-1">
+          {filtered.map(t => {
+            const meta = typeMeta[t.type],
+              Icon = meta.icon,
+              dollarOut = t.type !== 'aporte' && t.dollar_rate != null;
+            return (
+              <article key={t.id} className="flex items-center gap-3 rounded-lg px-2.5 py-2.5 transition hover:bg-muted/5">
+                <i className="h-8 w-1.5 shrink-0 rounded-full" style={{ backgroundColor: colorOf(t) }} />
+                <div className="min-w-0 flex-1">
+                  <p className="truncate text-sm font-semibold">{t.name}</p>
+                  <p className="truncate text-xs text-muted">
+                    {dateLabel(t.date)}
+                    {dollarOut ? ` · ≈ ${brl(toBrl(t))}` : ''}
+                    {t.note ? ` · ${t.note}` : ''}
+                  </p>
                 </div>
-                <p className="mt-0.5 truncate text-xs text-muted">
-                  {t.name} · {dateLabel(t.date)}
-                  {dollarOut ? ` · ≈ ${brl(toBrl(t))}` : ''}
-                  {t.note ? ` · ${t.note}` : ''}
-                </p>
-              </div>
-            </article>
-          );
-        })}
-      </div>
+                <span className={`chip ${meta.cls}`}>
+                  <Icon size={13} /> {meta.label}
+                </span>
+                <strong className={`num w-28 text-right ${t.type === 'aporte' ? 'text-good' : 'text-ink'}`}>
+                  {t.type === 'aporte' ? '+' : '−'}
+                  {dollarOut ? usd(t.amount) : brl(t.amount)}
+                </strong>
+              </article>
+            );
+          })}
+        </section>
+      )}
     </div>
   );
 }
+
+const shortMonth = m => new Date(`${m}-15T12:00:00`).toLocaleDateString('pt-BR', { month: 'short' }).replace('.', '');

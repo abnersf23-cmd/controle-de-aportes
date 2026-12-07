@@ -18,7 +18,8 @@ import {
   Settings2,
   Sun,
   TrendingUp,
-  Wallet
+  Wallet,
+  PieChart
 } from 'lucide-react';
 import { db } from '@/db/database';
 import useFinanceData from '@/hooks/useFinanceData';
@@ -30,6 +31,8 @@ import BackupBanner from '@/components/BackupBanner';
 import CommandPalette from '@/components/CommandPalette';
 import MonthCloseBanner from '@/components/MonthCloseBanner';
 import Inicio from '@/pages/Inicio';
+import Painel from '@/pages/Painel';
+import Investimentos from '@/pages/Investimentos';
 import Acoes from '@/pages/Acoes';
 import Saques from '@/pages/Saques';
 import GastosMensais from '@/pages/GastosMensais';
@@ -39,19 +42,23 @@ import Bucket from '@/pages/Bucket';
 import Fechamento from '@/pages/Fechamento';
 import Gerenciar from '@/pages/Gerenciar';
 import Projecao from '@/pages/Projecao';
+import PlanoAporte from '@/pages/PlanoAporte';
 import Simuladores, { SIMULATORS } from '@/pages/Simuladores';
 import Backup from '@/pages/Backup';
 import Boasvindas from '@/pages/Boasvindas';
 import ContaCorrente from '@/pages/ContaCorrente';
 import Aparencia from '@/pages/Aparencia';
 import { findAccount } from '@/lib/account';
-import { brl, bucketBalance, monthKey, totalBalance } from '@/lib/finance';
+import { brl, bucketBalance, monthKey } from '@/lib/finance';
+import { investmentsOf } from '@/hooks/useInvestments';
 import CountUp from '@/components/ui/CountUp';
 
 // Todas as telas. O menu mostra só 5 seções (mais Configurações embaixo); as telas de uma
 // seção aparecem como abas no topo dela. Os endereços antigos (#evolucao, #saques...) continuam valendo.
 const PAGES = [
-  { id: 'inicio', label: 'Início', icon: Home, Component: Inicio, keywords: 'aporte sobra assistente carteira metas' },
+  { id: 'inicio', label: 'Início', icon: Home, Component: Painel, keywords: 'resumo saldo patrimônio gráfico meta' },
+  { id: 'investimentos', label: 'Investimentos', icon: TrendingUp, Component: Investimentos, keywords: 'carteira buckets plano divisão' },
+  { id: 'carteira', label: 'Metas e assistente', icon: Wallet, Component: Inicio, keywords: 'aporte sobra assistente carteira metas' },
   { id: 'conta', label: 'Conta corrente', icon: Landmark, Component: ContaCorrente, keywords: 'saldo extrato salário vale gasto rápido calendário' },
   { id: 'gastos', label: 'Gastos mensais', icon: CalendarRange, Component: GastosMensais, keywords: 'contas planilha vale pagamento orçamento vencimento' },
   { id: 'acoes', label: 'FIIs e Ações', icon: TrendingUp, Component: Acoes, keywords: 'dividendos cotação compra venda' },
@@ -62,6 +69,7 @@ const PAGES = [
   { id: 'projecao', label: 'Projeção', icon: LineChart, Component: Projecao, keywords: 'futuro crescimento inflação metas milhão' },
   { id: 'simuladores', label: 'Simuladores', icon: Calculator, Component: Simuladores, keywords: 'aposentadoria consignado comparador antecipar juros' },
   { id: 'gerenciar', label: 'Ativos', icon: Settings2, Component: Gerenciar, keywords: 'gerenciar buckets taxas percentuais' },
+  { id: 'plano', label: 'Plano de aporte', icon: PieChart, Component: PlanoAporte, keywords: 'divisão percentuais aporte mensal valor' },
   { id: 'backup', label: 'Backup', icon: Database, Component: Backup, keywords: 'exportar importar senha' },
   { id: 'aparencia', label: 'Aparência', icon: Palette, Component: Aparencia, keywords: 'tema claro escuro animações' },
   // #bucket/<id> é a página de um bucket (abre pela seção Investimentos).
@@ -70,15 +78,15 @@ const PAGES = [
 const readHash = () => window.location.hash.slice(1).split('/');
 // Seções do menu. `has` diz se a tela atual pertence à seção; `tabs` são as abas do topo.
 const SECTIONS = [
-  { id: 'inicio', label: 'Início', icon: Home, go: 'inicio/mes', has: (t, sub) => t === 'inicio' && sub !== 'carteira' },
+  { id: 'inicio', label: 'Início', icon: Home, go: 'inicio', has: t => t === 'inicio' },
   { id: 'conta', label: 'Conta corrente', icon: Landmark, go: 'conta', has: t => t === 'conta' || t === 'saques' },
   { id: 'gastos', label: 'Gastos mensais', icon: CalendarRange, go: 'gastos', has: t => t === 'gastos' },
   {
     id: 'investimentos',
     label: 'Investimentos',
     icon: TrendingUp,
-    go: 'inicio/carteira',
-    has: (t, sub) => t === 'acoes' || t === 'bucket' || (t === 'inicio' && sub === 'carteira')
+    go: 'investimentos',
+    has: t => t === 'acoes' || t === 'bucket' || t === 'investimentos' || t === 'carteira'
   },
   {
     id: 'analises',
@@ -94,8 +102,8 @@ const CONFIG = {
   label: 'Configurações',
   icon: Settings,
   go: 'gerenciar',
-  has: t => ['gerenciar', 'backup', 'aparencia'].includes(t),
-  tabs: ['gerenciar', 'backup', 'aparencia']
+  has: t => ['gerenciar', 'plano', 'backup', 'aparencia'].includes(t),
+  tabs: ['gerenciar', 'plano', 'backup', 'aparencia']
 };
 const MOBILE = SECTIONS;
 
@@ -106,13 +114,13 @@ const readTab = () => {
 // Abas do topo de uma seção (Análises, Configurações, Investimentos).
 function SectionTabs({ items, active, goTo }) {
   return (
-    <nav aria-label="Abas da seção" className="mb-5 flex gap-1.5 overflow-x-auto pb-1 print:hidden">
+    <nav aria-label="Abas da seção" className="mb-5 flex w-fit max-w-full gap-1 overflow-x-auto rounded-xl border border-line bg-surface p-1 print:hidden">
       {items.map(i => (
         <button
           key={i.go}
           onClick={() => goTo(i.go)}
           aria-current={active(i) ? 'page' : undefined}
-          className={`whitespace-nowrap rounded-xl px-3 py-2 text-sm font-semibold transition ${active(i) ? 'bg-accent/15 text-accent' : 'text-muted hover:bg-surface2 hover:text-ink'}`}
+          className={`min-h-[36px] whitespace-nowrap rounded-lg px-3.5 text-[13px] font-semibold transition ${active(i) ? 'bg-accent/15 text-accent' : 'text-muted hover:text-ink'}`}
         >
           {i.label}
         </button>
@@ -186,11 +194,11 @@ export default function App() {
         ['carteira', 'Carteira'],
         ['metas', 'Metas']
       ].map(([id, label]) => ({
-        group: 'Início',
-        label: `Início: ${label}`,
+        group: 'Carteira',
+        label: `Carteira: ${label}`,
         icon: Home,
         keywords: id === 'carteira' ? 'patrimônio líquido dívidas gráfico' : id === 'metas' ? 'reserva emergência meta' : 'previsto realizado saldo fim do mês',
-        run: () => goTo(`inicio/${id}`)
+        run: () => goTo(`carteira/${id}`)
       })),
       ...SIMULATORS.map(x => ({ group: 'Simulador', label: x.label, hint: x.hint, icon: Calculator, run: () => goTo(`simuladores/${x.value}`) })),
       ...data.buckets.map(b => ({ group: 'Bucket', label: b.name, emoji: b.icon, run: () => goTo(b.kind === 'stocks' ? 'acoes' : `bucket/${b.id}`) })),
@@ -213,15 +221,17 @@ export default function App() {
   const page = PAGES.find(p => p.id === tab);
   const Page = page.Component;
   const account = findAccount(data.buckets);
-  const total = totalBalance(data.buckets, data.records, data.extras, data.withdrawals, new Date(), data.stocks);
+  // Mesmo cálculo do Início e de Investimentos (FIIs e Ações a preço de mercado).
+  const invested = investmentsOf(data).total;
   const accountBalance = account ? bucketBalance(account, data.records, data.extras, data.withdrawals).balance : 0;
   const section = [...SECTIONS, CONFIG].find(x => x.has(tab, sub)) || SECTIONS[0];
   const label = id => PAGES.find(p => p.id === id)?.label;
   // Investimentos: Visão geral, FIIs e Ações e a página de cada bucket.
   const investTabs = [
-    { go: 'inicio/carteira', label: 'Visão geral' },
+    { go: 'investimentos', label: 'Visão geral' },
     ...(data.buckets.some(b => b.kind === 'stocks') ? [{ go: 'acoes', label: 'FIIs e Ações' }] : []),
-    ...data.buckets.filter(b => b.kind !== 'stocks' && b.kind !== 'account').map(b => ({ go: `bucket/${b.id}`, label: b.name }))
+    ...data.buckets.filter(b => b.kind !== 'stocks' && b.kind !== 'account').map(b => ({ go: `bucket/${b.id}`, label: b.name })),
+    { go: 'carteira/metas', label: 'Metas' }
   ];
   const sectionTabs = section.id === 'investimentos' ? investTabs : section.tabs ? section.tabs.map(id => ({ go: id, label: label(id) })) : null;
   const isActiveTab = i => {
@@ -276,7 +286,7 @@ export default function App() {
           )}
           <p className="text-xs text-muted">{account ? 'Investido' : 'Patrimônio'}</p>
           <p className="num text-base font-bold">
-            <CountUp value={brl(account ? total - accountBalance : total)} />
+            <CountUp value={brl(invested)} />
           </p>
         </div>
         <button

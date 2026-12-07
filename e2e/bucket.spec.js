@@ -3,7 +3,7 @@ import { goTo, startFresh } from './helpers';
 
 test('carteira: clicar no bucket abre a página dele, sem botão de aporte no card', async ({ page }) => {
   await startFresh(page);
-  await goTo(page, 'inicio/carteira');
+  await goTo(page, 'carteira/carteira');
   // O card não tem mais "Marcar aporte": o aporte do mês é feito no "Quanto sobrou esse mês?".
   await expect(page.getByRole('button', { name: /Marcar aporte/ })).toHaveCount(0);
   await page.getByRole('button', { name: 'Abrir Caixa' }).click();
@@ -20,13 +20,14 @@ test('carteira: clicar no bucket abre a página dele, sem botão de aporte no ca
   await expect(page.locator('article', { hasText: 'Aporte avulso' })).toContainText('+R$ 100,00');
   await expect(page.locator('.card', { hasText: 'Total aportado' })).toContainText('R$ 100,00');
 
-  // Voltar leva para a Carteira.
-  await page.getByRole('button', { name: 'Carteira' }).first().click();
-  await expect(page).toHaveURL(/#inicio\/carteira$/);
+  // A aba "Visão geral" volta para Investimentos.
+  await page.getByRole('button', { name: 'Visão geral' }).click();
+  await expect(page).toHaveURL(/#investimentos$/);
 });
 
 test('"aportei" no Quanto sobrou registra o aporte e a página do bucket mostra feito', async ({ page }) => {
   await startFresh(page);
+  await goTo(page, 'carteira/mes');
   await page.getByLabel('Quanto sobrou esse mês').fill('1000');
   await page.getByLabel('Quanto sobrou esse mês').press('Enter');
   await page.getByRole('button', { name: 'aportei' }).first().click(); // 💵 Caixa, 40%
@@ -36,7 +37,7 @@ test('"aportei" no Quanto sobrou registra o aporte e a página do bucket mostra 
     .click();
   await expect(page.getByText('Aporte de R$ 400,00 registrado em Caixa.')).toBeVisible();
 
-  await goTo(page, 'inicio/carteira');
+  await goTo(page, 'carteira/carteira');
   const card = page.getByRole('button', { name: 'Abrir Caixa' });
   await expect(card).toContainText('Aporte do mês feito');
   await card.click();
@@ -46,11 +47,12 @@ test('"aportei" no Quanto sobrou registra o aporte e a página do bucket mostra 
   // Desmarcar pela página do bucket desfaz o aporte do mês.
   await page.getByRole('button', { name: 'Desmarcar' }).click();
   await expect(page.getByText('Aporte do mês desmarcado.')).toBeVisible();
-  await expect(page.getByRole('button', { name: /Quanto sobrou esse mês/ })).toBeVisible();
+  await expect(page.getByRole('button', { name: /Aportes do mês/ })).toBeVisible();
 });
 
 test('desfazer o "aportei" direto no Quanto sobrou', async ({ page }) => {
   await startFresh(page);
+  await goTo(page, 'carteira/mes');
   await page.getByLabel('Quanto sobrou esse mês').fill('1000');
   await page.getByLabel('Quanto sobrou esse mês').press('Enter');
   await page.getByRole('button', { name: 'aportei' }).first().click();
@@ -71,7 +73,7 @@ test('menu lateral enxuto: FIIs e Ações e os buckets ficam dentro de Investime
   await expect(menu.getByRole('button', { name: 'FIIs e Ações' })).toHaveCount(0);
   await expect(menu.getByRole('button', { name: 'Caixa' })).toHaveCount(0);
 
-  await goTo(page, 'inicio/carteira');
+  await goTo(page, 'carteira/carteira');
   await page.getByRole('button', { name: /Ver ativos/ }).click();
   await expect(page).toHaveURL(/#acoes$/);
   await expect(page.getByRole('heading', { name: 'FIIs e Ações' })).toBeVisible();
@@ -80,6 +82,7 @@ test('menu lateral enxuto: FIIs e Ações e os buckets ficam dentro de Investime
 
 test('"aportei" deixa corrigir o valor e o previsto x realizado conta o valor real', async ({ page }) => {
   await startFresh(page);
+  await goTo(page, 'carteira/mes');
   await page.getByLabel('Quanto sobrou esse mês').fill('1000');
   await page.getByLabel('Quanto sobrou esse mês').press('Enter');
   await page.getByRole('button', { name: 'aportei' }).first().click(); // 💵 Caixa: divisão de R$ 400
@@ -96,10 +99,10 @@ test('"aportei" deixa corrigir o valor e o previsto x realizado conta o valor re
   await expect(card.getByRole('row', { name: /Caixa/ })).toContainText('R$ 410,00');
 
   // Um aporte avulso no mesmo mês também entra no realizado.
-  await goTo(page, 'inicio/carteira');
+  await goTo(page, 'carteira/carteira');
   await page.getByRole('button', { name: 'Abrir Caixa' }).click();
   await page.getByRole('button', { name: 'Aporte avulso' }).click();
   await page.getByRole('dialog').getByLabel('Valor (R$)').fill('50');
   await page.getByRole('dialog').getByRole('button', { name: 'Adicionar aporte' }).click();
-  await expect(page.getByText(/realizado\s*R\$\s460,00/)).toBeVisible();
+  await expect(page.locator('section', { hasText: 'Aporte de' })).toContainText('R$ 460,00');
 });

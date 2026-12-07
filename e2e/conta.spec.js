@@ -13,15 +13,16 @@ test('conta corrente: ativar, gasto rápido, aporte e conta paga em partes saem 
   await ativar.click();
   await expect(page.getByText('Conta corrente ativada.')).toBeVisible();
 
-  // Gasto rápido
+  // Gasto rápido (fica no Início)
+  await goTo(page, 'inicio');
   const rapido = page.getByRole('form', { name: 'Gasto rápido' });
-  await rapido.getByPlaceholder('Ex.: sorvete, lanche').fill('Sorvete');
-  await rapido.getByPlaceholder('0,00').fill('18');
+  await rapido.getByLabel('O que foi').fill('Sorvete');
+  await rapido.getByLabel('Valor em reais').fill('18');
   await rapido.getByRole('button', { name: 'Lançar gasto' }).click();
   await expect(page.getByText('Sorvete: R$ 18,00 saiu da conta corrente.')).toBeVisible();
 
   // "Aportei" no Tesouro Selic tira o dinheiro da conta
-  await goTo(page, 'inicio');
+  await goTo(page, 'carteira/mes');
   await page.getByLabel('Quanto sobrou esse mês').fill('1000');
   await page.getByLabel('Quanto sobrou esse mês').press('Enter');
   await expect(page.getByText('fica na conta')).toBeVisible(); // a parte da conta não vira aporte
@@ -33,6 +34,7 @@ test('conta corrente: ativar, gasto rápido, aporte e conta paga em partes saem 
 
   // Conta da planilha paga em duas partes
   await goTo(page, 'gastos');
+  await page.getByRole('button', { name: 'Ver como planilha' }).click();
   await page.getByRole('button', { name: 'Adicionar linha' }).click();
   const row = page
     .getByRole('row')

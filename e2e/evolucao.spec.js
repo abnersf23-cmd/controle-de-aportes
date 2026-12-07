@@ -3,6 +3,7 @@ import { goTo, startFresh } from './helpers';
 
 test('evolução: o aporte do mês entra na linha do tempo, no total e no ativo', async ({ page }) => {
   await startFresh(page);
+  await goTo(page, 'carteira/mes');
   // Sobrou R$ 1.000: o Caixa (40%) recebe R$ 400.
   await page.getByLabel('Quanto sobrou esse mês').fill('1000');
   await page.getByLabel('Quanto sobrou esse mês').press('Enter');
@@ -14,7 +15,7 @@ test('evolução: o aporte do mês entra na linha do tempo, no total e no ativo'
   await expect(page.getByText('Aporte de R$ 400,00 registrado em Caixa.')).toBeVisible();
 
   await goTo(page, 'evolucao');
-  await expect(page.getByRole('heading', { name: 'Evolução do patrimônio' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Patrimônio total' })).toBeVisible();
   const bolso = page.locator('.card', { hasText: 'Saiu do seu bolso' });
   await expect(bolso).toContainText('R$ 400,00');
   const timeline = page.locator('article', { hasText: 'Aporte mensal' });
@@ -24,15 +25,16 @@ test('evolução: o aporte do mês entra na linha do tempo, no total e no ativo'
   await expect(page.getByText('Faltam R$ 9.600,00')).toBeVisible();
 
   // Escolhe o ativo: só os que têm lançamento aparecem na lista.
-  const select = page.getByLabel('Escolher ativo');
-  await expect(select.locator('option')).toHaveText(['Patrimônio total', '💵 Caixa']);
-  await select.selectOption({ label: '💵 Caixa' });
+  const chips = page.getByRole('group', { name: 'Escolher o que ver' }).getByRole('button');
+  await expect(chips).toHaveText(['Total', 'Caixa']);
+  await chips.filter({ hasText: 'Caixa' }).click();
   await expect(page.getByRole('heading', { name: /Caixa/ })).toBeVisible();
   await expect(page.getByText('Marcos do patrimônio')).toBeHidden(); // marcos só no total
 });
 
 test('evolução: um saque registrado aparece na hora na linha do tempo', async ({ page }) => {
   await startFresh(page);
+  await goTo(page, 'carteira/mes');
   await page.getByLabel('Quanto sobrou esse mês').fill('1000');
   await page.getByLabel('Quanto sobrou esse mês').press('Enter');
   await page.getByRole('button', { name: 'aportei' }).first().click();

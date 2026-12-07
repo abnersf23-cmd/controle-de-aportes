@@ -8,7 +8,7 @@
 //   origin = { kind: 'salario' | 'vale' | 'conta' | 'aporte' | 'compra' | 'venda' | 'resgate', key: '...' }
 // A `key` é única: é ela que impede lançar o mesmo salário duas vezes e que permite
 // desfazer exatamente o movimento certo (desmarcar "pago" apaga a saída daquela conta).
-import { isBusinessDay } from './businessDays';
+import { isBusinessDay, nextBusinessDay } from './businessDays';
 import { bucketCategory, round } from './finance';
 
 export const ACCOUNT_KIND = 'account';
@@ -256,4 +256,63 @@ export function calendarDays(month, { incomes = [], bills = [] } = {}) {
     });
   }
   return cells;
+}
+
+// ---------- Gráfico "saldo dia a dia" ----------
+// Saldo no fim de cada dia do mês. Até hoje: o real (saldo de hoje menos o que entrou/saiu depois).
+// De hoje em diante: o previsto (entradas programadas e contas em aberto, cada uma no seu vencimento;
+// conta sem vencimento conta no último dia).
+export function dailyBalance({ statement = [], month, today, balance = 0, incomes = [], bills = [] }) {
+  const last = lastDay(month);
+  const pad = n => String(n).padStart(2, '0');
+  const days = Array.from({ length: last }, (_, i) => `${month}-${pad(i + 1)}`);
+  const real = [];
+  for (const d of days) {
+    if (d > today) break;
+    const after = statement.filter(r => String(r.date) > d && String(r.date) <= today).reduce((s, r) => s + r.amount, 0);
+    real.push({ date: d, balance: round(balance - after) });
+  }
+  const planned = [];
+  if (today.slice(0, 7) === month) {
+    let run = balance;
+    for (const d of days.filter(x => x >= today)) {
+      const day = Number(d.slice(8));
+      if (d > today) run += incomes.filter(i => i.date === d).reduce((s, i) => s + i.amount, 0);
+      run -= bills.filter(b => b.left > 0 && (b.due ? Math.max(b.due, Number(today.slice(8))) : last) === day).reduce((s, b) => s + b.left, 0);
+      planned.push({ date: d, balance: round(run) });
+    }
+  }
+  return { days, real, planned };
+}
+
+// ---------- Rendimento "só após 30 dias parado" ----------
+// O dinheiro da conta em "lotes" pela data em que entrou. Cada saída consome os lotes mais antigos
+// primeiro. Para cada lote que sobrou: há quantos dias está parado e quando pode render.
+export function idleLots(statement = [], today) {
+  const rows = [...statement].sort((a, b) => String(a.date).localeCompare(String(b.date)) || b.amount - a.amount);
+  const lots = [];
+  for (const r of rows) {
+    if (String(r.date) > today) continue;
+    if (r.amount > 0) lots.push({ date: String(r.date).slice(0, 10), value: r.amount });
+    else {
+      let out = -r.amount;
+      for (const l of lots) {
+        if (out <= 0) break;
+        const take = Math.min(l.value, out);
+        l.value -= take;
+        out -= take;
+      }
+    }
+  }
+  const t = new Date(`${today}T12:00:00`);
+  return lots
+    .filter(l => l.value > 0.004)
+    .map(l => {
+      const start = new Date(`${l.date}T12:00:00`);
+      const days = Math.round((t - start) / 86400000);
+      const credit = nextBusinessDay(new Date(start.getFullYear(), start.getMonth(), start.getDate() + 30));
+      const key = `${credit.getFullYear()}-${String(credit.getMonth() + 1).padStart(2, '0')}-${String(credit.getDate()).padStart(2, '0')}`;
+      return { date: l.date, value: round(l.value), days: Math.min(days, 30), idle: days, credit: key };
+    })
+    .reverse();
 }

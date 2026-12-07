@@ -1,5 +1,5 @@
-import { useState } from 'react';
-import { ArrowLeft, Minus, Pencil, Plus, RefreshCw, Trash2, TrendingDown, TrendingUp } from 'lucide-react';
+import { useMemo, useState } from 'react';
+import { LayoutGrid, List, Minus, Pencil, Plus, RefreshCw, Trash2, TrendingDown, TrendingUp } from 'lucide-react';
 import Modal from '@/components/ui/Modal';
 import { Empty, PageHeader, Stat } from '@/components/ui/Bits';
 import { useAction } from '@/components/ui/Toast';
@@ -150,7 +150,7 @@ function AssetCard({ stock, quote, onTrade, onEdit, onDeleteOp, onRemove }) {
   );
 }
 
-export default function Acoes({ data, goTo }) {
+export default function Acoes({ data }) {
   const { stocks, quotes, quotesLoading, quotesUpdatedAt } = data;
   const run = useAction(),
     confirm = useConfirm();
@@ -178,13 +178,26 @@ export default function Acoes({ data, goTo }) {
     run(() => data.deleteStockContribution(stock.id, op.id), 'Operação excluída.', {
       action: { label: 'Desfazer', onClick: () => data.updateStock(stock.id, { contributions: stock.contributions }) }
     });
+  const [view, setViewState] = useState(() => {
+    try {
+      return localStorage.getItem('acoes-vista') === 'cartoes' ? 'cartoes' : 'tabela';
+    } catch {
+      return 'tabela';
+    }
+  });
+  const setView = v => {
+    setViewState(v);
+    try {
+      localStorage.setItem('acoes-vista', v);
+    } catch {
+      /* sem localStorage */
+    }
+  };
+  const perMonth = useMemo(() => dividendsByMonth(stocks, quotes), [stocks, quotes]);
   const owned = [...stocks].sort((a, b) => stockQuantity(b) - stockQuantity(a));
 
   return (
     <div className="space-y-5">
-      <button onClick={() => goTo('inicio/carteira')} className="btn-ghost -ml-2 text-sm">
-        <ArrowLeft size={16} /> Carteira
-      </button>
       <PageHeader title="FIIs e Ações" subtitle="Compras, vendas, cotações e dividendos. Tudo entra no total aportado.">
         <button onClick={refresh} disabled={quotesLoading} className="btn-secondary">
           <RefreshCw size={16} className={quotesLoading ? 'animate-spin' : ''} /> Atualizar cotações
@@ -229,29 +242,50 @@ export default function Acoes({ data, goTo }) {
             Adicionar o primeiro
           </button>
         </Empty>
+      ) : view === 'tabela' ? (
+        <AssetTable
+          stocks={owned}
+          quotes={quotes}
+          onView={() => setView('cartoes')}
+          onTrade={(mode, st) => setModal({ kind: 'trade', mode, stock: st })}
+          onEdit={st => setModal({ kind: 'edit', stock: st })}
+          onAdd={() => setModal({ kind: 'new' })}
+        />
       ) : (
-        <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
-          {owned.map(s => (
-            <AssetCard
-              key={s.id}
-              stock={s}
-              quote={quotes[s.ticker]}
-              onTrade={mode => setModal({ kind: 'trade', mode, stock: s })}
-              onEdit={() => setModal({ kind: 'edit', stock: s })}
-              onDeleteOp={op => deleteOp(s, op)}
-              onRemove={async () => {
-                if (await confirm(`Remover ${s.ticker}?`)) run(() => data.removeStock(s), 'Ativo removido.');
-              }}
-            />
-          ))}
-          <button
-            onClick={() => setModal({ kind: 'new' })}
-            className="flex min-h-40 flex-col items-center justify-center gap-2 rounded-2xl border border-dashed border-line text-sm font-semibold text-muted transition hover:border-accent hover:text-accent"
-          >
-            <Plus /> Adicionar ativo
-          </button>
+        <div className="space-y-3">
+          <div className="flex justify-end">
+            <button
+              onClick={() => setView('tabela')}
+              className="min-h-[40px] rounded-[10px] border border-line px-3 text-[13px] font-semibold text-muted hover:text-ink"
+            >
+              <List size={15} className="mr-1 inline" /> Ver como tabela
+            </button>
+          </div>
+          <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
+            {owned.map(s => (
+              <AssetCard
+                key={s.id}
+                stock={s}
+                quote={quotes[s.ticker]}
+                onTrade={mode => setModal({ kind: 'trade', mode, stock: s })}
+                onEdit={() => setModal({ kind: 'edit', stock: s })}
+                onDeleteOp={op => deleteOp(s, op)}
+                onRemove={async () => {
+                  if (await confirm(`Remover ${s.ticker}?`)) run(() => data.removeStock(s), 'Ativo removido.');
+                }}
+              />
+            ))}
+            <button
+              onClick={() => setModal({ kind: 'new' })}
+              className="flex min-h-40 flex-col items-center justify-center gap-2 rounded-2xl border border-dashed border-line text-sm font-semibold text-muted transition hover:border-accent hover:text-accent"
+            >
+              <Plus /> Adicionar ativo
+            </button>
+          </div>
         </div>
       )}
+
+      {perMonth.some(m => m.value > 0) && <DividendBars months={perMonth} />}
 
       {stocks.length > 0 && (
         <section className="card p-5">
@@ -339,5 +373,131 @@ export default function Acoes({ data, goTo }) {
         )}
       </Modal>
     </div>
+  );
+}
+
+// Proventos recebidos em cada um dos últimos 12 meses (cotas que você tinha na data × valor por cota).
+function dividendsByMonth(stocks, quotes) {
+  const now = new Date();
+  const keys = Array.from({ length: 12 }, (_, i) => {
+    const d = new Date(now.getFullYear(), now.getMonth() - 11 + i, 1);
+    return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
+  });
+  return keys.map(k => ({
+    month: k,
+    value: round(
+      stocks.reduce((sum, st) => {
+        const evs = (quotes[st.ticker]?.dividends || []).filter(ev => String(ev.date).slice(0, 7) === k);
+        return sum + (evs.length ? stockDividendsReceived(st, evs) : 0);
+      }, 0)
+    )
+  }));
+}
+
+function DividendBars({ months }) {
+  const max = Math.max(...months.map(m => m.value), 0.01);
+  return (
+    <section className="card rise flex flex-col gap-3 rounded-[20px] p-[22px]">
+      <span className="text-[15px] font-bold">Proventos recebidos por mês</span>
+      <div className="flex h-44 items-end gap-2">
+        {months.map(m => (
+          <div
+            key={m.month}
+            className="flex h-full flex-1 flex-col items-center justify-end gap-1"
+            title={`${MONTHS[Number(m.month.slice(5)) - 1]}: ${brl(m.value)}`}
+          >
+            <span className="num text-[10px] text-muted">{m.value > 0 ? brl(m.value).replace('R$', '').trim() : ''}</span>
+            <div
+              className="w-full max-w-[36px] rounded-t-md bg-gradient-to-t from-emerald-700 to-emerald-400"
+              style={{ height: `${(m.value / max) * 75}%`, minHeight: m.value > 0 ? 3 : 0 }}
+            />
+            <span className="text-[11px] text-faint">{MONTHS[Number(m.month.slice(5)) - 1].toLowerCase()}</span>
+          </div>
+        ))}
+      </div>
+    </section>
+  );
+}
+
+// "Seus ativos" em tabela (layout da prévia): ativo, cotas, preço médio, preço atual e resultado.
+function AssetTable({ stocks, quotes, onView, onTrade, onEdit, onAdd }) {
+  return (
+    <section className="card rise flex flex-col gap-3 rounded-[20px] p-[22px]">
+      <div className="flex flex-wrap items-baseline justify-between gap-2">
+        <span className="text-[15px] font-bold">Seus ativos</span>
+        <span className="flex gap-2">
+          <button onClick={onView} className="min-h-[36px] rounded-[10px] border border-line px-3 text-[13px] font-semibold text-muted hover:text-ink">
+            <LayoutGrid size={14} className="mr-1 inline" /> Ver em cartões
+          </button>
+          <button onClick={onAdd} className="min-h-[36px] rounded-[10px] border border-line px-3 text-[13px] font-semibold text-muted hover:text-ink">
+            <Plus size={14} className="mr-1 inline" /> Adicionar ativo
+          </button>
+        </span>
+      </div>
+      <div className="overflow-x-auto">
+        <table className="w-full min-w-[720px] text-[13px]">
+          <thead>
+            <tr className="text-left text-xs text-faint">
+              <th className="px-2 py-2 font-semibold">Ativo</th>
+              <th className="px-2 py-2 text-right font-semibold">Cotas</th>
+              <th className="px-2 py-2 text-right font-semibold">Preço médio</th>
+              <th className="px-2 py-2 text-right font-semibold">Preço atual</th>
+              <th className="px-2 py-2 text-right font-semibold">Resultado</th>
+              <th className="px-2 py-2" />
+            </tr>
+          </thead>
+          <tbody>
+            {stocks.map(st => {
+              const q = stockQuantity(st);
+              const price = quotes[st.ticker]?.price;
+              const market = stockMarketValue(st, quotes[st.ticker]);
+              const cost = stockInvested(st);
+              const res = market != null ? round(market - cost) : null;
+              return (
+                <tr key={st.id} className="border-t border-line hover:bg-muted/10">
+                  <td className="px-2 py-2.5">
+                    <button onClick={() => onEdit(st)} className="flex items-center gap-2.5 text-left">
+                      <span
+                        className="grid h-9 w-9 shrink-0 place-items-center rounded-[10px] text-[11px] font-bold text-white"
+                        style={{ background: st.color || '#64748B' }}
+                      >
+                        {st.ticker.slice(0, 2)}
+                      </span>
+                      <span className="flex flex-col">
+                        <span className="font-semibold">{st.ticker}</span>
+                        <span className="text-xs text-faint">{st.type === 'acao' ? 'Ação' : st.type === 'fii' ? 'FII' : st.name || ''}</span>
+                      </span>
+                    </button>
+                  </td>
+                  <td className="num px-2 text-right">{q}</td>
+                  <td className="num px-2 text-right">{q > 0 ? brl(stockAveragePrice(st)) : '—'}</td>
+                  <td className="num px-2 text-right">{price != null ? brl(price) : '—'}</td>
+                  <td className={`num px-2 text-right font-semibold ${res == null ? 'text-faint' : res >= 0 ? 'text-accent' : 'text-bad'}`}>
+                    {res == null || !q ? '—' : `${res >= 0 ? '+' : '−'}${brl(Math.abs(res))} (${fmtPct(cost > 0 ? round((res / cost) * 100) : 0)})`}
+                  </td>
+                  <td className="px-2 text-right">
+                    <span className="inline-flex gap-1.5">
+                      <button
+                        onClick={() => onTrade('buy', st)}
+                        className="min-h-[34px] rounded-lg bg-emerald-500 px-3 text-xs font-bold text-emerald-950 hover:bg-emerald-400"
+                      >
+                        Comprar
+                      </button>
+                      <button
+                        onClick={() => onTrade('sell', st)}
+                        disabled={!q}
+                        className="min-h-[34px] rounded-lg border border-line px-3 text-xs font-semibold disabled:opacity-40"
+                      >
+                        Vender
+                      </button>
+                    </span>
+                  </td>
+                </tr>
+              );
+            })}
+          </tbody>
+        </table>
+      </div>
+    </section>
   );
 }
