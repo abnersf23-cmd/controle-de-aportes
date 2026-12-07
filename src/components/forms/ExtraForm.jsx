@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { Trash2 } from 'lucide-react';
 import { Field } from '@/components/ui/Bits';
 import DollarInput from './DollarInput';
+import AccountLink, { useAccountBucket } from '@/components/conta/AccountLink';
 import { today } from '@/lib/dates';
 import { brl, dateLabel } from '@/lib/finance';
 
@@ -15,12 +16,14 @@ export default function ExtraForm({ bucket, extras = [], onDelete, onSave, onCan
     dollar_rate: isDollar ? String(bucket.last_dollar_rate || bucket.current_dollar_rate || '') : ''
   });
   const set = (k, v) => setForm(c => ({ ...c, [k]: v }));
+  const account = useAccountBucket();
+  const [fromAccount, setFromAccount] = useState(true);
   const previous = extras.filter(e => e.bucket_id === bucket.id).slice(0, 5);
   return (
     <form
       onSubmit={e => {
         e.preventDefault();
-        onSave(form);
+        onSave({ ...form, fromAccount: !!account && account.id !== bucket.id && fromAccount });
       }}
       className="grid grid-cols-2 gap-3"
     >
@@ -41,6 +44,7 @@ export default function ExtraForm({ bucket, extras = [], onDelete, onSave, onCan
       <Field label="Observação" className="col-span-2">
         <input value={form.note} onChange={e => set('note', e.target.value)} className="field" placeholder="Opcional" />
       </Field>
+      <AccountLink account={account} bucketId={bucket.id} checked={fromAccount} onChange={setFromAccount} label="O dinheiro saiu da conta corrente" />
       <div className="col-span-2 flex justify-end gap-2">
         <button type="button" onClick={onCancel} className="btn-secondary">
           Cancelar

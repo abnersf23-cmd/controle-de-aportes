@@ -21,6 +21,11 @@ import { useAction } from '@/components/ui/Toast';
 import BucketForm from '@/components/forms/BucketForm';
 import DollarRateForm from '@/components/forms/DollarRateForm';
 import MarkForm from '@/components/forms/MarkForm';
+import { AccountSummary } from '@/pages/ContaCorrente';
+import QuickExpense from '@/components/conta/QuickExpense';
+import useAccount from '@/hooks/useAccount';
+import { isAccount } from '@/lib/account';
+import { today } from '@/lib/dates';
 import {
   brl,
   monthKey,
@@ -51,6 +56,7 @@ const PIES = [
 const titles = {
   dollar: 'Atualizar cotação do dólar',
   mark: 'Confirmar aporte do mês',
+  partial: 'Aporte parcial',
   add: 'Novo bucket'
 };
 
@@ -84,6 +90,10 @@ export default function Inicio({ data, goTo }) {
   const isMarked = b => !!current?.allocations.some(a => a.bucket_id === b.id);
   // Valor gravado no "aportei" (pode ser diferente da divisão, se você corrigiu).
   const markedAmount = b => current?.allocations.find(a => a.bucket_id === b.id)?.amount;
+  // Aportes parciais (avulsos) deste mês no bucket: o "aportei" sugere só o que falta.
+  const partialSum = b =>
+    round(extras.filter(e => e.bucket_id === b.id && String(e.date).slice(0, 7) === monthKey()).reduce((s, e) => s + (Number(e.amount) || 0), 0));
+  const acc = useAccount(data);
 
   const categoryOf = b => b.category || bucketCategory(b.name);
   const cashItem = balances.find(({ b }) => categoryOf(b) === 'Caixa');
@@ -161,8 +171,23 @@ export default function Inicio({ data, goTo }) {
             )}
           </div>
 
+          {acc.account ? (
+            <div className="grid items-start gap-4 lg:grid-cols-2">
+              <AccountSummary acc={acc} compact onOpen={() => goTo('gastos')} />
+              <QuickExpense onUndo={row => data.deleteWithdrawal(row.id)} />
+            </div>
+          ) : (
+            <button onClick={() => goTo('conta')} className="card flex w-full items-center gap-3 p-4 text-left text-sm">
+              <Wallet size={20} className="shrink-0 text-accent" />
+              <span>
+                <strong>Novo: conta corrente</strong>
+                <span className="block text-xs text-muted">O Caixa vira seu saldo geral: salário entra sozinho, contas pagas e aportes saem sozinhos.</span>
+              </span>
+            </button>
+          )}
+
           <div className="grid items-start gap-4 lg:grid-cols-2">
-            <div className="card relative overflow-hidden p-5">
+            <div className="card no-lift relative overflow-hidden p-5">
               <div className="absolute -right-10 -top-10 h-40 w-40 rounded-full bg-accent/10 blur-2xl" />
               <p className="flex items-center gap-2 text-sm font-semibold text-muted">
                 <PiggyBank size={18} className="text-accent" /> Quanto sobrou esse mês?
@@ -199,7 +224,11 @@ export default function Inicio({ data, goTo }) {
                       </span>
                       <span className="flex shrink-0 items-center gap-2">
                         <strong>{brl(markedAmount(x) ?? (total * x.percentage) / 100)}</strong>
-                        {x.kind === 'stocks' ? (
+                        {isAccount(x) ? (
+                          <span className="chip bg-surface2 text-muted" title="A parte da conta corrente não sai dela">
+                            fica na conta
+                          </span>
+                        ) : x.kind === 'stocks' ? (
                           <button className="btn-ghost px-2 py-1 text-xs text-accent" onClick={() => goTo('acoes')}>
                             comprar
                           </button>
@@ -218,9 +247,15 @@ export default function Inicio({ data, goTo }) {
                             </button>
                           </>
                         ) : (
-                          <button className="btn-ghost px-2 py-1 text-xs font-semibold text-accent" onClick={() => onAction('mark', x)}>
-                            aportei
-                          </button>
+                          <>
+                            {partialSum(x) > 0 && <span className="chip bg-warn/10 text-warn">{brl(partialSum(x))} parcial</span>}
+                            <button className="btn-ghost px-2 py-1 text-xs text-muted" onClick={() => onAction('partial', x)}>
+                              parcial
+                            </button>
+                            <button className="btn-ghost px-2 py-1 text-xs font-semibold text-accent" onClick={() => onAction('mark', x)}>
+                              aportei
+                            </button>
+                          </>
                         )}
                       </span>
                     </div>
@@ -342,9 +377,31 @@ export default function Inicio({ data, goTo }) {
         {modal?.kind === 'mark' && (
           <MarkForm
             bucket={b}
-            suggested={round((total * b.percentage) / 100)}
+            suggested={Math.max(0, round((total * b.percentage) / 100 - partialSum(b)))}
             onCancel={close}
             onSave={f => done(() => data.mark(b, total, f.dollarRate, f.amount), `Aporte de ${brl(f.amount)} registrado em ${b.name}.`)}
+          />
+        )}
+        {modal?.kind === 'partial' && (
+          <PartialForm
+            bucket={b}
+            suggested={Math.max(0, round((total * b.percentage) / 100 - partialSum(b)))}
+            hasAccount={!!acc.account}
+            onCancel={close}
+            onSave={amount =>
+              done(
+                () =>
+                  data.addExtraContribution({
+                    bucket_id: b.id,
+                    amount,
+                    date: today(),
+                    note: 'Aporte parcial do mês',
+                    fromAccount: !!acc.account,
+                    partial: true
+                  }),
+                `Aporte parcial de ${brl(amount)} em ${b.name}.`
+              )
+            }
           />
         )}
         {modal?.kind === 'add' && (
@@ -352,5 +409,36 @@ export default function Inicio({ data, goTo }) {
         )}
       </Modal>
     </div>
+  );
+}
+
+// Aporte parcial: só parte do valor agora (ex.: FII com preço que mudou). Vira um aporte avulso
+// do mês no bucket e conta no previsto x realizado. Para FIIs e ações use "comprar" (cotas × preço).
+function PartialForm({ bucket, suggested, hasAccount, onSave, onCancel }) {
+  const [amount, setAmount] = useState('');
+  const value = Number(amount) || 0;
+  return (
+    <form
+      onSubmit={e => {
+        e.preventDefault();
+        if (value > 0) onSave(value);
+      }}
+      className="space-y-3"
+    >
+      <label className="label">
+        Quanto você aportou agora em {bucket.name} (R$)
+        <input required autoFocus type="number" min="0.01" step="0.01" value={amount} onChange={e => setAmount(e.target.value)} className="field" />
+      </label>
+      <p className="text-xs text-muted">
+        Falta da divisão: {brl(suggested)}.{value > 0 && value < suggested ? ` Depois deste, faltam ${brl(round(suggested - value))}.` : ''}
+        {hasAccount ? ' O valor sai da conta corrente.' : ''}
+      </p>
+      <div className="flex justify-end gap-2">
+        <button type="button" onClick={onCancel} className="btn-secondary">
+          Cancelar
+        </button>
+        <button className="btn-primary">Confirmar {value > 0 ? brl(value) : ''}</button>
+      </div>
+    </form>
   );
 }

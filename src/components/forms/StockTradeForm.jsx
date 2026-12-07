@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import AccountLink, { useAccountBucket } from '@/components/conta/AccountLink';
 import { Minus, Plus } from 'lucide-react';
 import { Field } from '@/components/ui/Bits';
 import { today } from '@/lib/dates';
@@ -8,6 +9,8 @@ import { brl, round, stockQuantity } from '@/lib/finance';
 export default function StockTradeForm({ stocks, stock, quotes = {}, mode = 'buy', onSave, onCancel }) {
   const [form, setForm] = useState({ stock_id: stock?.id || stocks?.[0]?.id || '', quantity: 1, amount: '', date: today(), note: '', touched: false });
   const selected = stock || stocks.find(s => s.id === form.stock_id);
+  const account = useAccountBucket();
+  const [linked, setLinked] = useState(true);
   const price = selected ? quotes[selected.ticker]?.price : null;
   const available = selected ? stockQuantity(selected) : 0;
   const unit = selected?.type === 'fii' ? 'cotas' : 'ações';
@@ -19,7 +22,15 @@ export default function StockTradeForm({ stocks, stock, quotes = {}, mode = 'buy
     <form
       onSubmit={e => {
         e.preventDefault();
-        onSave({ stock_id: selected.id, quantity: form.quantity, amount, date: form.date, note: form.note });
+        onSave({
+          stock_id: selected.id,
+          quantity: form.quantity,
+          amount,
+          date: form.date,
+          note: form.note,
+          fromAccount: !!account && linked,
+          toAccount: !!account && linked
+        });
       }}
       className="grid grid-cols-2 gap-3"
     >
@@ -84,6 +95,12 @@ export default function StockTradeForm({ stocks, stock, quotes = {}, mode = 'buy
       <Field label="Observação" className="col-span-2">
         <input value={form.note} onChange={e => setForm(f => ({ ...f, note: e.target.value }))} className="field" placeholder="Opcional" />
       </Field>
+      <AccountLink
+        account={account}
+        checked={linked}
+        onChange={setLinked}
+        label={mode === 'sell' ? 'O dinheiro da venda caiu na conta corrente' : 'O dinheiro saiu da conta corrente'}
+      />
       <div className="col-span-2 flex justify-end gap-2">
         <button type="button" onClick={onCancel} className="btn-secondary">
           Cancelar

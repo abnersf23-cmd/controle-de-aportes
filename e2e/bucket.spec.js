@@ -64,7 +64,7 @@ test('desfazer o "aportei" direto no Quanto sobrou', async ({ page }) => {
   await expect(page.getByRole('button', { name: 'aportei' })).toHaveCount(3); // Caixa, Tesouro Selic, Dólar
 });
 
-test('menu lateral não mostra FIIs e Ações nem os buckets: só abrem pela Carteira', async ({ page }) => {
+test('menu lateral enxuto: FIIs e Ações e os buckets ficam dentro de Investimentos', async ({ page }) => {
   await startFresh(page);
   const menu = page.locator('aside nav');
   await expect(menu.getByRole('button', { name: 'Início' })).toBeVisible();
@@ -75,7 +75,7 @@ test('menu lateral não mostra FIIs e Ações nem os buckets: só abrem pela Car
   await page.getByRole('button', { name: /Ver ativos/ }).click();
   await expect(page).toHaveURL(/#acoes$/);
   await expect(page.getByRole('heading', { name: 'FIIs e Ações' })).toBeVisible();
-  await expect(menu.getByRole('button', { name: 'Início' })).toHaveClass(/text-accent/); // Início fica marcado
+  await expect(menu.getByRole('button', { name: 'Investimentos' })).toHaveClass(/text-accent/); // Investimentos fica marcado
 });
 
 test('"aportei" deixa corrigir o valor e o previsto x realizado conta o valor real', async ({ page }) => {

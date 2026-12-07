@@ -14,26 +14,20 @@ import {
   bucketCategory,
   rateHistoryAfterEdit,
   withdrawalOverdraft,
+  withdrawalBrl,
   rebalanceForAdd,
   rebalanceForDelete,
   rebalanceForEdit
 } from '@/lib/finance';
 import { monthKey, today } from '@/lib/dates';
-import { dropSnapshotsFrom, SNAPSHOT_KEY } from '@/lib/history';
+import { invalidateSnapshots } from '@/db/snapshots';
+import { creditAccount, debitAccount, deleteMovement, removeByKey } from '@/db/account';
+import { aporteKey, isAccount } from '@/lib/account';
 import { fetchQuotes } from '@/services/quotes';
 
 const byDateDesc = (a, b) => String(b.date).localeCompare(String(a.date));
-
-// Um lançamento com data de um mês que já tem "foto" congelada deixaria a foto errada
-// (o gráfico mostraria um ganho ou perda que não existe). Então apagamos as fotos desse mês
-// em diante: esses meses voltam a ser recalculados a partir dos lançamentos.
-async function invalidateSnapshots(date) {
-  if (!date) return;
-  const row = await db.settings.get(SNAPSHOT_KEY);
-  if (!row?.value) return;
-  const next = dropSnapshotsFrom(row.value, String(date).slice(0, 7), monthKey());
-  if (next !== row.value) await db.settings.put({ key: SNAPSHOT_KEY, value: next });
-}
+// Movimentos da conta corrente apagados junto com um aporte/saque, guardados para o "Desfazer".
+const linked = new Map();
 
 export default function useFinanceData() {
   const buckets = useLiveQuery(() => db.buckets.orderBy('created_date').toArray(), []);
@@ -187,6 +181,17 @@ export default function useFinanceData() {
     if (current)
       await db.records.update(current.id, { planned_total: total, allocations: [...current.allocations.filter(a => a.bucket_id !== bucket.id), item] });
     else await db.records.add({ id: newId(), created_date: stamp(), month, planned_total: total, allocations: [item] });
+    // Conta corrente ativa: o aporte sai dela (substitui a saída anterior, se você corrigiu o valor).
+    if (!isAccount(bucket))
+      await debitAccount({
+        key: aporteKey(month, bucket.id),
+        kind: 'aporte',
+        amount: item.amount,
+        type: 'aporte',
+        category: 'investimento',
+        note: `Aporte em ${bucket.name}`,
+        replace: true
+      });
   };
   const unmark = async bucketId => {
     const current = await db.records.where('month').equals(monthKey()).first();
@@ -194,6 +199,7 @@ export default function useFinanceData() {
     const allocations = current.allocations.filter(a => a.bucket_id !== bucketId);
     if (allocations.length) await db.records.update(current.id, { allocations });
     else await db.records.delete(current.id);
+    await removeByKey(aporteKey(monthKey(), bucketId));
   };
 
   // ---------- Aportes avulsos e saques ----------
@@ -215,10 +221,23 @@ export default function useFinanceData() {
     }
     await db.extras.add(payload);
     await invalidateSnapshots(payload.date);
+    // `fromAccount`: o dinheiro saiu da conta corrente (padrão quando ela está ativa).
+    if (data.fromAccount && !isAccount(bucket))
+      await debitAccount({
+        key: `avulso-${payload.id}`,
+        kind: 'aporte',
+        amount: payload.amount,
+        date: payload.date,
+        type: 'aporte',
+        category: 'investimento',
+        note: `${data.partial ? 'Aporte parcial' : 'Aporte avulso'} em ${bucket.name}`
+      });
   };
   const deleteExtraContribution = async id => {
     const row = await db.extras.get(id);
+    if (row?.origin && isAccount(await db.buckets.get(row.bucket_id))) return deleteMovement(row, 'extras');
     await db.extras.delete(id);
+    linked.set(id, await removeByKey(`avulso-${id}`));
     await invalidateSnapshots(row?.date);
   };
 
@@ -238,19 +257,37 @@ export default function useFinanceData() {
     };
     if (bucket.rate_type === 'fed' && data.dollar_rate) payload.dollar_rate = Number(data.dollar_rate);
     if (!(payload.amount > 0)) throw new Error('Informe um valor maior que zero.');
-    const [records, extras, withdrawals] = await Promise.all([db.records.toArray(), db.extras.toArray(), db.withdrawals.toArray()]);
-    const overdraft = withdrawalOverdraft(bucket, payload, { records, extras, withdrawals });
-    if (overdraft) throw new Error(overdraft);
+    // Na conta corrente o saldo pode ficar negativo (ex.: conta paga antes do salário entrar).
+    if (!isAccount(bucket)) {
+      const [records, extras, withdrawals] = await Promise.all([db.records.toArray(), db.extras.toArray(), db.withdrawals.toArray()]);
+      const overdraft = withdrawalOverdraft(bucket, payload, { records, extras, withdrawals });
+      if (overdraft) throw new Error(overdraft);
+    }
     await db.withdrawals.add(payload);
     await invalidateSnapshots(payload.date);
+    // `toAccount`: o dinheiro sacado de um investimento caiu na conta corrente.
+    if (data.toAccount && !isAccount(bucket))
+      await creditAccount({
+        key: `resgate-${payload.id}`,
+        kind: 'resgate',
+        amount: withdrawalBrl(payload),
+        date: payload.date,
+        note: `Resgate de ${bucket.name}`
+      });
   };
   const deleteWithdrawal = async id => {
     const row = await db.withdrawals.get(id);
+    if (!row) return;
+    if (row.origin && isAccount(await db.buckets.get(row.bucket_id))) return deleteMovement(row, 'withdrawals');
     await db.withdrawals.delete(id);
+    linked.set(id, await removeByKey(`resgate-${id}`));
     await invalidateSnapshots(row?.date);
   };
+  // "Desfazer": volta a linha apagada e, se ela tinha um movimento ligado na conta corrente, ele também.
   const restore = async (table, row) => {
-    await db[table].put(row); // usado pelo "Desfazer"
+    await db[table].put(row);
+    for (const l of linked.get(row.id) || []) await db[l.table].put(l.row);
+    linked.delete(row.id);
     await invalidateSnapshots(row?.date);
   };
 
@@ -265,18 +302,25 @@ export default function useFinanceData() {
   const addTrade = async (stockId, item) => {
     const stock = await db.stocks.get(stockId);
     if (!stock) throw new Error('Selecione um ativo.');
-    await db.stocks.update(stockId, { contributions: [...(stock.contributions || []), { id: newId(), ...item }] });
+    const id = newId();
+    await db.stocks.update(stockId, { contributions: [...(stock.contributions || []), { id, ...item }] });
     await invalidateSnapshots(item.date);
+    return { id, stock };
   };
-  const addStockContribution = data => {
+  const addStockContribution = async data => {
     if (!Number(data.quantity)) throw new Error('Informe a quantidade.');
-    return addTrade(data.stock_id, {
-      kind: 'buy',
-      amount: round(Number(data.amount)),
-      quantity: Number(data.quantity),
-      date: data.date,
-      note: data.note || ''
-    });
+    const amount = round(Number(data.amount));
+    const { id, stock } = await addTrade(data.stock_id, { kind: 'buy', amount, quantity: Number(data.quantity), date: data.date, note: data.note || '' });
+    if (data.fromAccount)
+      await debitAccount({
+        key: `compra-${id}`,
+        kind: 'compra',
+        amount,
+        date: data.date,
+        type: 'aporte',
+        category: 'investimento',
+        note: `Compra de ${Number(data.quantity).toLocaleString('pt-BR')} ${stock.ticker}`
+      });
   };
   const sellStock = async data => {
     const stock = await db.stocks.get(data.stock_id);
@@ -284,13 +328,23 @@ export default function useFinanceData() {
     const available = stockQuantity(stock);
     if (quantity <= 0) throw new Error('Informe quantas cotas foram vendidas.');
     if (quantity > available) throw new Error(`Você tem apenas ${available.toLocaleString('pt-BR')} cotas desse ativo.`);
-    await addTrade(data.stock_id, { kind: 'sell', amount: round(Number(data.amount)), quantity, date: data.date, note: data.note || 'Venda' });
+    const { id } = await addTrade(data.stock_id, { kind: 'sell', amount: round(Number(data.amount)), quantity, date: data.date, note: data.note || 'Venda' });
+    if (data.toAccount)
+      await creditAccount({
+        key: `venda-${id}`,
+        kind: 'venda',
+        amount: Number(data.amount),
+        date: data.date,
+        note: `Venda de ${quantity.toLocaleString('pt-BR')} ${stock.ticker}`
+      });
   };
   const deleteStockContribution = async (stockId, contributionId) => {
     const stock = await db.stocks.get(stockId);
     if (!stock) return;
     const removed = (stock.contributions || []).find(c => c.id === contributionId);
     await db.stocks.update(stockId, { contributions: (stock.contributions || []).filter(c => c.id !== contributionId) });
+    await removeByKey(`compra-${contributionId}`);
+    await removeByKey(`venda-${contributionId}`);
     await invalidateSnapshots(removed?.date);
   };
   const addStock = async data => {

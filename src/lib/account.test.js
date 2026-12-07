@@ -1,0 +1,147 @@
+import { describe, expect, it } from 'vitest';
+import {
+  accountStatement,
+  billKey,
+  billStatus,
+  calendarDays,
+  monthBills,
+  monthFlow,
+  payDate,
+  pendingCredits,
+  projectedEnd,
+  scheduledIncomes,
+  suggestAccount
+} from './account';
+
+const plan = { net: 2100, hasVale: true, vale: 1400, valeDay: 15, payRule: 'fim_mes' };
+
+describe('datas do salário', () => {
+  it('fim do mês é dia 30, ou o último dia em fevereiro', () => {
+    expect(payDate('2026-12')).toBe('2026-12-30');
+    expect(payDate('2027-02')).toBe('2027-02-28');
+  });
+  it('5º dia útil pula fim de semana e feriado', () => {
+    expect(payDate('2026-12', 'quinto_dia_util')).toBe('2026-12-07'); // 1/12 é terça
+    expect(payDate('2027-01', 'quinto_dia_util')).toBe('2027-01-08'); // 1/1 é feriado
+  });
+});
+
+describe('entradas programadas', () => {
+  it('usa o plano quando o mês não tem valor', () => {
+    expect(scheduledIncomes('2026-12', plan).map(i => [i.key, i.date, i.amount])).toEqual([
+      ['vale-2026-12', '2026-12-15', 1400],
+      ['salario-2026-12', '2026-12-30', 2100]
+    ]);
+  });
+  it('mês atípico: o valor da planilha manda só naquele mês', () => {
+    expect(scheduledIncomes('2026-12', plan, { income_30: 3150 })[1].amount).toBe(3150);
+    expect(scheduledIncomes('2027-01', plan, { income_30: 0 })[1].amount).toBe(2100);
+  });
+  it('sem vale, só o salário', () => {
+    expect(scheduledIncomes('2026-12', { ...plan, hasVale: false })).toHaveLength(1);
+  });
+});
+
+describe('lançamento automático', () => {
+  it('lança só o que já venceu desde a ativação, uma vez só', () => {
+    const r = pendingCredits({ plan, since: '2026-12-07', today: '2026-12-20', expenses: [], existing: [] });
+    expect(r.create.map(c => c.key)).toEqual(['vale-2026-12']);
+    const again = pendingCredits({ plan, since: '2026-12-07', today: '2026-12-20', existing: [{ id: 'x', amount: 1400, origin: { key: 'vale-2026-12' } }] });
+    expect(again.create).toEqual([]);
+  });
+  it('app fechado por dias: lança com a data certa ao abrir', () => {
+    const r = pendingCredits({ plan, since: '2026-12-07', today: '2027-01-03', existing: [] });
+    expect(r.create.map(c => c.date)).toEqual(['2026-12-15', '2026-12-30']);
+  });
+  it('não lança antes da ativação nem o que você apagou', () => {
+    const r = pendingCredits({ plan: { ...plan, skipped: ['vale-2026-12'] }, since: '2026-12-20', today: '2026-12-31', existing: [] });
+    expect(r.create.map(c => c.key)).toEqual(['salario-2026-12']);
+  });
+  it('corrigiu o mês depois: atualiza o valor', () => {
+    const r = pendingCredits({
+      plan,
+      since: '2026-12-01',
+      today: '2026-12-31',
+      expenses: [{ month: '2026-12', income_30: 3000 }],
+      existing: [
+        { id: 'a', amount: 1400, origin: { key: 'vale-2026-12' } },
+        { id: 'b', amount: 2100, origin: { key: 'salario-2026-12' } }
+      ]
+    });
+    expect(r.update).toEqual([{ id: 'b', amount: 3000 }]);
+  });
+});
+
+describe('contas da planilha', () => {
+  const record = {
+    month: '2026-12',
+    items: [
+      { id: 'i1', name: 'Internet', vale: 99.9, due: 10 },
+      { id: 'i2', name: 'Aluguel', pagamento: 900, due: 30 },
+      { id: 'i3', name: 'Mercado', vale: 350, pagamento: 300, paid_15: true }
+    ]
+  };
+  it('soma os pagamentos parciais', () => {
+    const w = [{ amount: 500, origin: { key: billKey('2026-12', 'i2', 30) } }];
+    const bills = monthBills(record, w, 12);
+    const aluguel = bills.find(b => b.name === 'Aluguel');
+    expect([aluguel.paid, aluguel.left, aluguel.status]).toEqual([500, 400, 'parcial']);
+    expect(bills.find(b => b.name === 'Internet').status).toBe('atrasada');
+    expect(bills.filter(b => b.name === 'Mercado').map(b => b.status)).toEqual(['paga', 'aberta']);
+  });
+  it('situação no dia do vencimento', () => {
+    expect(billStatus({ value: 10, paid: 0, due: 7, todayDay: 7 })).toBe('hoje');
+    expect(billStatus({ value: 10, paid: 10, due: 1, todayDay: 7 })).toBe('paga');
+  });
+  it('calendário começa no dia da semana certo e marca vencimentos', () => {
+    const cells = calendarDays('2026-12', { bills: monthBills(record, [], 12) });
+    expect(cells.slice(0, 2)).toEqual([null, null]); // 1/12/2026 é terça
+    expect(cells.find(c => c?.day === 10).late).toBe(true);
+    expect(cells.find(c => c?.day === 25).weekend).toBe(true); // Natal
+  });
+});
+
+describe('extrato e migração do Caixa', () => {
+  const account = { id: 'cx', kind: 'account' };
+  const data = {
+    buckets: [account, { id: 'pp', name: 'PicPay' }],
+    records: [{ id: 'r1', month: '2026-11', allocations: [{ bucket_id: 'cx', amount: 240, date: '2026-11-01' }] }],
+    extras: [
+      { id: 'e1', bucket_id: 'pp', amount: 150, date: '2026-11-20' },
+      { id: 'e2', bucket_id: 'cx', amount: 2100, date: '2026-12-30', origin: { kind: 'salario', key: 'salario-2026-12' }, note: 'Salário líquido' }
+    ],
+    withdrawals: [
+      { id: 'w1', bucket_id: 'cx', amount: 150, date: '2026-11-20', category: 'investimento' },
+      { id: 'w2', bucket_id: 'cx', amount: 1.5, date: '2026-11-22', category: 'outros', note: 'correção de rendimento' },
+      { id: 'w3', bucket_id: 'cx', amount: 80, date: '2026-11-21', category: 'investimento' },
+      { id: 'w4', bucket_id: 'cx', amount: 99.9, date: '2026-12-10', origin: { kind: 'conta', key: 'conta-x' }, note: 'Internet' }
+    ],
+    stocks: []
+  };
+  const st = accountStatement(account, data);
+  it('saque que bate com aporte vira "Aporte em ..." (uma saída só)', () => {
+    const w1 = st.find(r => r.id === 'w1');
+    expect([w1.transferTo, w1.review, w1.amount]).toEqual(['PicPay', null, -150]);
+  });
+  it('marca correção de rendimento e saque sem par para revisar', () => {
+    expect(st.find(r => r.id === 'w2').review).toBe('rendimento');
+    expect(st.find(r => r.id === 'w3').review).toBe('sem_par');
+    expect(st.find(r => r.id === 'w4').review).toBe(null);
+  });
+  it('entrou e saiu no mês', () => {
+    expect(monthFlow(st, '2026-12')).toEqual({ in: 2100, out: 99.9 });
+  });
+  it('saldo previsto no fim do mês', () => {
+    expect(projectedEnd({ balance: 1000, today: '2026-12-20', incomes: [{ date: '2026-12-30', amount: 2100 }], bills: [{ left: 900 }, { left: 0 }] })).toBe(
+      2200
+    );
+  });
+  it('sugere o bucket Caixa para virar a conta', () => {
+    expect(
+      suggestAccount([
+        { id: 'a', name: 'Tesouro Selic' },
+        { id: 'b', name: 'Caixa' }
+      ]).id
+    ).toBe('b');
+  });
+});

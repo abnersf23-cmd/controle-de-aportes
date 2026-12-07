@@ -1,0 +1,182 @@
+// Operações da conta corrente no banco. A lógica de "o que lançar" fica em lib/account.js;
+// aqui só gravamos. Toda entrada da conta é um registro em `extras` e toda saída é um registro
+// em `withdrawals`, com bucket_id = conta e origin.key única (ver lib/account.js).
+import { db, newId, stamp } from './database';
+import { invalidateSnapshots } from './snapshots';
+import { ACCOUNT_KIND, INCOME_DEFAULTS, INCOME_KEY, halfValue, paidSoFar, pendingCredits, billKey } from '@/lib/account';
+import { round } from '@/lib/finance';
+import { today as todayKey } from '@/lib/dates';
+
+export const getAccount = () => db.buckets.where('kind').equals(ACCOUNT_KIND).first();
+
+export async function getIncomePlan() {
+  return { ...INCOME_DEFAULTS, ...((await db.settings.get(INCOME_KEY))?.value || {}) };
+}
+export async function saveIncomePlan(plan) {
+  const current = await getIncomePlan();
+  const next = {
+    ...current,
+    net: round(Number(plan.net) || 0),
+    hasVale: !!plan.hasVale,
+    vale: round(Number(plan.vale) || 0),
+    valeDay: Math.min(31, Math.max(1, Math.floor(Number(plan.valeDay) || 15))),
+    payRule: plan.payRule === 'quinto_dia_util' ? 'quinto_dia_util' : 'fim_mes'
+  };
+  if (next.net < 0 || next.vale < 0) throw new Error('Os valores não podem ser negativos.');
+  await db.settings.put({ key: INCOME_KEY, value: next });
+  await syncCredits();
+}
+
+// Liga a conta corrente num bucket (normalmente o Caixa). O histórico dele continua igual:
+// só muda o "tipo". A partir de `since` (hoje) o salário passa a entrar sozinho.
+export async function activateAccount(bucketId) {
+  const bucket = await db.buckets.get(bucketId);
+  if (!bucket) throw new Error('Escolha o bucket que vai virar a conta corrente.');
+  if (bucket.kind === 'stocks') throw new Error('FIIs e Ações não pode virar conta corrente.');
+  await db.transaction('rw', db.buckets, async () => {
+    for (const b of await db.buckets.where('kind').equals(ACCOUNT_KIND).toArray()) await db.buckets.update(b.id, { kind: 'normal' });
+    await db.buckets.update(bucketId, { kind: ACCOUNT_KIND, account_since: todayKey() });
+  });
+  await syncCredits();
+}
+export const deactivateAccount = id => db.buckets.update(id, { kind: 'normal' });
+
+const accountRows = async (table, accountId) => db[table].where('bucket_id').equals(accountId).toArray();
+
+// Lança as entradas programadas (salário e vale) que já venceram. Chamado ao abrir o app,
+// ao voltar para ele e ao salvar o plano. Nada é lançado duas vezes (origin.key).
+export async function syncCredits(today = todayKey()) {
+  const account = await getAccount();
+  if (!account?.account_since) return 0;
+  const plan = await getIncomePlan();
+  const existing = (await accountRows('extras', account.id)).filter(e => e.origin?.kind === 'salario' || e.origin?.kind === 'vale');
+  const months = [...new Set([account.account_since.slice(0, 7), today.slice(0, 7)])];
+  const expenses =
+    (await db.expenses
+      .where('month')
+      .between(months[0], months[months.length - 1], true, true)
+      .toArray()) || [];
+  const { create, update } = pendingCredits({ plan, since: account.account_since, today, expenses, existing });
+  for (const c of create)
+    await db.extras.add({
+      id: newId(),
+      created_date: stamp(),
+      bucket_id: account.id,
+      bucket_name: account.name,
+      amount: c.amount,
+      date: c.date,
+      note: c.label,
+      origin: { kind: c.kind, key: c.key }
+    });
+  for (const u of update) await db.extras.update(u.id, { amount: u.amount });
+  const first = [...create, ...update]
+    .map(x => x.date)
+    .filter(Boolean)
+    .sort()[0];
+  if (create.length || update.length) await invalidateSnapshots(first || today);
+  return create.length + update.length;
+}
+
+// ---------- Movimentos com origem ----------
+export async function removeByKey(key) {
+  const account = await getAccount();
+  if (!account || !key) return [];
+  const removed = [];
+  for (const table of ['extras', 'withdrawals']) {
+    for (const row of (await accountRows(table, account.id)).filter(r => r.origin?.key === key)) {
+      await db[table].delete(row.id);
+      removed.push({ table, row });
+    }
+  }
+  if (removed.length) await invalidateSnapshots(removed.map(r => r.row.date).sort()[0]);
+  return removed;
+}
+
+// Saída da conta (conta paga, aporte, compra). `replace`: apaga antes as saídas com a mesma chave.
+export async function debitAccount({ key, amount, date = todayKey(), type = 'gasto', category = 'outros', note = '', kind, replace = false }) {
+  const account = await getAccount();
+  if (!account || !(Number(amount) > 0)) return null;
+  if (replace) await removeByKey(key);
+  const row = {
+    id: newId(),
+    created_date: stamp(),
+    bucket_id: account.id,
+    bucket_name: account.name,
+    amount: round(Number(amount)),
+    date,
+    type,
+    category,
+    note,
+    ...(key ? { origin: { kind, key } } : {})
+  };
+  await db.withdrawals.add(row);
+  await invalidateSnapshots(date);
+  return row;
+}
+// Entrada na conta (resgate de investimento, venda de ativo).
+export async function creditAccount({ key, amount, date = todayKey(), note = '', kind }) {
+  const account = await getAccount();
+  if (!account || !(Number(amount) > 0)) return null;
+  const row = {
+    id: newId(),
+    created_date: stamp(),
+    bucket_id: account.id,
+    bucket_name: account.name,
+    amount: round(Number(amount)),
+    date,
+    note,
+    origin: { kind, key }
+  };
+  await db.extras.add(row);
+  await invalidateSnapshots(date);
+  return row;
+}
+
+// ---------- Contas da planilha ----------
+// Paga (tudo ou parte) a metade `half` (15 = vale, 30 = pagamento) de uma conta.
+// Sem `amount`, paga o que falta. Devolve { paid, value, full }.
+export async function payBill(month, item, half, amount = null) {
+  const account = await getAccount();
+  const value = halfValue(item, half);
+  if (!account) return { paid: value, value, full: true };
+  const key = billKey(month, item.id, half);
+  const rows = await accountRows('withdrawals', account.id);
+  const already = paidSoFar(rows, key);
+  const left = round(value - already);
+  const pay = amount == null ? left : round(Number(amount));
+  if (!(pay > 0)) throw new Error(amount == null ? 'Esta conta já está paga.' : 'Informe um valor maior que zero.');
+  await debitAccount({ key, kind: 'conta', amount: pay, type: 'conta', category: item.category || 'contas', note: item.name || 'Conta' });
+  const paid = round(already + pay);
+  return { paid, value, full: paid >= value - 0.004 };
+}
+export const unpayBill = (month, itemId, half) => removeByKey(billKey(month, itemId, half));
+
+// ---------- Gasto rápido ----------
+export async function quickExpense({ amount, category, note, date = todayKey() }) {
+  const account = await getAccount();
+  if (!account) throw new Error('Ative a conta corrente primeiro.');
+  if (!(Number(amount) > 0)) throw new Error('Informe um valor maior que zero.');
+  return debitAccount({ amount, category: category || 'outros', note: String(note || '').trim(), date, type: 'gasto' });
+}
+
+// ---------- Apagar e revisar movimentos do extrato ----------
+// Apagar um salário automático o coloca em `skipped` (senão ele voltaria ao abrir o app).
+// Apagar uma conta paga desmarca o "pago" na planilha.
+export async function deleteMovement(row, table) {
+  await db[table].delete(row.id);
+  const kind = row.origin?.kind;
+  if (kind === 'salario' || kind === 'vale') {
+    const plan = await getIncomePlan();
+    await db.settings.put({ key: INCOME_KEY, value: { ...plan, skipped: [...new Set([...(plan.skipped || []), row.origin.key])] } });
+  }
+  if (kind === 'conta') {
+    const m = /^conta-(\d{4}-\d{2})-(.+)-(15|30)$/.exec(row.origin.key);
+    if (m) {
+      const rec = await db.expenses.where('month').equals(m[1]).first();
+      const flag = m[3] === '15' ? 'paid_15' : 'paid_30';
+      if (rec) await db.expenses.update(rec.id, { items: (rec.items || []).map(i => (i.id === m[2] ? { ...i, [flag]: false } : i)) });
+    }
+  }
+  await invalidateSnapshots(row.date);
+}
+export const markReviewed = id => db.withdrawals.update(id, { reviewed: true });

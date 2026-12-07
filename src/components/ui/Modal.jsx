@@ -18,7 +18,7 @@ export default function Modal({ open, title, subtitle, onClose, children, wide =
       <div
         role="dialog"
         aria-modal="true"
-        className={`modal-panel card max-h-[92vh] w-full overflow-y-auto rounded-b-none p-5 shadow-2xl sm:rounded-2xl ${wide ? 'sm:max-w-2xl' : 'sm:max-w-md'}`}
+        className={`modal-panel card no-lift max-h-[92vh] w-full overflow-y-auto rounded-b-none p-5 shadow-2xl sm:rounded-2xl ${wide ? 'sm:max-w-2xl' : 'sm:max-w-md'}`}
       >
         <div className="mb-4 flex items-start justify-between gap-3">
           <div>

@@ -7,11 +7,14 @@ import {
   CalendarRange,
   Database,
   Home,
+  Landmark,
   LineChart,
   Milestone,
   Moon,
+  Palette,
   Receipt,
   Search,
+  Settings,
   Settings2,
   Sun,
   TrendingUp,
@@ -19,6 +22,7 @@ import {
 } from 'lucide-react';
 import { db } from '@/db/database';
 import useFinanceData from '@/hooks/useFinanceData';
+import useAccountSync from '@/hooks/useAccountSync';
 import useAutoBackup from '@/hooks/useAutoBackup';
 import useMonthClose from '@/hooks/useMonthClose';
 import usePatrimonySnapshot from '@/hooks/usePatrimonySnapshot';
@@ -38,55 +42,84 @@ import Projecao from '@/pages/Projecao';
 import Simuladores, { SIMULATORS } from '@/pages/Simuladores';
 import Backup from '@/pages/Backup';
 import Boasvindas from '@/pages/Boasvindas';
-import { brl, monthKey, totalBalance } from '@/lib/finance';
+import ContaCorrente from '@/pages/ContaCorrente';
+import Aparencia from '@/pages/Aparencia';
+import { findAccount } from '@/lib/account';
+import { brl, bucketBalance, monthKey, totalBalance } from '@/lib/finance';
 import CountUp from '@/components/ui/CountUp';
 
-// Abas agrupadas no menu: o dia a dia em cima, análises no meio, configuração embaixo.
+// Todas as telas. O menu mostra só 5 seções (mais Configurações embaixo); as telas de uma
+// seção aparecem como abas no topo dela. Os endereços antigos (#evolucao, #saques...) continuam valendo.
 const PAGES = [
-  { id: 'inicio', label: 'Início', icon: Home, Component: Inicio, group: 'Dia a dia', keywords: 'aporte sobra assistente carteira metas' },
-  {
-    id: 'gastos',
-    label: 'Gastos mensais',
-    icon: CalendarRange,
-    Component: GastosMensais,
-    group: 'Dia a dia',
-    keywords: 'contas planilha vale pagamento orçamento'
-  },
-  { id: 'acoes', label: 'FIIs e Ações', icon: TrendingUp, Component: Acoes, group: 'Dia a dia', keywords: 'dividendos cotação compra venda', hidden: true },
-  { id: 'saques', label: 'Saques e gastos', icon: Receipt, Component: Saques, group: 'Dia a dia', keywords: 'retirada' },
-  {
-    id: 'evolucao',
-    label: 'Evolução',
-    icon: Milestone,
-    Component: Evolucao,
-    group: 'Análises',
-    keywords: 'patrimônio histórico linha do tempo progresso gráfico marcos'
-  },
-  { id: 'fechamento', label: 'Fechamento do mês', icon: CalendarCheck, Component: Fechamento, group: 'Análises', keywords: 'resumo imprimir pdf' },
-  { id: 'relatorio', label: 'Relatório', icon: BarChart3, Component: Relatorio, group: 'Análises', keywords: 'evolução csv lançamentos' },
-  { id: 'projecao', label: 'Projeção', icon: LineChart, Component: Projecao, group: 'Análises', keywords: 'futuro crescimento inflação metas milhão' },
-  {
-    id: 'simuladores',
-    label: 'Simuladores',
-    icon: Calculator,
-    Component: Simuladores,
-    group: 'Análises',
-    keywords: 'aposentadoria consignado comparador antecipar juros'
-  },
-  { id: 'gerenciar', label: 'Gerenciar ativos', icon: Settings2, Component: Gerenciar, group: 'Ajustes', keywords: 'buckets taxas percentuais' },
-  { id: 'backup', label: 'Backup', icon: Database, Component: Backup, group: 'Ajustes', keywords: 'exportar importar senha' },
-  // Páginas com hidden: true (FIIs e Ações e cada bucket) não aparecem no menu:
-  // abrem só ao clicar no bucket na Carteira. #bucket/<id> é a página de um bucket.
-  { id: 'bucket', label: 'Bucket', icon: Wallet, Component: Bucket, hidden: true }
+  { id: 'inicio', label: 'Início', icon: Home, Component: Inicio, keywords: 'aporte sobra assistente carteira metas' },
+  { id: 'conta', label: 'Conta corrente', icon: Landmark, Component: ContaCorrente, keywords: 'saldo extrato salário vale gasto rápido calendário' },
+  { id: 'gastos', label: 'Gastos mensais', icon: CalendarRange, Component: GastosMensais, keywords: 'contas planilha vale pagamento orçamento vencimento' },
+  { id: 'acoes', label: 'FIIs e Ações', icon: TrendingUp, Component: Acoes, keywords: 'dividendos cotação compra venda' },
+  { id: 'saques', label: 'Saques e gastos', icon: Receipt, Component: Saques, keywords: 'retirada' },
+  { id: 'evolucao', label: 'Evolução', icon: Milestone, Component: Evolucao, keywords: 'patrimônio histórico linha do tempo progresso gráfico marcos' },
+  { id: 'fechamento', label: 'Fechamento do mês', icon: CalendarCheck, Component: Fechamento, keywords: 'resumo imprimir pdf' },
+  { id: 'relatorio', label: 'Relatório', icon: BarChart3, Component: Relatorio, keywords: 'evolução csv lançamentos' },
+  { id: 'projecao', label: 'Projeção', icon: LineChart, Component: Projecao, keywords: 'futuro crescimento inflação metas milhão' },
+  { id: 'simuladores', label: 'Simuladores', icon: Calculator, Component: Simuladores, keywords: 'aposentadoria consignado comparador antecipar juros' },
+  { id: 'gerenciar', label: 'Ativos', icon: Settings2, Component: Gerenciar, keywords: 'gerenciar buckets taxas percentuais' },
+  { id: 'backup', label: 'Backup', icon: Database, Component: Backup, keywords: 'exportar importar senha' },
+  { id: 'aparencia', label: 'Aparência', icon: Palette, Component: Aparencia, keywords: 'tema claro escuro animações' },
+  // #bucket/<id> é a página de um bucket (abre pela seção Investimentos).
+  { id: 'bucket', label: 'Bucket', icon: Wallet, Component: Bucket }
 ];
-const MENU = PAGES.filter(p => !p.hidden);
-const GROUPS = ['Dia a dia', 'Análises', 'Ajustes'];
-const MOBILE = ['inicio', 'gastos', 'evolucao', 'simuladores'];
+const readHash = () => window.location.hash.slice(1).split('/');
+// Seções do menu. `has` diz se a tela atual pertence à seção; `tabs` são as abas do topo.
+const SECTIONS = [
+  { id: 'inicio', label: 'Início', icon: Home, go: 'inicio/mes', has: (t, sub) => t === 'inicio' && sub !== 'carteira' },
+  { id: 'conta', label: 'Conta corrente', icon: Landmark, go: 'conta', has: t => t === 'conta' || t === 'saques' },
+  { id: 'gastos', label: 'Gastos mensais', icon: CalendarRange, go: 'gastos', has: t => t === 'gastos' },
+  {
+    id: 'investimentos',
+    label: 'Investimentos',
+    icon: TrendingUp,
+    go: 'inicio/carteira',
+    has: (t, sub) => t === 'acoes' || t === 'bucket' || (t === 'inicio' && sub === 'carteira')
+  },
+  {
+    id: 'analises',
+    label: 'Análises',
+    icon: BarChart3,
+    go: 'evolucao',
+    has: t => ['evolucao', 'fechamento', 'relatorio', 'projecao', 'simuladores'].includes(t),
+    tabs: ['evolucao', 'fechamento', 'relatorio', 'projecao', 'simuladores']
+  }
+];
+const CONFIG = {
+  id: 'config',
+  label: 'Configurações',
+  icon: Settings,
+  go: 'gerenciar',
+  has: t => ['gerenciar', 'backup', 'aparencia'].includes(t),
+  tabs: ['gerenciar', 'backup', 'aparencia']
+};
+const MOBILE = SECTIONS;
 
 const readTab = () => {
-  const t = window.location.hash.slice(1).split('/')[0];
+  const t = readHash()[0];
   return PAGES.some(p => p.id === t) ? t : 'inicio';
 };
+// Abas do topo de uma seção (Análises, Configurações, Investimentos).
+function SectionTabs({ items, active, goTo }) {
+  return (
+    <nav aria-label="Abas da seção" className="mb-5 flex gap-1.5 overflow-x-auto pb-1 print:hidden">
+      {items.map(i => (
+        <button
+          key={i.go}
+          onClick={() => goTo(i.go)}
+          aria-current={active(i) ? 'page' : undefined}
+          className={`whitespace-nowrap rounded-xl px-3 py-2 text-sm font-semibold transition ${active(i) ? 'bg-accent/15 text-accent' : 'text-muted hover:bg-surface2 hover:text-ink'}`}
+        >
+          {i.label}
+        </button>
+      ))}
+    </nav>
+  );
+}
 
 function ThemeToggle() {
   const [dark, setDark] = useState(() => document.documentElement.classList.contains('dark'));
@@ -110,14 +143,19 @@ export default function App() {
   const onboarded = useLiveQuery(async () => (await db.settings.get('onboarded'))?.value || (await db.buckets.count()) > 0, []);
   const data = useFinanceData();
   const [tab, setTab] = useState(readTab);
+  const [sub, setSub] = useState(() => readHash()[1]);
   const [search, setSearch] = useState(false);
   const month = monthKey();
   const bills = useLiveQuery(async () => (await db.expenses.where('month').equals(month).first())?.items || [], [month]);
   useAutoBackup(!!onboarded);
   useMonthClose(!!onboarded);
   usePatrimonySnapshot(data, !!onboarded);
+  useAccountSync(!!onboarded);
   useEffect(() => {
-    const onHash = () => setTab(readTab());
+    const onHash = () => {
+      setTab(readTab());
+      setSub(readHash()[1]);
+    };
     window.addEventListener('hashchange', onHash);
     return () => window.removeEventListener('hashchange', onHash);
   }, []);
@@ -142,7 +180,7 @@ export default function App() {
   };
   const searchItems = useMemo(
     () => [
-      ...MENU.map(p => ({ group: 'Abas', label: p.label, icon: p.icon, keywords: p.keywords, run: () => goTo(p.id) })),
+      ...PAGES.filter(p => p.id !== 'bucket').map(p => ({ group: 'Abas', label: p.label, icon: p.icon, keywords: p.keywords, run: () => goTo(p.id) })),
       ...[
         ['mes', 'Este mês'],
         ['carteira', 'Carteira'],
@@ -174,70 +212,101 @@ export default function App() {
 
   const page = PAGES.find(p => p.id === tab);
   const Page = page.Component;
+  const account = findAccount(data.buckets);
   const total = totalBalance(data.buckets, data.records, data.extras, data.withdrawals, new Date(), data.stocks);
+  const accountBalance = account ? bucketBalance(account, data.records, data.extras, data.withdrawals).balance : 0;
+  const section = [...SECTIONS, CONFIG].find(x => x.has(tab, sub)) || SECTIONS[0];
+  const label = id => PAGES.find(p => p.id === id)?.label;
+  // Investimentos: Visão geral, FIIs e Ações e a página de cada bucket.
+  const investTabs = [
+    { go: 'inicio/carteira', label: 'Visão geral' },
+    ...(data.buckets.some(b => b.kind === 'stocks') ? [{ go: 'acoes', label: 'FIIs e Ações' }] : []),
+    ...data.buckets.filter(b => b.kind !== 'stocks' && b.kind !== 'account').map(b => ({ go: `bucket/${b.id}`, label: b.name }))
+  ];
+  const sectionTabs = section.id === 'investimentos' ? investTabs : section.tabs ? section.tabs.map(id => ({ go: id, label: label(id) })) : null;
+  const isActiveTab = i => {
+    const [t, s2] = i.go.split('/');
+    return t === tab && (!s2 || s2 === sub);
+  };
+  const navButton = (x, mobile = false) => {
+    const active = x.id === section.id;
+    if (mobile)
+      return (
+        <button
+          key={x.id}
+          onClick={() => goTo(x.go)}
+          aria-current={active ? 'page' : undefined}
+          className={`flex flex-col items-center gap-0.5 py-2 text-[10px] font-semibold ${active ? 'text-accent' : 'text-muted'}`}
+        >
+          <x.icon size={20} />
+          {x.label.split(' ')[0]}
+        </button>
+      );
+    return (
+      <button
+        key={x.id}
+        onClick={() => goTo(x.go)}
+        aria-current={active ? 'page' : undefined}
+        className={`nav-item flex w-full items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-semibold transition ${active ? 'bg-accent/10 text-accent' : 'text-muted hover:bg-surface2 hover:text-ink'}`}
+      >
+        <x.icon size={18} /> {x.label}
+      </button>
+    );
+  };
 
   return (
     <div className="min-h-screen lg:pl-64 print:pl-0">
       {/* Menu lateral (computador) */}
-      <aside className="fixed inset-y-0 left-0 hidden w-64 print:!hidden flex-col border-r border-line bg-surface p-4 lg:flex">
-        <div className="mb-6 flex items-center gap-2.5 px-2">
-          <img src="/favicon.svg" alt="" className="h-8 w-8" />
+      <aside className="fixed inset-y-0 left-0 hidden w-64 print:!hidden flex-col gap-4 border-r border-line bg-surface2 p-4 lg:flex">
+        <div className="flex items-center gap-2.5 px-2">
+          <img src="/favicon.svg" alt="" className="h-9 w-9" />
           <div>
             <p className="font-bold leading-tight">Controle de Aportes</p>
-            <p className="text-xs text-muted">versão local</p>
+            <p className="text-xs text-faint">versão local</p>
           </div>
         </div>
-        <div className="mb-4 rounded-xl bg-surface2 p-3">
-          <p className="text-xs text-muted">Patrimônio</p>
-          <p className="text-lg font-bold">
-            <CountUp value={brl(total)} />
+        <div className="rounded-xl border border-line bg-surface p-3">
+          {account && (
+            <>
+              <p className="text-xs text-muted">Conta corrente</p>
+              <p className={`num mb-1.5 text-base font-bold ${accountBalance < 0 ? 'text-bad' : ''}`}>
+                <CountUp value={brl(accountBalance)} />
+              </p>
+            </>
+          )}
+          <p className="text-xs text-muted">{account ? 'Investido' : 'Patrimônio'}</p>
+          <p className="num text-base font-bold">
+            <CountUp value={brl(account ? total - accountBalance : total)} />
           </p>
         </div>
         <button
           onClick={() => setSearch(true)}
-          className="mb-3 flex w-full items-center gap-2 rounded-xl border border-line px-3 py-2 text-sm text-muted transition hover:text-ink"
+          className="flex w-full items-center gap-2 rounded-xl border border-line bg-surface px-3 py-2 text-sm text-muted transition hover:text-ink"
         >
           <Search size={16} /> Buscar<kbd className="ml-auto rounded border border-line px-1.5 text-[10px]">Ctrl K</kbd>
         </button>
-        <nav className="flex-1 space-y-4 overflow-y-auto">
-          {GROUPS.map(g => (
-            <div key={g}>
-              <p className="mb-1 px-3 text-[10px] font-bold uppercase tracking-wider text-faint">{g}</p>
-              <div className="space-y-0.5">
-                {MENU.filter(p => p.group === g).map(p => (
-                  <button
-                    key={p.id}
-                    onClick={() => goTo(p.id)}
-                    className={`flex w-full items-center gap-3 rounded-xl px-3 py-2 text-sm font-semibold transition ${tab === p.id || (page.hidden && p.id === 'inicio') ? 'bg-accent/10 text-accent' : 'text-muted hover:bg-surface2 hover:text-ink'}`}
-                  >
-                    <p.icon size={18} /> {p.label}
-                  </button>
-                ))}
-              </div>
-            </div>
-          ))}
+        <nav className="flex-1 space-y-1 overflow-y-auto" aria-label="Menu">
+          {SECTIONS.map(x => navButton(x))}
         </nav>
-        <ThemeToggle />
+        <div className="space-y-1">
+          {navButton(CONFIG)}
+          <ThemeToggle />
+        </div>
       </aside>
 
       {/* Topo (celular/tablet) */}
       <header className="sticky top-0 z-30 flex print:hidden items-center justify-between border-b border-line bg-surface/90 px-4 py-3 backdrop-blur lg:hidden">
         <div className="flex items-center gap-2">
           <img src="/favicon.svg" alt="" className="h-7 w-7" />
-          <span className="font-bold">{page.label}</span>
+          <span className="font-bold">{section.label}</span>
         </div>
         <div className="flex items-center gap-1">
           <button onClick={() => setSearch(true)} className="btn-ghost p-2" aria-label="Buscar">
             <Search size={18} />
           </button>
-          <select value={tab} onChange={e => goTo(e.target.value)} className="field mt-0 w-auto py-1.5 text-xs" aria-label="Ir para">
-            {page.hidden && <option value={tab}>{page.label}</option>}
-            {MENU.map(p => (
-              <option key={p.id} value={p.id}>
-                {p.label}
-              </option>
-            ))}
-          </select>
+          <button onClick={() => goTo(CONFIG.go)} className="btn-ghost p-2" aria-label="Configurações">
+            <Settings size={18} />
+          </button>
           <ThemeToggle />
         </div>
       </header>
@@ -251,6 +320,7 @@ export default function App() {
         <div className="print:hidden">
           <MonthCloseBanner />
         </div>
+        {sectionTabs && <SectionTabs items={sectionTabs} active={isActiveTab} goTo={goTo} />}
         {/* key: ao trocar de aba a página remonta e a animação de entrada (.page-enter) roda de novo. */}
         <div key={tab} className="page-enter">
           <Page data={data} goTo={goTo} />
@@ -259,17 +329,8 @@ export default function App() {
       <CommandPalette open={search} onClose={() => setSearch(false)} items={searchItems} />
 
       {/* Barra inferior (celular) */}
-      <nav className="fixed inset-x-0 bottom-0 z-30 print:hidden grid grid-cols-4 border-t border-line bg-surface/95 backdrop-blur lg:hidden">
-        {PAGES.filter(p => MOBILE.includes(p.id)).map(p => (
-          <button
-            key={p.id}
-            onClick={() => goTo(p.id)}
-            className={`flex flex-col items-center gap-0.5 py-2 text-[10px] font-semibold ${tab === p.id ? 'text-accent' : 'text-muted'}`}
-          >
-            <p.icon size={20} />
-            {p.label.split(' ')[0]}
-          </button>
-        ))}
+      <nav className="fixed inset-x-0 bottom-0 z-30 print:hidden grid grid-cols-5 border-t border-line bg-surface/95 backdrop-blur lg:hidden" aria-label="Menu">
+        {MOBILE.map(x => navButton(x, true))}
       </nav>
     </div>
   );

@@ -5,9 +5,9 @@ test('orçamento por categoria avisa no Início e saldo do mês é projetado', a
   await startFresh(page);
   await goTo(page, 'gastos');
 
-  await page.getByLabel('Entrada dia 15 (vale)').fill('1000');
-  await page.getByLabel('Entrada dia 30 (pagamento)').fill('2000');
-  await page.getByLabel('Entrada dia 30 (pagamento)').blur();
+  await page.getByLabel('Entrada do vale').fill('1000');
+  await page.getByLabel('Entrada do pagamento').fill('2000');
+  await page.getByLabel('Entrada do pagamento').blur();
   await page.getByRole('button', { name: 'Adicionar linha' }).click();
   const row = page
     .getByRole('row')

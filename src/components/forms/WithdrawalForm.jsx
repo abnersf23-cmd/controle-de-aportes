@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { Field } from '@/components/ui/Bits';
 import DollarInput from './DollarInput';
+import AccountLink, { useAccountBucket } from '@/components/conta/AccountLink';
 import { today } from '@/lib/dates';
 import { brl } from '@/lib/finance';
 
@@ -20,6 +21,8 @@ export default function WithdrawalForm({ bucket, buckets, categories = DEFAULT_W
     dollar_rate: ''
   });
   const set = (k, v) => setForm(c => ({ ...c, [k]: v }));
+  const account = useAccountBucket();
+  const [toAccount, setToAccount] = useState(true);
   const current = bucket || buckets?.find(b => b.id === form.bucket_id);
   const isDollar = current?.rate_type === 'fed';
   const dollarRate = form.dollar_rate || (isDollar ? String(current.current_dollar_rate || current.last_dollar_rate || '') : '');
@@ -27,7 +30,13 @@ export default function WithdrawalForm({ bucket, buckets, categories = DEFAULT_W
     <form
       onSubmit={e => {
         e.preventDefault();
-        onSave({ ...form, category: matchCategory(form.category, categories), bucket_id: current.id, dollar_rate: isDollar ? dollarRate : '' });
+        onSave({
+          ...form,
+          category: matchCategory(form.category, categories),
+          bucket_id: current.id,
+          dollar_rate: isDollar ? dollarRate : '',
+          toAccount: !!account && account.id !== current.id && form.type === 'saque' && toAccount
+        });
       }}
       className="grid grid-cols-2 gap-3"
     >
@@ -102,6 +111,9 @@ export default function WithdrawalForm({ bucket, buckets, categories = DEFAULT_W
       <Field label="Observação" className="col-span-2">
         <input value={form.note} onChange={e => set('note', e.target.value)} placeholder="Opcional" className="field" />
       </Field>
+      {form.type === 'saque' && (
+        <AccountLink account={account} bucketId={current?.id} checked={toAccount} onChange={setToAccount} label="O dinheiro sacado caiu na conta corrente" />
+      )}
       <div className="col-span-2 flex justify-end gap-2">
         <button type="button" onClick={onCancel} className="btn-secondary">
           Cancelar
