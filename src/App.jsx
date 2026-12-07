@@ -30,6 +30,7 @@ import BackupBanner from '@/components/BackupBanner';
 import CommandPalette from '@/components/CommandPalette';
 import MonthCloseBanner from '@/components/MonthCloseBanner';
 import Inicio from '@/pages/Inicio';
+import Painel from '@/pages/Painel';
 import Acoes from '@/pages/Acoes';
 import Saques from '@/pages/Saques';
 import GastosMensais from '@/pages/GastosMensais';
@@ -51,7 +52,8 @@ import CountUp from '@/components/ui/CountUp';
 // Todas as telas. O menu mostra só 5 seções (mais Configurações embaixo); as telas de uma
 // seção aparecem como abas no topo dela. Os endereços antigos (#evolucao, #saques...) continuam valendo.
 const PAGES = [
-  { id: 'inicio', label: 'Início', icon: Home, Component: Inicio, keywords: 'aporte sobra assistente carteira metas' },
+  { id: 'inicio', label: 'Início', icon: Home, Component: Painel, keywords: 'resumo saldo patrimônio gráfico meta' },
+  { id: 'carteira', label: 'Carteira', icon: Wallet, Component: Inicio, keywords: 'aporte sobra assistente carteira metas' },
   { id: 'conta', label: 'Conta corrente', icon: Landmark, Component: ContaCorrente, keywords: 'saldo extrato salário vale gasto rápido calendário' },
   { id: 'gastos', label: 'Gastos mensais', icon: CalendarRange, Component: GastosMensais, keywords: 'contas planilha vale pagamento orçamento vencimento' },
   { id: 'acoes', label: 'FIIs e Ações', icon: TrendingUp, Component: Acoes, keywords: 'dividendos cotação compra venda' },
@@ -70,15 +72,15 @@ const PAGES = [
 const readHash = () => window.location.hash.slice(1).split('/');
 // Seções do menu. `has` diz se a tela atual pertence à seção; `tabs` são as abas do topo.
 const SECTIONS = [
-  { id: 'inicio', label: 'Início', icon: Home, go: 'inicio/mes', has: (t, sub) => t === 'inicio' && sub !== 'carteira' },
+  { id: 'inicio', label: 'Início', icon: Home, go: 'inicio', has: t => t === 'inicio' },
   { id: 'conta', label: 'Conta corrente', icon: Landmark, go: 'conta', has: t => t === 'conta' || t === 'saques' },
   { id: 'gastos', label: 'Gastos mensais', icon: CalendarRange, go: 'gastos', has: t => t === 'gastos' },
   {
     id: 'investimentos',
     label: 'Investimentos',
     icon: TrendingUp,
-    go: 'inicio/carteira',
-    has: (t, sub) => t === 'acoes' || t === 'bucket' || (t === 'inicio' && sub === 'carteira')
+    go: 'carteira/carteira',
+    has: t => t === 'acoes' || t === 'bucket' || t === 'carteira'
   },
   {
     id: 'analises',
@@ -186,11 +188,11 @@ export default function App() {
         ['carteira', 'Carteira'],
         ['metas', 'Metas']
       ].map(([id, label]) => ({
-        group: 'Início',
-        label: `Início: ${label}`,
+        group: 'Carteira',
+        label: `Carteira: ${label}`,
         icon: Home,
         keywords: id === 'carteira' ? 'patrimônio líquido dívidas gráfico' : id === 'metas' ? 'reserva emergência meta' : 'previsto realizado saldo fim do mês',
-        run: () => goTo(`inicio/${id}`)
+        run: () => goTo(`carteira/${id}`)
       })),
       ...SIMULATORS.map(x => ({ group: 'Simulador', label: x.label, hint: x.hint, icon: Calculator, run: () => goTo(`simuladores/${x.value}`) })),
       ...data.buckets.map(b => ({ group: 'Bucket', label: b.name, emoji: b.icon, run: () => goTo(b.kind === 'stocks' ? 'acoes' : `bucket/${b.id}`) })),
@@ -219,7 +221,7 @@ export default function App() {
   const label = id => PAGES.find(p => p.id === id)?.label;
   // Investimentos: Visão geral, FIIs e Ações e a página de cada bucket.
   const investTabs = [
-    { go: 'inicio/carteira', label: 'Visão geral' },
+    { go: 'carteira/carteira', label: 'Visão geral' },
     ...(data.buckets.some(b => b.kind === 'stocks') ? [{ go: 'acoes', label: 'FIIs e Ações' }] : []),
     ...data.buckets.filter(b => b.kind !== 'stocks' && b.kind !== 'account').map(b => ({ go: `bucket/${b.id}`, label: b.name }))
   ];

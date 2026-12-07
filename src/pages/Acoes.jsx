@@ -182,7 +182,7 @@ export default function Acoes({ data, goTo }) {
 
   return (
     <div className="space-y-5">
-      <button onClick={() => goTo('inicio/carteira')} className="btn-ghost -ml-2 text-sm">
+      <button onClick={() => goTo('carteira/carteira')} className="btn-ghost -ml-2 text-sm">
         <ArrowLeft size={16} /> Carteira
       </button>
       <PageHeader title="FIIs e Ações" subtitle="Compras, vendas, cotações e dividendos. Tudo entra no total aportado.">

@@ -72,7 +72,7 @@ export default function Bucket({ data, goTo }) {
   if (!bucket)
     return (
       <div className="space-y-5">
-        <button onClick={() => goTo('inicio/carteira')} className="btn-ghost -ml-2">
+        <button onClick={() => goTo('carteira/carteira')} className="btn-ghost -ml-2">
           <ArrowLeft size={16} /> Voltar para a Carteira
         </button>
         <Empty>Este bucket não existe mais. Ele pode ter sido removido em Gerenciar ativos.</Empty>
@@ -98,7 +98,7 @@ export default function Bucket({ data, goTo }) {
 
   return (
     <div className="space-y-5">
-      <button onClick={() => goTo('inicio/carteira')} className="btn-ghost -ml-2 text-sm">
+      <button onClick={() => goTo('carteira/carteira')} className="btn-ghost -ml-2 text-sm">
         <ArrowLeft size={16} /> Carteira
       </button>
 
@@ -176,7 +176,7 @@ export default function Bucket({ data, goTo }) {
             </button>
           </div>
         ) : (
-          <button onClick={() => goTo('inicio/mes')} className="btn-secondary">
+          <button onClick={() => goTo('carteira/mes')} className="btn-secondary">
             Fazer pelo &quot;Quanto sobrou esse mês?&quot;
           </button>
         )}

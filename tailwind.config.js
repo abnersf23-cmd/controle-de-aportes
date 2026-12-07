@@ -20,7 +20,7 @@ export default {
         warn: token('warn'),
         info: token('info')
       },
-      fontFamily: { sans: ['Inter', 'system-ui', 'Segoe UI', 'sans-serif'] },
+      fontFamily: { sans: ['Inter Variable', 'Inter', 'system-ui', 'Segoe UI', 'sans-serif'] },
       borderRadius: { xl2: '1.25rem' }
     }
   }
