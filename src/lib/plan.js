@@ -12,7 +12,8 @@ const inMonth = (date, month) => String(date || '').slice(0, 7) === month;
 export function contributionPlan(buckets = [], { records = [], extras = [], stocks = [] } = {}, month, monthly = 0) {
   const record = records.find(r => r.month === month);
   const rows = buckets
-    .filter(b => Number(b.percentage) > 0)
+    // A conta corrente não recebe aporte: a parte dela no plano simplesmente fica na conta.
+    .filter(b => Number(b.percentage) > 0 && b.kind !== 'account')
     .map(b => {
       const marked = (record?.allocations || []).filter(a => a.bucket_id === b.id).reduce((s, a) => s + (Number(a.amount) || 0), 0);
       const avulsos = extras.filter(e => e.bucket_id === b.id && inMonth(e.date, month)).reduce((s, e) => s + (Number(e.amount) || 0), 0);

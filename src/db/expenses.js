@@ -38,7 +38,19 @@ export async function duplicateExpenses(source, targets, { incomes = true, mode 
 
 // Aceita também o formato antigo ({ day: 15 | 30, value }).
 const fixedValues = f => ({ vale: Number(f.vale ?? (f.day === 15 ? f.value : 0)) || 0, pagamento: Number(f.pagamento ?? (f.day === 30 ? f.value : 0)) || 0 });
-const toItem = f => ({ id: newId(), name: f.name, ...fixedValues(f), ...(f.category ? { category: f.category } : {}), fixed_id: f.id });
+// `due`: dia do vencimento. Conta fixa e parcelada repetem o vencimento todo mês.
+const toItem = f => ({
+  id: newId(),
+  name: f.name,
+  ...fixedValues(f),
+  ...(f.category ? { category: f.category } : {}),
+  ...(f.due ? { due: f.due } : {}),
+  fixed_id: f.id
+});
+const dueOf = v => {
+  const d = Math.floor(Number(v));
+  return d >= 1 && d <= 31 ? d : null;
+};
 const keepPaid = i => ({ ...(i.paid_15 ? { paid_15: true } : {}), ...(i.paid_30 ? { paid_30: true } : {}) });
 
 // Parcelas: `first` é o mês da parcela 1 e `parcels` o total. Sem `parcels`, a conta não tem fim.
@@ -73,6 +85,7 @@ export async function pinItem(month, item) {
     vale: Number(item.vale) || 0,
     pagamento: Number(item.pagamento) || 0,
     ...(item.category ? { category: item.category } : {}),
+    ...(dueOf(item.due) ? { due: dueOf(item.due) } : {}),
     start: month
   };
   if (!f.name) throw new Error('Dê um nome para a conta antes de fixar.');
@@ -104,8 +117,18 @@ export async function updatePinned(month, item) {
     pagamento: Number(item.pagamento) || 0,
     ...(item.category ? { category: item.category } : {})
   };
+  if (dueOf(item.due)) next.due = dueOf(item.due);
+  else delete next.due;
   const old = fixedValues(f);
-  if (next.name === f.name && next.vale === old.vale && next.pagamento === old.pagamento && next.category === f.category && f.vale !== undefined) return;
+  if (
+    next.name === f.name &&
+    next.vale === old.vale &&
+    next.pagamento === old.pagamento &&
+    next.category === f.category &&
+    next.due === f.due &&
+    f.vale !== undefined
+  )
+    return;
   await db.transaction('rw', db.fixed, db.expenses, async () => {
     await db.fixed.put(next);
     for (const r of await later(month)) {

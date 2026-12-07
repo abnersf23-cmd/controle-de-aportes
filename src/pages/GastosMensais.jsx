@@ -1,5 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Archive, CopyPlus, FileDown, Scale } from 'lucide-react';
+import MonthCalendar, { DueList } from '@/components/conta/MonthCalendar';
+import { Field } from '@/components/ui/Bits';
 import Modal from '@/components/ui/Modal';
 import BudgetCard from '@/components/cards/BudgetCard';
 import ExpenseTable from '@/components/gastos/ExpenseTable';
@@ -15,9 +17,12 @@ import { downloadReports } from '@/services/monthReports';
 import { isArchived } from '@/lib/monthClose';
 import { db, newId } from '@/db/database';
 import { applyFixed, freshCopy } from '@/db/expenses';
+import { payBill, unpayBill } from '@/db/account';
+import useAccount from '@/hooks/useAccount';
+import { billKey, halfValue, paidSoFar } from '@/lib/account';
 import { addMonths, monthKey } from '@/lib/dates';
 import { nameKey } from '@/lib/text';
-import { monthLabel } from '@/lib/finance';
+import { brl, monthLabel } from '@/lib/finance';
 import { sheetTotals } from '@/lib/sheet';
 import { learnedCategories, totalsByCategory } from '@/lib/categories';
 
@@ -34,14 +39,16 @@ const toPayload = d => ({
     pagamento: Number(i.pagamento) || 0,
     ...(i.category ? { category: i.category } : {}),
     ...(i.fixed_id ? { fixed_id: i.fixed_id } : {}),
+    ...(Number(i.due) >= 1 && Number(i.due) <= 31 ? { due: Math.floor(Number(i.due)) } : {}),
     ...(i.paid_15 ? { paid_15: true } : {}),
     ...(i.paid_30 ? { paid_30: true } : {})
   }))
 });
 
-export default function GastosMensais({ goTo }) {
+export default function GastosMensais({ data: app, goTo }) {
   const { records, fixed, loading, save, duplicate, pinItem, unpinItem, updatePinned, setParcels } = useExpenses();
   const [parcelFor, setParcelFor] = useState(null);
+  const [partialFor, setPartialFor] = useState(null);
   const [dupOpen, setDupOpen] = useState(false);
   const run = useAction();
   const confirm = useConfirm();
@@ -59,6 +66,10 @@ export default function GastosMensais({ goTo }) {
   const [data, setData] = useState(empty);
   const record = records.find(r => r.month === month);
   const loadedFor = useRef(null);
+  const acc = useAccount(app, month);
+  const accountId = acc.account?.id;
+  const accountOut = useMemo(() => (accountId ? app.withdrawals.filter(w => w.bucket_id === accountId) : []), [app.withdrawals, accountId]);
+  const paidAmount = (i, half) => (accountId ? paidSoFar(accountOut, billKey(month, i.id, half)) : 0);
 
   const persist = next => {
     setData(next);
@@ -119,7 +130,52 @@ export default function GastosMensais({ goTo }) {
     persist({ ...data, items: data.items.map(x => (x.id === i.id ? { ...x, category } : x)) });
     if (i.fixed_id) run(() => updatePinned(month, { ...i, category }));
   };
-  const togglePaid = (id, key) => persist({ ...data, items: data.items.map(i => (i.id === id ? { ...i, [key]: !i[key] } : i)) });
+  const setFlag = (id, key, value) => persist({ ...data, items: data.items.map(i => (i.id === id ? { ...i, [key]: value } : i)) });
+  // Com a conta corrente ativa, marcar como paga tira o dinheiro da conta; desmarcar devolve.
+  const togglePaid = async (id, key) => {
+    const item = data.items.find(i => i.id === id);
+    const half = key === 'paid_15' ? 15 : 30;
+    if (!accountId || !item) return setFlag(id, key, !item?.[key]);
+    if (item[key] || paidAmount(item, half) > 0) {
+      const paid = paidAmount(item, half);
+      if (paid > 0 && !(await confirm(`Desmarcar "${item.name}"?`, { message: `${brl(paid)} voltam para a conta corrente.`, confirmLabel: 'Desmarcar' })))
+        return;
+      if (await run(() => unpayBill(month, id, half), paid > 0 ? `${brl(paid)} devolvidos à conta.` : null)) setFlag(id, key, false);
+      return;
+    }
+    let value = 0;
+    if (
+      await run(async () => ({ paid: value } = await payBill(month, { ...item, vale: Number(item.vale) || 0, pagamento: Number(item.pagamento) || 0 }, half)))
+    ) {
+      setFlag(id, key, true);
+      run(async () => {}, `"${item.name || 'Conta'}" paga: ${brl(value - paidAmount(item, half))} saiu da conta corrente.`);
+    }
+  };
+  const onPartial = async amount => {
+    const { item, half } = partialFor;
+    let res;
+    if (await run(async () => (res = await payBill(month, item, half, amount)), `${brl(amount)} pagos de "${item.name}".`)) {
+      if (res.full) setFlag(item.id, half === 15 ? 'paid_15' : 'paid_30', true);
+      setPartialFor(null);
+    }
+  };
+  // Única = só neste mês; Fixa = repete todo mês sem fim; Parcelada = repete por N meses.
+  const changeType = async (i, type) => {
+    await commit();
+    const f = fixed.find(x => x.id === i.fixed_id);
+    if (type === 'unica' && i.fixed_id) return togglePin(i);
+    if (type === 'fixa') {
+      if (!i.fixed_id) return togglePin(i);
+      if (f?.parcels && (await run(() => setParcels(f.id, month, { parcels: 0 }), 'Agora é fixa: repete todo mês, sem fim.'))) await reload();
+      return;
+    }
+    if (type === 'parcelada') {
+      let id = i.fixed_id;
+      if (!id && !(await run(async () => (id = await pinItem(month, i))))) return;
+      await reload();
+      setParcelFor((await db.fixed.get(id)) || null);
+    }
+  };
 
   // Traz do mês anterior só as contas que ainda não existem neste mês.
   const copyPrevious = () => {
@@ -144,7 +200,14 @@ export default function GastosMensais({ goTo }) {
 
   return (
     <div className="space-y-5">
-      <PageHeader title="Gastos mensais" subtitle="Sua planilha por quinzena: dia 15 (vale) e dia 30 (pagamento).">
+      <PageHeader
+        title="Gastos mensais"
+        subtitle={
+          acc.account
+            ? 'Suas contas do mês. Marcar como paga tira o valor da conta corrente.'
+            : 'Sua planilha do mês: contas pagas com o vale e com o pagamento.'
+        }
+      >
         <button
           onClick={() => {
             commit();
@@ -207,6 +270,11 @@ export default function GastosMensais({ goTo }) {
       <div className="grid items-start gap-4 2xl:grid-cols-[1.7fr_1fr]">
         <div className="grid items-start gap-4 md:grid-cols-2 2xl:order-2 2xl:grid-cols-1">
           <SheetSummary t={totals} />
+          <MonthCalendar month={month} today={acc.today} incomes={acc.incomes} bills={acc.bills} compact />
+          <div className="card no-lift space-y-2 p-4">
+            <h2 className="font-bold">Próximos vencimentos</h2>
+            <DueList bills={acc.bills} today={acc.today} />
+          </div>
           <BudgetCard byCategory={byCategory} />
           {parcelled > 0 && (
             <button onClick={() => goTo('simuladores/antecipar')} className="card lift flex w-full items-center gap-3 p-4 text-left text-sm">
@@ -227,6 +295,8 @@ export default function GastosMensais({ goTo }) {
           fixed={fixed}
           month={month}
           learned={learned}
+          plan={acc.plan}
+          paidAmount={paidAmount}
           on={{
             income: (key, value) => setData(d => ({ ...d, [key]: value })),
             commit,
@@ -236,6 +306,13 @@ export default function GastosMensais({ goTo }) {
             parcels: setParcelFor,
             category: setCategory,
             paid: togglePaid,
+            type: changeType,
+            partial: accountId
+              ? (i, half) => {
+                  commit();
+                  setPartialFor({ item: { ...i, vale: Number(i.vale) || 0, pagamento: Number(i.pagamento) || 0 }, half });
+                }
+              : undefined,
             remove: id => persist({ ...data, items: data.items.filter(x => x.id !== id) }),
             add: () => persist({ ...data, items: [...data.items, { id: newId(), name: '', vale: '', pagamento: '' }] }),
             copyPrevious
@@ -244,6 +321,16 @@ export default function GastosMensais({ goTo }) {
       </div>
       <Modal open={!!parcelFor} title="Parcelas" subtitle={parcelFor?.name} onClose={() => setParcelFor(null)}>
         {parcelFor && <ParcelForm f={parcelFor} month={month} onCancel={() => setParcelFor(null)} onSave={onSaveParcels} />}
+      </Modal>
+      <Modal open={!!partialFor} title="Pagamento parcial" subtitle={partialFor?.item.name} onClose={() => setPartialFor(null)}>
+        {partialFor && (
+          <PartialPay
+            value={halfValue(partialFor.item, partialFor.half)}
+            paid={paidAmount(partialFor.item, partialFor.half)}
+            onCancel={() => setPartialFor(null)}
+            onSave={onPartial}
+          />
+        )}
       </Modal>
       <Modal open={dupOpen} wide title="Duplicar mês" subtitle={`Copiar as contas de ${monthLabel(month)}`} onClose={() => setDupOpen(false)}>
         <DuplicateForm
@@ -258,5 +345,36 @@ export default function GastosMensais({ goTo }) {
         />
       </Modal>
     </div>
+  );
+}
+
+// Paga só uma parte da conta; cada parcial sai da conta corrente na hora.
+function PartialPay({ value, paid, onSave, onCancel }) {
+  const left = Math.max(0, Math.round((value - paid) * 100) / 100);
+  const [amount, setAmount] = useState('');
+  const n = Number(String(amount).replace(',', '.')) || 0;
+  return (
+    <form
+      className="space-y-4"
+      onSubmit={e => {
+        e.preventDefault();
+        onSave(n);
+      }}
+    >
+      <p className="text-sm text-muted">
+        Valor da conta {brl(value)} · já pago {brl(paid)} · falta <strong className="text-ink">{brl(left)}</strong>
+      </p>
+      <Field label="Quanto você pagou agora">
+        <input autoFocus className="input" inputMode="decimal" value={amount} onChange={e => setAmount(e.target.value)} placeholder={String(left)} />
+      </Field>
+      <div className="flex justify-end gap-2">
+        <button type="button" onClick={onCancel} className="btn-ghost">
+          Cancelar
+        </button>
+        <button disabled={!(n > 0)} className="btn-primary">
+          Pagar {n > 0 ? brl(n) : ''}
+        </button>
+      </div>
+    </form>
   );
 }

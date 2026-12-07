@@ -20,7 +20,7 @@ export function ToastProvider({ children }) {
       {children}
       <div className="pointer-events-none fixed bottom-20 right-4 z-[60] flex w-[calc(100%-2rem)] max-w-sm flex-col gap-2 lg:bottom-4">
         {items.map(t => (
-          <div key={t.id} className="card pointer-events-auto flex items-center gap-3 p-3 shadow-xl">
+          <div key={t.id} className="card no-lift pointer-events-auto flex items-center gap-3 p-3 shadow-xl">
             {t.type === 'error' ? (
               <AlertTriangle size={18} className="shrink-0 text-bad" />
             ) : t.type === 'info' ? (

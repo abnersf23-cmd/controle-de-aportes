@@ -4,8 +4,8 @@ import { goTo, startFresh } from './helpers';
 test('fechamento do mês resume gastos e orçamento e navega entre os meses', async ({ page }) => {
   await startFresh(page);
   await goTo(page, 'gastos');
-  await page.getByLabel('Entrada dia 30 (pagamento)').fill('2000');
-  await page.getByLabel('Entrada dia 30 (pagamento)').blur();
+  await page.getByLabel('Entrada do pagamento').fill('2000');
+  await page.getByLabel('Entrada do pagamento').blur();
   await page.getByRole('button', { name: 'Adicionar linha' }).click();
   const row = page
     .getByRole('row')

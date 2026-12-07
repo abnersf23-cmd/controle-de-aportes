@@ -1,0 +1,259 @@
+// Conta corrente: o antigo bucket "Caixa" vira o saldo geral do app.
+// Funções puras (sem banco nem tela), testadas em account.test.js.
+//
+// Como funciona, em uma frase: a conta corrente continua sendo um bucket por dentro
+// (kind: 'account'), então o saldo dela é a soma de tudo que entrou (aportes antigos e
+// entradas novas) menos tudo que saiu, mais o rendimento. A novidade é que agora as
+// entradas e saídas são criadas sozinhas, e cada uma guarda de onde veio em `origin`:
+//   origin = { kind: 'salario' | 'vale' | 'conta' | 'aporte' | 'compra' | 'venda' | 'resgate', key: '...' }
+// A `key` é única: é ela que impede lançar o mesmo salário duas vezes e que permite
+// desfazer exatamente o movimento certo (desmarcar "pago" apaga a saída daquela conta).
+import { isBusinessDay } from './businessDays';
+import { bucketCategory, round } from './finance';
+
+export const ACCOUNT_KIND = 'account';
+export const isAccount = b => b?.kind === ACCOUNT_KIND;
+export const findAccount = (buckets = []) => buckets.find(isAccount) || null;
+// Sugestão para ativar: o bucket da categoria Caixa.
+export const suggestAccount = (buckets = []) => buckets.find(b => b.kind !== 'stocks' && (b.category || bucketCategory(b.name)) === 'Caixa') || null;
+
+// ---------- Plano de renda (o salário digitado uma vez) ----------
+export const INCOME_KEY = 'renda';
+export const INCOME_DEFAULTS = { net: 0, hasVale: false, vale: 0, valeDay: 15, payRule: 'fim_mes', skipped: [] };
+export const PAY_RULES = { fim_mes: 'Fim do mês (dia 30)', quinto_dia_util: '5º dia útil' };
+
+const pad = n => String(n).padStart(2, '0');
+const lastDay = month => {
+  const [y, m] = month.split('-').map(Number);
+  return new Date(y, m, 0).getDate();
+};
+
+// Dia do pagamento no mês. "Fim do mês" = dia 30 (ou o último dia, em fevereiro).
+// "5º dia útil" conta segunda a sexta, sem feriados nacionais.
+export function payDate(month, rule = 'fim_mes') {
+  const [y, m] = month.split('-').map(Number);
+  if (rule === 'quinto_dia_util') {
+    let count = 0;
+    for (let d = 1; d <= lastDay(month); d++) {
+      if (isBusinessDay(new Date(y, m - 1, d)) && ++count === 5) return `${month}-${pad(d)}`;
+    }
+  }
+  return `${month}-${pad(Math.min(30, lastDay(month)))}`;
+}
+export const valeDate = (month, day = 15) => `${month}-${pad(Math.min(Math.max(1, Number(day) || 15), lastDay(month)))}`;
+
+// Entradas programadas de um mês. O valor do mês na planilha de Gastos (income_15 / income_30)
+// manda, se estiver preenchido: é assim que você corrige um mês atípico (13º, hora extra).
+// Vazio ou zero: vale o plano.
+export function scheduledIncomes(month, plan = INCOME_DEFAULTS, record = null) {
+  const p = { ...INCOME_DEFAULTS, ...plan };
+  const out = [];
+  const override = v => (Number(v) > 0 ? Number(v) : null);
+  if (p.hasVale) {
+    const amount = override(record?.income_15) ?? (Number(p.vale) || 0);
+    if (amount > 0) out.push({ key: `vale-${month}`, kind: 'vale', label: 'Vale (adiantamento)', date: valeDate(month, p.valeDay), amount: round(amount) });
+  }
+  const net = override(record?.income_30) ?? (Number(p.net) || 0);
+  if (net > 0) out.push({ key: `salario-${month}`, kind: 'salario', label: 'Salário líquido', date: payDate(month, p.payRule), amount: round(net) });
+  return out;
+}
+
+const monthsBetween = (from, to) => {
+  const out = [];
+  let [y, m] = from.split('-').map(Number);
+  const [ty, tm] = to.split('-').map(Number);
+  while (y < ty || (y === ty && m <= tm)) {
+    out.push(`${y}-${pad(m)}`);
+    m++;
+    if (m > 12) {
+      m = 1;
+      y++;
+    }
+  }
+  return out;
+};
+
+// O que falta lançar: entradas programadas com data entre `since` (dia em que a conta corrente
+// foi ativada) e hoje, que ainda não existem. E as que existem com valor diferente do esperado
+// (você corrigiu o mês depois que o salário já tinha entrado).
+// `existing`: entradas da conta com origin.key. `skipped`: chaves que você apagou de propósito.
+export function pendingCredits({ plan, since, today, expenses = [], existing = [] }) {
+  if (!since || !today || since > today) return { create: [], update: [] };
+  const byKey = new Map(existing.filter(e => e.origin?.key).map(e => [e.origin.key, e]));
+  const skipped = new Set(plan?.skipped || []);
+  const create = [],
+    update = [];
+  for (const month of monthsBetween(since.slice(0, 7), today.slice(0, 7))) {
+    const record = expenses.find(r => r.month === month);
+    for (const s of scheduledIncomes(month, plan, record)) {
+      if (s.date < since || s.date > today || skipped.has(s.key)) continue;
+      const found = byKey.get(s.key);
+      if (!found) create.push(s);
+      else if (Math.abs(Number(found.amount) - s.amount) >= 0.005) update.push({ id: found.id, amount: s.amount });
+    }
+  }
+  return { create, update };
+}
+
+// ---------- Contas da planilha ----------
+export const billKey = (month, itemId, half) => `conta-${month}-${itemId}-${half}`;
+export const aporteKey = (month, bucketId) => `aporte-${month}-${bucketId}`;
+export const halfValue = (item, half) => Number(half === 15 ? item.vale : item.pagamento) || 0;
+
+// Quanto já saiu da conta para uma conta da planilha (somando os pagamentos parciais).
+export function paidSoFar(withdrawals = [], key) {
+  return round(withdrawals.filter(w => w.origin?.key === key).reduce((s, w) => s + (Number(w.amount) || 0), 0));
+}
+
+// Situação de uma conta num dia: 'paga', 'parcial', 'atrasada', 'hoje' ou 'aberta'.
+export function billStatus({ value, paid, due, todayDay }) {
+  if (value > 0 && paid >= value - 0.004) return 'paga';
+  if (due && todayDay != null && due < todayDay) return 'atrasada';
+  if (due && todayDay === due) return 'hoje';
+  return paid > 0 ? 'parcial' : 'aberta';
+}
+
+// Lista das contas do mês com vencimento, valor que falta e situação. Uma conta com
+// valor no vale e no pagamento vira duas linhas (cada metade é paga separada).
+// `todayDay`: dia de hoje se o mês for o atual; null para meses futuros; 99 para passados.
+export function monthBills(record, withdrawals = [], todayDay = null) {
+  const out = [];
+  for (const item of record?.items || []) {
+    if (!String(item.name || '').trim()) continue;
+    for (const half of [15, 30]) {
+      const value = halfValue(item, half);
+      if (!(value > 0)) continue;
+      const key = billKey(record.month, item.id, half);
+      const flag = half === 15 ? item.paid_15 : item.paid_30;
+      const paid = Math.min(value, flag ? value : paidSoFar(withdrawals, key));
+      const due = Number(item.due) || null;
+      out.push({ item, half, key, name: item.name, value, paid, left: round(value - paid), due, status: billStatus({ value, paid, due, todayDay }) });
+    }
+  }
+  return out.sort((a, b) => (a.due || 99) - (b.due || 99) || a.name.localeCompare(b.name));
+}
+
+// ---------- Extrato ----------
+const REVIEW_RE = /corre[çc][ãa]o|rendimento/i;
+const TRANSFER_RE = /aporte|invest|transfer/i;
+
+const ORIGIN_LABEL = {
+  salario: 'Salário',
+  vale: 'Vale',
+  conta: 'Conta paga',
+  aporte: 'Aporte',
+  compra: 'Compra de ativo',
+  venda: 'Venda de ativo',
+  resgate: 'Resgate de investimento'
+};
+
+// Entradas de outros buckets no mesmo dia e valor: é assim que um saque antigo do Caixa
+// ("tirei do Caixa para aportar no PicPay") é reconhecido como transferência.
+function otherEntries({ account, buckets, records, extras, stocks }) {
+  const name = id => buckets.find(b => b.id === id)?.name || 'outro bucket';
+  const list = [];
+  for (const r of records)
+    for (const a of r.allocations || [])
+      if (a.bucket_id !== account.id) list.push({ date: a.date || `${r.month}-01`, amount: Number(a.amount) || 0, to: a.bucket_name || name(a.bucket_id) });
+  for (const e of extras) if (e.bucket_id !== account.id) list.push({ date: e.date, amount: Number(e.amount) || 0, to: e.bucket_name || name(e.bucket_id) });
+  for (const s of stocks)
+    for (const c of s.contributions || []) if (c.kind !== 'sell') list.push({ date: c.date, amount: Number(c.amount) || 0, to: s.ticker });
+  return list;
+}
+
+// Todos os movimentos da conta, do mais novo para o mais antigo. Cada um diz de onde veio
+// e se precisa de revisão:
+//  - review 'rendimento': saque antigo de "correção de rendimento" (o app estimava a mais);
+//  - review 'sem_par': saque antigo para investir que não bate com nenhum aporte (mesmo dia e valor).
+// Saques antigos que batem com um aporte ganham `transferTo` (só um rótulo: nada é duplicado).
+export function accountStatement(account, { buckets = [], records = [], extras = [], withdrawals = [], stocks = [] } = {}) {
+  if (!account) return [];
+  const others = otherEntries({ account, buckets, records, extras, stocks });
+  const rows = [];
+  for (const r of records)
+    for (const a of r.allocations || [])
+      if (a.bucket_id === account.id)
+        rows.push({
+          id: `rec-${r.id}`,
+          source: 'record',
+          date: a.date || `${r.month}-01`,
+          amount: Number(a.amount) || 0,
+          label: 'Aporte do mês (antigo Caixa)',
+          kind: 'entrada'
+        });
+  for (const e of extras.filter(x => x.bucket_id === account.id))
+    rows.push({
+      id: e.id,
+      source: 'extra',
+      row: e,
+      date: e.date,
+      amount: Number(e.amount) || 0,
+      kind: e.origin?.kind || 'entrada',
+      label: e.origin ? e.note || ORIGIN_LABEL[e.origin.kind] || 'Entrada' : e.note || 'Entrada (aporte avulso)'
+    });
+  for (const w of withdrawals.filter(x => x.bucket_id === account.id)) {
+    const text = `${w.category || ''} ${w.note || ''}`;
+    let review = null,
+      transferTo = null;
+    if (!w.origin && !w.reviewed) {
+      if (REVIEW_RE.test(text)) review = 'rendimento';
+      else {
+        const match = others.find(o => o.date === w.date && Math.abs(o.amount - Number(w.amount)) < 0.01);
+        if (match) transferTo = match.to;
+        else if (TRANSFER_RE.test(text)) review = 'sem_par';
+      }
+    }
+    rows.push({
+      id: w.id,
+      source: 'withdrawal',
+      row: w,
+      date: w.date,
+      amount: -(Number(w.amount) || 0),
+      kind: w.origin?.kind || w.type || 'gasto',
+      category: w.category,
+      label: transferTo ? `Aporte em ${transferTo}` : w.note || (w.origin ? ORIGIN_LABEL[w.origin.kind] : '') || w.category || 'Saída',
+      review,
+      transferTo
+    });
+  }
+  return rows.sort((a, b) => String(b.date).localeCompare(String(a.date)) || b.amount - a.amount);
+}
+
+// Entrou e saiu num mês (só a conta corrente).
+export function monthFlow(statement = [], month) {
+  const rows = statement.filter(r => String(r.date).slice(0, 7) === month);
+  return {
+    in: round(rows.filter(r => r.amount > 0).reduce((s, r) => s + r.amount, 0)),
+    out: round(rows.filter(r => r.amount < 0).reduce((s, r) => s - r.amount, 0))
+  };
+}
+
+// Saldo previsto no fim do mês: saldo de hoje + entradas programadas que ainda não caíram
+// − o que falta pagar das contas do mês.
+export function projectedEnd({ balance = 0, incomes = [], today, bills = [] }) {
+  const toCome = incomes.filter(i => i.date > today).reduce((s, i) => s + i.amount, 0);
+  const toPay = bills.reduce((s, b) => s + Math.max(0, b.left), 0);
+  return round(balance + toCome - toPay);
+}
+
+// ---------- Calendário ----------
+// Uma célula por dia do mês, com as entradas programadas e as contas que vencem.
+export function calendarDays(month, { incomes = [], bills = [] } = {}) {
+  const [y, m] = month.split('-').map(Number);
+  const first = new Date(y, m - 1, 1).getDay(); // 0 = domingo
+  const cells = Array.from({ length: first }, () => null);
+  for (let d = 1; d <= lastDay(month); d++) {
+    const date = `${month}-${pad(d)}`;
+    const dayBills = bills.filter(b => b.due === d);
+    cells.push({
+      day: d,
+      date,
+      weekend: !isBusinessDay(new Date(y, m - 1, d)),
+      incomes: incomes.filter(i => i.date === date),
+      bills: dayBills,
+      open: dayBills.filter(b => b.status !== 'paga').length,
+      late: dayBills.some(b => b.status === 'atrasada')
+    });
+  }
+  return cells;
+}

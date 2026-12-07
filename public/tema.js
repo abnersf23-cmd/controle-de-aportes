@@ -3,6 +3,8 @@
 // conteúdo (CSP) do app desktop só deixa rodar scripts que são arquivos do próprio app.
 try {
   if ((localStorage.getItem('tema') || 'escuro') === 'escuro') document.documentElement.classList.add('dark');
+  // Animações desligadas em Configurações > Aparência.
+  if (localStorage.getItem('animacoes') === 'off') document.documentElement.classList.add('no-motion');
 } catch {
   document.documentElement.classList.add('dark');
 }
