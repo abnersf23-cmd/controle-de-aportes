@@ -3,7 +3,7 @@ import CountUp from '@/components/ui/CountUp';
 
 export function PageHeader({ title, subtitle, children }) {
   return (
-    <div className="flex flex-wrap items-end justify-between gap-3">
+    <div className="rise flex flex-wrap items-end justify-between gap-3.5">
       <div>
         <h1 className="page-title">{title}</h1>
         {subtitle && <p className="page-subtitle">{subtitle}</p>}
@@ -54,13 +54,14 @@ export function Empty({ children }) {
 
 export function Segmented({ value, onChange, options }) {
   return (
-    <div className="inline-flex rounded-xl border border-line bg-surface2 p-1">
+    <div className="inline-flex gap-1 rounded-xl border border-line bg-surface p-1">
       {options.map(o => (
         <button
           key={o.value}
           type="button"
           onClick={() => onChange(o.value)}
-          className={`whitespace-nowrap rounded-lg px-3 py-1.5 text-sm font-semibold transition ${value === o.value ? 'bg-surface text-ink shadow-sm' : 'text-muted hover:text-ink'}`}
+          aria-pressed={value === o.value}
+          className={`min-h-[36px] whitespace-nowrap rounded-lg px-3.5 text-[13px] font-semibold transition ${value === o.value ? 'bg-accent/15 text-accent' : 'text-muted hover:text-ink'}`}
         >
           {o.label}
         </button>

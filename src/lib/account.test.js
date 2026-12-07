@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
+  dailyBalance,
+  idleLots,
   accountStatement,
   billKey,
   billStatus,
@@ -143,5 +145,38 @@ describe('extrato e migração do Caixa', () => {
         { id: 'b', name: 'Caixa' }
       ]).id
     ).toBe('b');
+  });
+});
+
+describe('saldo dia a dia e lotes parados', () => {
+  const st = [
+    { date: '2026-12-01', amount: 1000 },
+    { date: '2026-12-03', amount: -200 },
+    { date: '2026-12-05', amount: -100 }
+  ];
+  it('real até hoje e previsto depois', () => {
+    const r = dailyBalance({
+      statement: st,
+      month: '2026-12',
+      today: '2026-12-05',
+      balance: 700,
+      incomes: [{ date: '2026-12-30', amount: 3000 }],
+      bills: [
+        { due: 10, left: 150 },
+        { due: null, left: 50 }
+      ]
+    });
+    expect(r.days).toHaveLength(31);
+    expect(r.real.map(x => x.balance)).toEqual([1000, 1000, 800, 800, 700]);
+    expect(r.planned.find(x => x.date === '2026-12-10').balance).toBe(550);
+    expect(r.planned.at(-1).balance).toBe(3500);
+  });
+  it('saídas consomem os lotes mais antigos primeiro', () => {
+    const lots = idleLots([...st, { date: '2026-12-04', amount: 500 }], '2026-12-07');
+    expect(lots.map(l => [l.date, l.value, l.days])).toEqual([
+      ['2026-12-04', 500, 3],
+      ['2026-12-01', 700, 6]
+    ]);
+    expect(lots[1].credit).toBe('2026-12-31');
   });
 });
