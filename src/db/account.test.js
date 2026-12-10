@@ -3,7 +3,7 @@ process.env.TZ = 'America/Sao_Paulo';
 import 'fake-indexeddb/auto';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { db } from './database';
-import { activateAccount, deleteMovement, getAccount, payBill, quickExpense, saveIncomePlan, syncCredits, unpayBill } from './account';
+import { activateAccount, deleteMovement, getAccount, payBill, quickExpense, restoreMovement, saveIncomePlan, syncCredits, unpayBill } from './account';
 import { INCOME_KEY } from '@/lib/account';
 
 const caixa = { id: 'cx', name: 'Caixa', kind: 'normal', percentage: 10, created_date: '2026-01-01' };
@@ -84,5 +84,38 @@ describe('conta corrente no banco', () => {
     await quickExpense({ amount: 32.5, category: 'comer fora', note: 'Pizza' });
     const [row] = await outOf();
     expect(row).toMatchObject({ amount: 32.5, category: 'comer fora', note: 'Pizza', type: 'gasto' });
+  });
+
+  it('duas sincronizações ao mesmo tempo não lançam salário nem vale em dobro', async () => {
+    await db.buckets.update('cx', { kind: 'account', account_since: '2026-12-01' });
+    await db.settings.put({ key: INCOME_KEY, value: { net: 3000, hasVale: true, vale: 1200, valeDay: 15, payRule: 'fim_mes' } });
+    await Promise.all([syncCredits('2026-12-31'), syncCredits('2026-12-31'), syncCredits('2026-12-31')]);
+    expect((await extrasOf()).map(r => r.origin.key).sort()).toEqual(['salario-2026-12', 'vale-2026-12']);
+  });
+
+  it('desfazer a exclusão de um salário tira ele da lista de pulados', async () => {
+    await db.buckets.update('cx', { kind: 'account', account_since: '2026-12-01' });
+    await saveIncomePlan({ net: 3000, hasVale: false, payRule: 'fim_mes' });
+    await syncCredits('2026-12-31');
+    const [row] = await extrasOf();
+    await deleteMovement(row, 'extras');
+    await restoreMovement(row, 'extras');
+    expect((await db.settings.get(INCOME_KEY)).value.skipped).toEqual([]);
+    // Mês atípico depois do desfazer: o valor ainda é corrigido.
+    await db.expenses.add({ id: 'e1', month: '2026-12', income_30: 4500, items: [] });
+    await syncCredits('2026-12-31');
+    expect((await extrasOf()).map(r => r.amount)).toEqual([4500]);
+  });
+
+  it('desfazer a exclusão de uma conta paga marca de novo como paga', async () => {
+    await db.buckets.update('cx', { kind: 'account', account_since: '2026-12-01' });
+    await db.expenses.add({ id: 'e1', month: '2026-12', items: [{ id: 'luz', name: 'Luz', pagamento: 200, paid_30: true }] });
+    await payBill('2026-12', { id: 'luz', name: 'Luz', pagamento: 200 }, 30);
+    const [row] = await outOf();
+    await deleteMovement(row, 'withdrawals');
+    expect((await db.expenses.get('e1')).items[0].paid_30).toBe(false);
+    await restoreMovement(row, 'withdrawals');
+    expect(await outOf()).toHaveLength(1);
+    expect((await db.expenses.get('e1')).items[0].paid_30).toBe(true);
   });
 });

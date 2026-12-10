@@ -45,7 +45,17 @@ const accountRows = async (table, accountId) => db[table].where('bucket_id').equ
 
 // Lança as entradas programadas (salário e vale) que já venceram. Chamado ao abrir o app,
 // ao voltar para ele e ao salvar o plano. Nada é lançado duas vezes (origin.key).
-export async function syncCredits(today = todayKey()) {
+// Uma sincronização por vez: abrir o app, voltar para a janela, o timer de 1 hora e o botão
+// Salvar podem disparar juntos. Sem a fila, duas execuções liam "ainda não tem salário"
+// ao mesmo tempo e as duas gravavam (salário e vale em dobro).
+let syncQueue = Promise.resolve();
+export function syncCredits(today = todayKey()) {
+  const run = syncQueue.then(() => syncCreditsNow(today));
+  syncQueue = run.catch(() => {});
+  return run;
+}
+
+async function syncCreditsNow(today) {
   const account = await getAccount();
   if (!account?.account_since) return 0;
   const plan = await getIncomePlan();
@@ -57,18 +67,25 @@ export async function syncCredits(today = todayKey()) {
       .between(months[0], months[months.length - 1], true, true)
       .toArray()) || [];
   const { create, update } = pendingCredits({ plan, since: account.account_since, today, expenses, existing });
-  for (const c of create)
-    await db.extras.add({
-      id: newId(),
-      created_date: stamp(),
-      bucket_id: account.id,
-      bucket_name: account.name,
-      amount: c.amount,
-      date: c.date,
-      note: c.label,
-      origin: { kind: c.kind, key: c.key }
-    });
-  for (const u of update) await db.extras.update(u.id, { amount: u.amount });
+  await db.transaction('rw', db.extras, async () => {
+    // Confere de novo dentro da transação: uma chave que já existe nunca é gravada duas vezes.
+    const keys = new Set((await accountRows('extras', account.id)).map(e => e.origin?.key).filter(Boolean));
+    for (const c of create) {
+      if (keys.has(c.key)) continue;
+      keys.add(c.key);
+      await db.extras.add({
+        id: newId(),
+        created_date: stamp(),
+        bucket_id: account.id,
+        bucket_name: account.name,
+        amount: c.amount,
+        date: c.date,
+        note: c.label,
+        origin: { kind: c.kind, key: c.key }
+      });
+    }
+    for (const u of update) await db.extras.update(u.id, { amount: u.amount });
+  });
   const first = [...create, ...update]
     .map(x => x.date)
     .filter(Boolean)
@@ -175,6 +192,29 @@ export async function deleteMovement(row, table) {
       const rec = await db.expenses.where('month').equals(m[1]).first();
       const flag = m[3] === '15' ? 'paid_15' : 'paid_30';
       if (rec) await db.expenses.update(rec.id, { items: (rec.items || []).map(i => (i.id === m[2] ? { ...i, [flag]: false } : i)) });
+    }
+  }
+  await invalidateSnapshots(row.date);
+}
+// "Desfazer" de um movimento apagado: volta a linha e desfaz o que o apagar fez junto
+// (tira o salário de `skipped` e marca de novo a conta como paga, se ela fica quitada).
+export async function restoreMovement(row, table) {
+  await db[table].put(row);
+  const kind = row.origin?.kind;
+  if (kind === 'salario' || kind === 'vale') {
+    const plan = await getIncomePlan();
+    await db.settings.put({ key: INCOME_KEY, value: { ...plan, skipped: (plan.skipped || []).filter(k => k !== row.origin.key) } });
+  }
+  if (kind === 'conta') {
+    const m = /^conta-(\d{4}-\d{2})-(.+)-(15|30)$/.exec(row.origin.key);
+    const rec = m && (await db.expenses.where('month').equals(m[1]).first());
+    const item = rec?.items?.find(i => i.id === m[2]);
+    const account = await getAccount();
+    if (item && account) {
+      const paid = paidSoFar(await accountRows('withdrawals', account.id), row.origin.key);
+      const flag = m[3] === '15' ? 'paid_15' : 'paid_30';
+      if (paid >= halfValue(item, Number(m[3])) - 0.004)
+        await db.expenses.update(rec.id, { items: rec.items.map(i => (i.id === m[2] ? { ...i, [flag]: true } : i)) });
     }
   }
   await invalidateSnapshots(row.date);

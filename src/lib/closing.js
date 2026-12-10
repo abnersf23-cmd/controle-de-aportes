@@ -20,14 +20,20 @@ export function monthClosing({
   expenses = [],
   learned = {},
   budgets = {},
-  buckets = [],
+  buckets: allBuckets = [],
   records = [],
-  extras = [],
-  withdrawals = [],
+  extras: allExtras = [],
+  withdrawals: allWithdrawals = [],
   stocks = [],
   monthly = 0,
   now = new Date()
 }) {
+  // A conta corrente fica de fora: salário e vale não são aporte, e conta paga não é
+  // "retirado dos investimentos". O patrimônio daqui é o investido (igual à barra lateral).
+  const accountIds = new Set(allBuckets.filter(b => b.kind === 'account').map(b => b.id));
+  const buckets = allBuckets.filter(b => !accountIds.has(b.id));
+  const extras = allExtras.filter(e => !accountIds.has(e.bucket_id));
+  const withdrawals = allWithdrawals.filter(w => !accountIds.has(w.bucket_id));
   const prevMonth = addMonths(month, -1);
   const sheet = expenses.find(r => r.month === month) || null;
   const prevSheet = expenses.find(r => r.month === prevMonth) || null;

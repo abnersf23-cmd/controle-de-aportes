@@ -38,7 +38,11 @@ export function payDate(month, rule = 'fim_mes') {
       if (isBusinessDay(new Date(y, m - 1, d)) && ++count === 5) return `${month}-${pad(d)}`;
     }
   }
-  return `${month}-${pad(Math.min(30, lastDay(month)))}`;
+  // Fim do mês: dia 30 (ou o último dia, em fevereiro). Se cair em fim de semana ou feriado,
+  // o salário entra no dia útil ANTERIOR, nunca no seguinte.
+  let d = Math.min(30, lastDay(month));
+  while (d > 1 && !isBusinessDay(new Date(y, m - 1, d))) d--;
+  return `${month}-${pad(d)}`;
 }
 export const valeDate = (month, day = 15) => `${month}-${pad(Math.min(Math.max(1, Number(day) || 15), lastDay(month)))}`;
 
