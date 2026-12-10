@@ -176,7 +176,7 @@ export default function Acoes({ data }) {
     }, 'Cotações atualizadas.');
   const deleteOp = (stock, op) =>
     run(() => data.deleteStockContribution(stock.id, op.id), 'Operação excluída.', {
-      action: { label: 'Desfazer', onClick: () => data.updateStock(stock.id, { contributions: stock.contributions }) }
+      action: { label: 'Desfazer', onClick: () => data.restoreStockContribution(stock.id, op) }
     });
   const [view, setViewState] = useState(() => {
     try {

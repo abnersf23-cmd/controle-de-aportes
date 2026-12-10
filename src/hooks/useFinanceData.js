@@ -21,7 +21,7 @@ import {
 } from '@/lib/finance';
 import { monthKey, today } from '@/lib/dates';
 import { invalidateSnapshots } from '@/db/snapshots';
-import { creditAccount, debitAccount, deleteMovement, removeByKey } from '@/db/account';
+import { creditAccount, debitAccount, deleteMovement, removeByKey, restoreMovement } from '@/db/account';
 import { aporteKey, isAccount } from '@/lib/account';
 import { fetchQuotes } from '@/services/quotes';
 
@@ -285,6 +285,7 @@ export default function useFinanceData() {
   };
   // "Desfazer": volta a linha apagada e, se ela tinha um movimento ligado na conta corrente, ele também.
   const restore = async (table, row) => {
+    if (row?.origin && isAccount(await db.buckets.get(row.bucket_id))) return restoreMovement(row, table);
     await db[table].put(row);
     for (const l of linked.get(row.id) || []) await db[l.table].put(l.row);
     linked.delete(row.id);
@@ -343,9 +344,19 @@ export default function useFinanceData() {
     if (!stock) return;
     const removed = (stock.contributions || []).find(c => c.id === contributionId);
     await db.stocks.update(stockId, { contributions: (stock.contributions || []).filter(c => c.id !== contributionId) });
-    await removeByKey(`compra-${contributionId}`);
-    await removeByKey(`venda-${contributionId}`);
+    // Guarda a saída/entrada ligada na conta corrente para o "Desfazer" devolver junto.
+    linked.set(contributionId, [...(await removeByKey(`compra-${contributionId}`)), ...(await removeByKey(`venda-${contributionId}`))]);
     await invalidateSnapshots(removed?.date);
+  };
+  // "Desfazer" da exclusão de uma operação: volta a operação e o movimento dela na conta corrente.
+  const restoreStockContribution = async (stockId, op) => {
+    const stock = await db.stocks.get(stockId);
+    if (!stock) return;
+    const others = (stock.contributions || []).filter(c => c.id !== op.id);
+    await db.stocks.update(stockId, { contributions: [...others, op] });
+    for (const l of linked.get(op.id) || []) await db[l.table].put(l.row);
+    linked.delete(op.id);
+    await invalidateSnapshots(op.date);
   };
   const addStock = async data => {
     const ticker = String(data.ticker || '')
@@ -402,6 +413,7 @@ export default function useFinanceData() {
     addStockContribution,
     sellStock,
     deleteStockContribution,
+    restoreStockContribution,
     addStock,
     updateStock,
     removeStock

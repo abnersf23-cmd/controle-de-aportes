@@ -51,4 +51,21 @@ describe('fechamento do mês', () => {
     expect(empty.sheet).toMatchObject({ income: 0, bills: 0, savingsRate: null });
     expect(empty.closed).toBe(false);
   });
+
+  it('conta corrente fica fora: salário não é aporte e conta paga não é retirada', () => {
+    const buckets = [
+      { id: 'cx', name: 'Caixa', kind: 'account', percentage: 0, annual_rate: 0, created_date: '2026-01-01' },
+      { id: 'rf', name: 'Reserva', kind: 'normal', percentage: 100, annual_rate: 0, created_date: '2026-01-01' }
+    ];
+    const extras = [{ id: 's', bucket_id: 'cx', amount: 3000, date: '2026-11-28', origin: { kind: 'salario', key: 'salario-2026-11' } }];
+    const records = [{ id: 'r', month: '2026-11', allocations: [{ bucket_id: 'rf', amount: 500, date: '2026-11-29' }] }];
+    const withdrawals = [
+      { id: 'a', bucket_id: 'cx', amount: 500, date: '2026-11-29', type: 'aporte', origin: { key: 'aporte-2026-11-rf' } },
+      { id: 'c', bucket_id: 'cx', amount: 800, date: '2026-11-29', type: 'conta', origin: { kind: 'conta', key: 'conta-x' } }
+    ];
+    const c = monthClosing({ month: '2026-11', buckets, records, extras, withdrawals, now: new Date(2026, 11, 10) });
+    expect(c.contributed).toBe(500);
+    expect(c.withdrawn).toBe(0);
+    expect(c.patrimony).toMatchObject({ start: 0, end: 500, earned: 0 });
+  });
 });

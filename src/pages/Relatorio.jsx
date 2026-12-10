@@ -31,7 +31,18 @@ function shift(ref, period, dir) {
 }
 
 export default function Relatorio({ data }) {
-  const { records, extras, withdrawals, buckets, stocks } = data;
+  // A conta corrente tem extrato próprio: salário não é aporte e conta paga não é saque.
+  const accountIds = useMemo(() => new Set(data.buckets.filter(b => b.kind === 'account').map(b => b.id)), [data.buckets]);
+  const { records, extras, withdrawals, buckets, stocks } = useMemo(
+    () => ({
+      records: data.records.map(r => ({ ...r, allocations: (r.allocations || []).filter(a => !accountIds.has(a.bucket_id)) })),
+      extras: data.extras.filter(e => !accountIds.has(e.bucket_id)),
+      withdrawals: data.withdrawals.filter(w => !accountIds.has(w.bucket_id)),
+      buckets: data.buckets.filter(b => !accountIds.has(b.id)),
+      stocks: data.stocks
+    }),
+    [data.records, data.extras, data.withdrawals, data.buckets, data.stocks, accountIds]
+  );
   const [period, setPeriod] = useState('mes');
   const [ref, setRef] = useState(today());
 
