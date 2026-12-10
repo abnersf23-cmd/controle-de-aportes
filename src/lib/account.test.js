@@ -9,6 +9,7 @@ import {
   monthBills,
   monthFlow,
   payDate,
+  valeDate,
   pendingCredits,
   projectedEnd,
   scheduledIncomes,
@@ -22,6 +23,13 @@ describe('datas do salário', () => {
     expect(payDate('2026-12')).toBe('2026-12-30'); // quarta
     expect(payDate('2027-04')).toBe('2027-04-30'); // sexta
     expect(payDate('2026-02')).toBe('2026-02-27'); // fevereiro: último dia (28/02/2026 é sábado → sexta 27)
+  });
+  it('vale no fim de semana ou feriado também entra no dia útil anterior', () => {
+    expect(valeDate('2026-12')).toBe('2026-12-15'); // terça
+    expect(valeDate('2027-05')).toBe('2027-05-14'); // 15/05 é sábado → sexta 14
+    expect(valeDate('2027-08')).toBe('2027-08-13'); // 15/08 é domingo → sexta 13
+    expect(valeDate('2026-11')).toBe('2026-11-13'); // 15/11 é domingo e feriado → sexta 13
+    expect(valeDate('2026-12', 20)).toBe('2026-12-18'); // dia 20 combinado, cai no domingo → sexta 18
   });
   it('dia 30 em feriado também volta para o dia útil anterior', () => {
     expect(payDate('2028-02')).toBe('2028-02-25'); // 28 e 29/02/2028 são Carnaval → sexta 25

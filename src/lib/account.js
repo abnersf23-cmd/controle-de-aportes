@@ -38,13 +38,19 @@ export function payDate(month, rule = 'fim_mes') {
       if (isBusinessDay(new Date(y, m - 1, d)) && ++count === 5) return `${month}-${pad(d)}`;
     }
   }
-  // Fim do mês: dia 30 (ou o último dia, em fevereiro). Se cair em fim de semana ou feriado,
-  // o salário entra no dia útil ANTERIOR, nunca no seguinte.
-  let d = Math.min(30, lastDay(month));
+  // Fim do mês: dia 30 (ou o último dia, em fevereiro).
+  return onBusinessDayBefore(month, Math.min(30, lastDay(month)));
+}
+// Vale: o dia combinado (15, se não disser). Mesma regra do salário.
+export const valeDate = (month, day = 15) => onBusinessDayBefore(month, Math.min(Math.max(1, Number(day) || 15), lastDay(month)));
+
+// Se o dia cair em fim de semana ou feriado, o dinheiro entra no dia útil ANTERIOR, nunca no seguinte.
+function onBusinessDayBefore(month, day) {
+  const [y, m] = month.split('-').map(Number);
+  let d = day;
   while (d > 1 && !isBusinessDay(new Date(y, m - 1, d))) d--;
   return `${month}-${pad(d)}`;
 }
-export const valeDate = (month, day = 15) => `${month}-${pad(Math.min(Math.max(1, Number(day) || 15), lastDay(month)))}`;
 
 // Entradas programadas de um mês. O valor do mês na planilha de Gastos (income_15 / income_30)
 // manda, se estiver preenchido: é assim que você corrige um mês atípico (13º, hora extra).
