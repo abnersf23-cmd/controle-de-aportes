@@ -1,17 +1,21 @@
 import { useMemo, useState } from 'react';
-import { AlertTriangle, ArrowDownLeft, ArrowUpRight, Landmark, Receipt, Sprout, Trash2 } from 'lucide-react';
+import { AlertTriangle, ArrowDownLeft, ArrowUpRight, HandCoins, Landmark, Receipt, Scale, Sprout, Trash2 } from 'lucide-react';
 import AccountActivation from '@/components/conta/AccountActivation';
 import IncomeForm from '@/components/conta/IncomeForm';
 import { DueList } from '@/components/conta/MonthCalendar';
 import { Notice, PageHeader, Segmented } from '@/components/ui/Bits';
+import Modal from '@/components/ui/Modal';
+import Pager from '@/components/ui/Pager';
+import { AdjustForm, DepositForm } from '@/components/conta/BalanceForms';
 import { useConfirm } from '@/components/ui/Confirm';
 import { useAction } from '@/components/ui/Toast';
 import useAccount from '@/hooks/useAccount';
 import useSubTab from '@/hooks/useSubTab';
 import { db, newId, stamp } from '@/db/database';
-import { markReviewed, saveIncomePlan, syncCredits } from '@/db/account';
+import { adjustBalance, manualDeposit, markReviewed, saveIncomePlan, syncCredits } from '@/db/account';
 import { brl, dateLabel, DAY_COUNTS, dayCount, effectiveRate, monthLabel, pct } from '@/lib/finance';
-import { dailyBalance, idleLots } from '@/lib/account';
+import { dailyBalance, filterStatement, idleLots, paginate } from '@/lib/account';
+import { addMonths, today as todayKey } from '@/lib/dates';
 import Saques from '@/pages/Saques';
 
 const TABS = [
@@ -31,11 +35,16 @@ const KIND = {
   resgate: 'resgate',
   gasto: 'gasto',
   saque: 'saque',
-  entrada: 'entrada'
+  entrada: 'entrada',
+  deposito: 'depósito manual',
+  ajuste: 'ajuste de saldo'
 };
 
 export default function ContaCorrente({ data, goTo }) {
   const acc = useAccount(data);
+  const run = useAction();
+  const [modal, setModal] = useState(null); // 'deposito' | 'ajuste'
+  const close = () => setModal(null);
   const [tab, setTab] = useSubTab(
     'conta',
     TABS.map(t => t.value),
@@ -62,9 +71,60 @@ export default function ContaCorrente({ data, goTo }) {
           <Segmented value={tab} onChange={setTab} options={tabs} />
         </div>
       </PageHeader>
+      <div className="flex flex-wrap justify-end gap-2">
+        <button onClick={() => setModal('deposito')} className="btn-secondary min-h-[40px]">
+          <HandCoins size={16} /> Depósito manual
+        </button>
+        <button onClick={() => setModal('ajuste')} className="btn-secondary min-h-[40px]">
+          <Scale size={16} /> Ajustar saldo
+        </button>
+      </div>
+      <Modal open={modal === 'deposito'} title="Depósito manual" subtitle={acc.account.name} onClose={close}>
+        <DepositForm
+          onCancel={close}
+          onSave={async f => {
+            let row = null;
+            const ok = await run(
+              async () => {
+                row = await manualDeposit(f);
+              },
+              `Depósito de ${brl(f.amount)} lançado na conta.`,
+              { action: { label: 'Desfazer', onClick: () => row && data.deleteExtraContribution(row.id) } }
+            );
+            if (ok) close();
+          }}
+        />
+      </Modal>
+      <Modal open={modal === 'ajuste'} title="Ajustar saldo" subtitle={acc.account.name} onClose={close}>
+        <AdjustForm
+          current={acc.balance}
+          onCancel={close}
+          onSave={async f => {
+            let res = null;
+            const ok = await run(
+              async () => {
+                res = await adjustBalance({ ...f, current: acc.balance });
+              },
+              'Saldo ajustado. O ajuste aparece no extrato.',
+              {
+                action: {
+                  label: 'Desfazer',
+                  onClick: () => res && (res.diff > 0 ? data.deleteExtraContribution(res.row.id) : data.deleteWithdrawal(res.row.id))
+                }
+              }
+            );
+            if (ok) close();
+          }}
+        />
+      </Modal>
       <div className="grid gap-3.5 [grid-template-columns:repeat(auto-fit,minmax(min(100%,200px),1fr))]">
-        <StatCard label="Saldo hoje" value={brl(acc.balance)} sub="atualizado ao abrir o app" cls={acc.balance < 0 ? 'text-bad' : ''} />
-        <StatCard label={`Entrou em ${mName}`} value={brl(acc.flow.in)} sub="salário, vale e outras entradas" cls="text-accent" />
+        <StatCard
+          label="Saldo hoje"
+          value={brl(acc.balance)}
+          sub={acc.flow.adjust ? `inclui ajustes de ${acc.flow.adjust > 0 ? '+' : '−'}${brl(Math.abs(acc.flow.adjust))} no mês` : 'atualizado ao abrir o app'}
+          cls={acc.balance < 0 ? 'text-bad' : ''}
+        />
+        <StatCard label={`Entrou em ${mName}`} value={brl(acc.flow.in)} sub="salário, vale e depósitos" cls="text-accent" />
         <StatCard label={`Saiu em ${mName}`} value={brl(acc.flow.out)} sub="contas, aportes e gastos" cls="text-bad" />
         <StatCard label={`Previsto em ${lastDayLabel}`} value={brl(acc.projected)} sub="depois das contas a vencer" cls="text-info" />
       </div>
@@ -198,43 +258,84 @@ export function AccountSummary({ acc, compact = false, onOpen }) {
 }
 
 const FILTERS = [
-  { value: 'tudo', label: 'Tudo', test: () => true },
-  { value: 'entradas', label: 'Entradas', test: r => r.amount > 0 },
-  { value: 'contas', label: 'Contas', test: r => r.kind === 'conta' },
-  { value: 'aportes', label: 'Aportes', test: r => r.amount < 0 && (r.kind === 'aporte' || r.kind === 'compra' || !!r.transferTo) },
-  { value: 'gastos', label: 'Gastos', test: r => r.amount < 0 && !['conta', 'aporte', 'compra'].includes(r.kind) && !r.transferTo }
+  { value: 'tudo', label: 'Tudo' },
+  { value: 'entradas', label: 'Entradas' },
+  { value: 'deposito', label: 'Depósitos manuais' },
+  { value: 'contas', label: 'Contas' },
+  { value: 'aportes', label: 'Aportes' },
+  { value: 'gastos', label: 'Gastos' },
+  { value: 'ajustes', label: 'Ajustes' }
 ];
+const PAGE_SIZE = 10;
 const BADGE = r =>
-  r.amount > 0
-    ? ['bg-accent/10 text-accent', ArrowDownLeft]
-    : r.kind === 'conta'
-      ? ['bg-warn/10 text-warn', Receipt]
-      : r.kind === 'aporte' || r.kind === 'compra' || r.transferTo
-        ? ['bg-info/10 text-info', Sprout]
-        : ['bg-bad/10 text-bad', ArrowUpRight];
+  r.kind === 'ajuste'
+    ? ['bg-violet-500/15 text-violet-400', Scale]
+    : r.amount > 0
+      ? ['bg-accent/10 text-accent', r.kind === 'deposito' ? HandCoins : ArrowDownLeft]
+      : r.kind === 'conta'
+        ? ['bg-warn/10 text-warn', Receipt]
+        : r.kind === 'aporte' || r.kind === 'compra' || r.transferTo
+          ? ['bg-info/10 text-info', Sprout]
+          : ['bg-bad/10 text-bad', ArrowUpRight];
 const kindText = r =>
   r.kind === 'conta'
     ? 'Conta paga em Gastos mensais'
     : r.transferTo
       ? 'Aporte'
-      : `${(KIND[r.kind] || r.kind)[0].toUpperCase()}${(KIND[r.kind] || r.kind).slice(1)}${r.category && r.kind === 'gasto' ? ` · ${r.category}` : ''}`;
+      : r.kind === 'deposito'
+        ? `Depósito manual${r.row?.category ? ` · ${r.row.category}` : ''}`
+        : r.kind === 'ajuste'
+          ? 'Ajuste de saldo · fora dos totais do mês'
+          : `${(KIND[r.kind] || r.kind)[0].toUpperCase()}${(KIND[r.kind] || r.kind).slice(1)}${r.category && r.kind === 'gasto' ? ` · ${r.category}` : ''}`;
+
+// Período do extrato: um mês (m:AAAA-MM), últimos 30 dias, 3 meses, tudo ou datas escolhidas.
+function periodRange(period, today, custom) {
+  if (period.startsWith('m:')) {
+    const m = period.slice(2);
+    return { from: `${m}-01`, to: `${m}-31` };
+  }
+  const back = days => {
+    const d = new Date(`${today}T12:00:00`);
+    d.setDate(d.getDate() - days);
+    return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+  };
+  if (period === '30') return { from: back(30), to: '' };
+  if (period === '90') return { from: back(90), to: '' };
+  if (period === 'custom') return custom;
+  return { from: '', to: '' };
+}
 
 function Statement({ acc, data }) {
   const run = useAction();
   const confirm = useConfirm();
   const months = useMemo(() => [...new Set([acc.month, ...acc.statement.map(r => String(r.date).slice(0, 7))])].sort().reverse(), [acc.statement, acc.month]);
-  const [month, setMonth] = useState(acc.month);
+  const [period, setPeriod] = useState(`m:${acc.month}`);
+  const [custom, setCustom] = useState({ from: `${addMonths(acc.month, -1)}-01`, to: todayKey() });
   const [filter, setFilter] = useState('tudo');
-  const test = FILTERS.find(f => f.value === filter).test;
-  const rows = acc.statement.filter(r => String(r.date).slice(0, 7) === month && test(r));
-  const groups = rows.reduce((list, r) => {
+  const [query, setQuery] = useState('');
+  const [page, setPage] = useState(1);
+  const range = periodRange(period, acc.today, custom);
+  const filtered = filterStatement(acc.statement, { ...range, type: filter, query });
+  const info = paginate(filtered, page, PAGE_SIZE);
+  const sumIn = filtered.filter(r => r.amount > 0 && r.kind !== 'ajuste').reduce((s, r) => s + r.amount, 0);
+  const sumOut = filtered.filter(r => r.amount < 0 && r.kind !== 'ajuste').reduce((s, r) => s - r.amount, 0);
+  const reset = fn => v => {
+    fn(v);
+    setPage(1);
+  };
+  const groups = info.items.reduce((list, r) => {
     const g = list.find(x => x.date === r.date);
     if (g) g.items.push(r);
     else list.push({ date: r.date, items: [r] });
     return list;
   }, []);
   const dayTitle = d => {
-    const t = new Date(`${String(d).slice(0, 10)}T12:00:00`).toLocaleDateString('pt-BR', { weekday: 'long', day: 'numeric', month: 'long' });
+    const t = new Date(`${String(d).slice(0, 10)}T12:00:00`).toLocaleDateString('pt-BR', {
+      weekday: 'long',
+      day: 'numeric',
+      month: 'long',
+      year: period.startsWith('m:') ? undefined : 'numeric'
+    });
     return String(d).slice(0, 10) === acc.today ? `Hoje, ${t}` : t[0].toUpperCase() + t.slice(1);
   };
   const remove = async r => {
@@ -246,32 +347,72 @@ function Statement({ acc, data }) {
   };
   return (
     <section className="card rise flex flex-col gap-3 rounded-[20px] px-[22px] py-5">
-      <div className="flex flex-wrap items-center justify-between gap-2.5">
-        <span className="flex items-center gap-2">
-          <h2 className="text-[15px] font-bold">Extrato</h2>
-          <select value={month} onChange={e => setMonth(e.target.value)} className="field mt-0 w-auto py-1 text-[13px]" aria-label="Mês do extrato">
+      <div className="flex flex-wrap items-center gap-2.5">
+        <h2 className="text-[15px] font-bold">Extrato</h2>
+        <select value={period} onChange={e => reset(setPeriod)(e.target.value)} className="field mt-0 w-auto py-1 text-[13px]" aria-label="Período do extrato">
+          <optgroup label="Um mês">
             {months.map(m => (
-              <option key={m} value={m}>
+              <option key={m} value={`m:${m}`}>
                 {monthLabel(m)}
               </option>
             ))}
-          </select>
-        </span>
-        <div className="flex flex-wrap gap-1.5" role="group" aria-label="Filtrar extrato">
-          {FILTERS.map(f => (
-            <button
-              key={f.value}
-              type="button"
-              onClick={() => setFilter(f.value)}
-              aria-pressed={filter === f.value}
-              className={`min-h-[34px] rounded-full border px-3 text-xs font-semibold transition ${filter === f.value ? 'border-accent bg-accent/10 text-accent' : 'border-line text-muted hover:text-ink'}`}
-            >
-              {f.label}
-            </button>
-          ))}
-        </div>
+          </optgroup>
+          <optgroup label="Período">
+            <option value="30">Últimos 30 dias</option>
+            <option value="90">Últimos 3 meses</option>
+            <option value="tudo">Tudo (desde o início)</option>
+            <option value="custom">Escolher datas…</option>
+          </optgroup>
+        </select>
+        {period === 'custom' && (
+          <span className="flex flex-wrap items-center gap-2 text-[13px] text-muted">
+            de
+            <input
+              type="date"
+              value={custom.from}
+              onChange={e => reset(setCustom)({ ...custom, from: e.target.value })}
+              className="field mt-0 w-auto py-1 text-[13px]"
+              aria-label="Data inicial"
+            />
+            até
+            <input
+              type="date"
+              value={custom.to}
+              onChange={e => reset(setCustom)({ ...custom, to: e.target.value })}
+              className="field mt-0 w-auto py-1 text-[13px]"
+              aria-label="Data final"
+            />
+          </span>
+        )}
+        <input
+          type="search"
+          value={query}
+          onChange={e => reset(setQuery)(e.target.value)}
+          placeholder="Buscar (ex.: mercado, aluguel)"
+          aria-label="Buscar no extrato"
+          className="field mt-0 min-w-[180px] flex-1 py-1 text-[13px]"
+        />
       </div>
-      {!groups.length && <p className="px-2 py-4 text-sm text-muted">Nenhum movimento {filter === 'tudo' ? 'neste mês' : 'deste tipo neste mês'}.</p>}
+      <div className="flex flex-wrap gap-1.5" role="group" aria-label="Filtrar extrato">
+        {FILTERS.map(f => (
+          <button
+            key={f.value}
+            type="button"
+            onClick={() => reset(setFilter)(f.value)}
+            aria-pressed={filter === f.value}
+            className={`min-h-[34px] rounded-full border px-3 text-xs font-semibold transition ${filter === f.value ? 'border-accent bg-accent/10 text-accent' : 'border-line text-muted hover:text-ink'}`}
+          >
+            {f.label}
+          </button>
+        ))}
+      </div>
+      {filtered.length > 0 && (
+        <span className="text-xs text-faint">
+          {filtered.length} movimento{filtered.length > 1 ? 's' : ''} · entrou {brl(sumIn)} · saiu {brl(sumOut)}
+          {filtered.some(r => r.kind === 'ajuste') ? ' (ajustes fora dos totais)' : ''}
+        </span>
+      )}
+      {!groups.length && <p className="px-2 py-4 text-sm text-muted">Nenhum movimento com esses filtros.</p>}
       {groups.map(g => (
         <div key={g.date} className="flex flex-col gap-0.5">
           <span className="px-2 pb-1 pt-2 text-xs font-semibold text-faint">{dayTitle(g.date)}</span>
@@ -289,7 +430,7 @@ function Statement({ acc, data }) {
                     {r.review && <span className="ml-1 font-semibold text-warn">· revisar</span>}
                   </span>
                 </span>
-                <span className={`num whitespace-nowrap font-semibold ${r.amount > 0 ? 'text-accent' : ''}`}>
+                <span className={`num whitespace-nowrap font-semibold ${r.kind === 'ajuste' ? 'text-violet-400' : r.amount > 0 ? 'text-accent' : ''}`}>
                   {r.amount > 0 ? '+' : '−'}
                   {brl(Math.abs(r.amount))}
                 </span>
@@ -307,7 +448,7 @@ function Statement({ acc, data }) {
           })}
         </div>
       ))}
-      <span className="text-xs text-faint">A antiga aba "Saques e gastos" virou este extrato: tudo que entra e sai da conta, num lugar só.</span>
+      <Pager info={info} onPage={setPage} label="Páginas do extrato" />
     </section>
   );
 }

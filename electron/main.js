@@ -16,11 +16,12 @@
 // e só recebe as permissões da lista. O executável também vem "travado" pelos fuses
 // (package.json > build > electronFuses).
 import { app, BrowserWindow, Menu, net, protocol, session, shell } from 'electron';
-import { readFile, stat } from 'node:fs/promises';
+import { readFile, stat, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { resolveProxyUrl } from './proxyRoutes.js';
 import { ALLOWED_PERMISSIONS, CSP } from './security.js';
+import { DEFAULT_ZOOM, clampZoom, parseZoomFile, stepZoom } from './zoom.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const DIST = path.join(__dirname, '..', 'dist');
@@ -96,9 +97,30 @@ async function serveFile(pathname) {
   }
 }
 
+// ---------- Tamanho da tela (zoom) ----------
+// Fica em zoom.json, na pasta de dados do app. Ver electron/zoom.js.
+const zoomFile = () => path.join(app.getPath('userData'), 'zoom.json');
+let zoom = DEFAULT_ZOOM;
+async function loadZoom() {
+  zoom = parseZoomFile(await readFile(zoomFile(), 'utf8').catch(() => ''));
+}
+function setZoom(value) {
+  zoom = clampZoom(value);
+  mainWindow?.webContents.setZoomFactor(zoom);
+  writeFile(zoomFile(), JSON.stringify({ zoom })).catch(() => {});
+  return zoom;
+}
+// A tela Aparência lê e muda o zoom por aqui: GET /__zoom (ler) e /__zoom?set=0.9 (mudar).
+function zoomRoute(url) {
+  const value = url.searchParams.get('set');
+  const current = value == null ? zoom : setZoom(value);
+  return new Response(JSON.stringify({ zoom: current, default: DEFAULT_ZOOM }), { headers: { 'Content-Type': 'application/json' } });
+}
+
 function handleAppProtocol(request) {
   const url = new URL(request.url);
   if (url.host !== HOST) return text(404, 'Não encontrado');
+  if (url.pathname === '/__zoom') return zoomRoute(url);
   if (url.pathname === '/api' || url.pathname.startsWith('/api/')) return proxy(request, url);
   return serveFile(url.pathname);
 }
@@ -123,9 +145,26 @@ function buildMenu() {
       submenu: [
         { role: 'reload', label: 'Recarregar' },
         { type: 'separator' },
-        { role: 'resetZoom', label: 'Tamanho normal' },
-        { role: 'zoomIn', label: 'Aumentar' },
-        { role: 'zoomOut', label: 'Diminuir' },
+        // Mesmo efeito dos atalhos de sempre, mas o app lembra o tamanho ao reabrir.
+        { label: `Tamanho padrão (${Math.round(DEFAULT_ZOOM * 100)}%)`, accelerator: 'CommandOrControl+0', click: () => setZoom(DEFAULT_ZOOM) },
+        { label: 'Aumentar', accelerator: 'CommandOrControl+=', click: () => setZoom(stepZoom(zoom, 1)) },
+        { label: 'Aumentar', accelerator: 'CommandOrControl+Plus', visible: false, acceleratorWorksWhenHidden: true, click: () => setZoom(stepZoom(zoom, 1)) },
+        { label: 'Diminuir', accelerator: 'CommandOrControl+-', click: () => setZoom(stepZoom(zoom, -1)) },
+        {
+          label: 'Aumentar',
+          accelerator: 'CommandOrControl+numadd',
+          visible: false,
+          acceleratorWorksWhenHidden: true,
+          click: () => setZoom(stepZoom(zoom, 1))
+        },
+        {
+          label: 'Diminuir',
+          accelerator: 'CommandOrControl+numsub',
+          visible: false,
+          acceleratorWorksWhenHidden: true,
+          click: () => setZoom(stepZoom(zoom, -1))
+        },
+        { label: 'Tamanho padrão', accelerator: 'CommandOrControl+num0', visible: false, acceleratorWorksWhenHidden: true, click: () => setZoom(DEFAULT_ZOOM) },
         { type: 'separator' },
         { role: 'togglefullscreen', label: 'Tela cheia' },
         // Ferramentas do desenvolvedor só aparecem fora do instalador.
@@ -159,6 +198,10 @@ function createWindow() {
   });
 
   mainWindow.once('ready-to-show', () => mainWindow.show());
+  // Zoom salvo: aplicado a cada carregamento, antes de a janela aparecer (o Chromium volta a 100% ao recarregar).
+  mainWindow.webContents.on('dom-ready', () => mainWindow?.webContents.setZoomFactor(zoom));
+  // Ctrl + rodinha do mouse.
+  mainWindow.webContents.on('zoom-changed', (_event, direction) => setZoom(stepZoom(zoom, direction === 'in' ? 1 : -1)));
 
   // Links com target="_blank" ou window.open: abre no navegador, nunca numa janela nova do app.
   mainWindow.webContents.setWindowOpenHandler(({ url }) => {
@@ -207,7 +250,7 @@ if (!app.requestSingleInstanceLock()) {
     });
 
     buildMenu();
-    createWindow();
+    loadZoom().finally(createWindow);
   });
 
   app.on('window-all-closed', () => {

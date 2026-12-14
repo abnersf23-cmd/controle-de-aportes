@@ -19,7 +19,8 @@ import {
   Sun,
   TrendingUp,
   Wallet,
-  PieChart
+  PieChart,
+  PiggyBank
 } from 'lucide-react';
 import { db } from '@/db/database';
 import useFinanceData from '@/hooks/useFinanceData';
@@ -36,6 +37,7 @@ import Investimentos from '@/pages/Investimentos';
 import Acoes from '@/pages/Acoes';
 import Saques from '@/pages/Saques';
 import GastosMensais from '@/pages/GastosMensais';
+import Aportes from '@/pages/Aportes';
 import Relatorio from '@/pages/Relatorio';
 import Evolucao from '@/pages/Evolucao';
 import Bucket from '@/pages/Bucket';
@@ -61,6 +63,7 @@ const PAGES = [
   { id: 'carteira', label: 'Metas e assistente', icon: Wallet, Component: Inicio, keywords: 'aporte sobra assistente carteira metas' },
   { id: 'conta', label: 'Conta corrente', icon: Landmark, Component: ContaCorrente, keywords: 'saldo extrato salário vale gasto rápido calendário' },
   { id: 'gastos', label: 'Gastos mensais', icon: CalendarRange, Component: GastosMensais, keywords: 'contas planilha vale pagamento orçamento vencimento' },
+  { id: 'aportes', label: 'Aportes', icon: PiggyBank, Component: Aportes, keywords: 'aportar sobra quanto aportar simulador plano do mês assistente' },
   { id: 'acoes', label: 'FIIs e Ações', icon: TrendingUp, Component: Acoes, keywords: 'dividendos cotação compra venda' },
   { id: 'saques', label: 'Saques e gastos', icon: Receipt, Component: Saques, keywords: 'retirada' },
   { id: 'evolucao', label: 'Evolução', icon: Milestone, Component: Evolucao, keywords: 'patrimônio histórico linha do tempo progresso gráfico marcos' },
@@ -81,6 +84,7 @@ const SECTIONS = [
   { id: 'inicio', label: 'Início', icon: Home, go: 'inicio', has: t => t === 'inicio' },
   { id: 'conta', label: 'Conta corrente', icon: Landmark, go: 'conta', has: t => t === 'conta' || t === 'saques' },
   { id: 'gastos', label: 'Gastos mensais', icon: CalendarRange, go: 'gastos', has: t => t === 'gastos' },
+  { id: 'aportes', label: 'Aportes', icon: PiggyBank, go: 'aportes', has: t => t === 'aportes' },
   {
     id: 'investimentos',
     label: 'Investimentos',
@@ -339,7 +343,7 @@ export default function App() {
       <CommandPalette open={search} onClose={() => setSearch(false)} items={searchItems} />
 
       {/* Barra inferior (celular) */}
-      <nav className="fixed inset-x-0 bottom-0 z-30 print:hidden grid grid-cols-5 border-t border-line bg-surface/95 backdrop-blur lg:hidden" aria-label="Menu">
+      <nav className="fixed inset-x-0 bottom-0 z-30 print:hidden grid grid-cols-6 border-t border-line bg-surface/95 backdrop-blur lg:hidden" aria-label="Menu">
         {MOBILE.map(x => navButton(x, true))}
       </nav>
     </div>

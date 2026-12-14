@@ -2,6 +2,8 @@ import { useMemo, useState } from 'react';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { db } from '@/db/database';
 import { Empty, PageHeader } from '@/components/ui/Bits';
+import Pager from '@/components/ui/Pager';
+import { isAccount, paginate } from '@/lib/account';
 import TimelineChart, { TYPE_LABEL } from '@/components/charts/TimelineChart';
 import { monthKey } from '@/lib/dates';
 import { brl, dateLabel, monthLabel, pct } from '@/lib/finance';
@@ -34,8 +36,13 @@ export default function Evolucao({ data }) {
   const { buckets, records, extras, withdrawals, stocks } = data;
   const snapshots = useLiveQuery(async () => (await db.settings.get(SNAPSHOT_KEY))?.value || {}, []);
   const [asset, setAsset] = useState(TOTAL);
-  const [showAll, setShowAll] = useState(false);
-  const PREVIEW = 3; // meses mostrados na lista antes do "Ver todos"
+  // Filtros da lista de lançamentos (não mexem no gráfico).
+  const [listType, setListType] = useState('todos');
+  const [listFrom, setListFrom] = useState('');
+  const [listTo, setListTo] = useState('');
+  const [withAccount, setWithAccount] = useState(false);
+  const [listPage, setListPage] = useState(1);
+  const PER_PAGE = 3; // meses por página
 
   const events = useMemo(() => contributionEvents({ buckets, records, extras, withdrawals, stocks }), [buckets, records, extras, withdrawals, stocks]);
   const assets = useMemo(() => assetList(buckets, stocks, events), [buckets, stocks, events]);
@@ -64,13 +71,25 @@ export default function Evolucao({ data }) {
     ...assets.filter(a => a.kind === 'bucket').map(a => ({ id: a.id, label: a.name }))
   ];
   const selectedName = isTotal ? 'Patrimônio total' : asset === ALL_STOCKS ? 'FIIs e Ações' : assets.find(a => a.id === asset)?.name;
-  const mine = points.flatMap(p => p.events).reverse();
+  const accountIds = new Set(buckets.filter(isAccount).map(b => b.id));
+  const mineAll = points.flatMap(p => p.events).reverse();
+  const listMonths = [...new Set(mineAll.map(e => e.month))].sort();
+  // A conta corrente tem o próprio extrato: na lista do Total ela fica de fora, a não ser que você marque.
+  const hideAccount = accountIds.size > 0 && !withAccount && !accountIds.has(asset);
+  const mine = mineAll.filter(
+    e =>
+      (listType === 'todos' || e.type === listType) &&
+      (!listFrom || e.month >= listFrom) &&
+      (!listTo || e.month <= listTo) &&
+      !(hideAccount && accountIds.has(e.asset))
+  );
   const grouped = mine.reduce((list, e) => {
     const g = list.find(x => x.month === e.month);
     if (g) g.items.push(e);
     else list.push({ month: e.month, items: [e] });
     return list;
   }, []);
+  const pageInfo = paginate(grouped, listPage, PER_PAGE);
 
   if (!events.length)
     return (
@@ -166,8 +185,78 @@ export default function Evolucao({ data }) {
 
       <section className="space-y-3">
         <h3 className="font-bold">Linha do tempo dos lançamentos</h3>
-        {!grouped.length && <Empty>Nenhum lançamento para este ativo.</Empty>}
-        {(showAll ? grouped : grouped.slice(0, PREVIEW)).map(g => {
+        <div className="card no-lift flex flex-col gap-3 p-4">
+          <div className="flex flex-wrap gap-1.5" role="group" aria-label="Filtrar por tipo">
+            {['todos', ...Object.keys(TYPE_LABEL)].map(t => (
+              <button
+                key={t}
+                type="button"
+                onClick={() => {
+                  setListType(t);
+                  setListPage(1);
+                }}
+                aria-pressed={listType === t}
+                className={`min-h-[34px] rounded-full border px-3 text-xs font-semibold transition ${listType === t ? 'border-accent bg-accent/10 text-accent' : 'border-line text-muted hover:text-ink'}`}
+              >
+                {t === 'todos' ? 'Todos' : TYPE_LABEL[t]}
+              </button>
+            ))}
+          </div>
+          <div className="flex flex-wrap items-center gap-2 text-[13px] text-muted">
+            de
+            <select
+              value={listFrom}
+              onChange={e => {
+                setListFrom(e.target.value);
+                setListPage(1);
+              }}
+              className="field mt-0 w-auto py-1 text-[13px]"
+              aria-label="Mês inicial"
+            >
+              <option value="">o começo</option>
+              {listMonths.map(m => (
+                <option key={m} value={m}>
+                  {monthLabel(m)}
+                </option>
+              ))}
+            </select>
+            até
+            <select
+              value={listTo}
+              onChange={e => {
+                setListTo(e.target.value);
+                setListPage(1);
+              }}
+              className="field mt-0 w-auto py-1 text-[13px]"
+              aria-label="Mês final"
+            >
+              <option value="">hoje</option>
+              {listMonths.map(m => (
+                <option key={m} value={m}>
+                  {monthLabel(m)}
+                </option>
+              ))}
+            </select>
+            {accountIds.size > 0 && !accountIds.has(asset) && (
+              <label className="ml-1 flex items-center gap-1.5">
+                <input
+                  type="checkbox"
+                  checked={withAccount}
+                  onChange={e => {
+                    setWithAccount(e.target.checked);
+                    setListPage(1);
+                  }}
+                />
+                Incluir movimentos da conta corrente
+              </label>
+            )}
+            <span className="text-xs text-faint">
+              {mine.length} lançamento{mine.length === 1 ? '' : 's'} em {grouped.length} {grouped.length === 1 ? 'mês' : 'meses'}
+            </span>
+          </div>
+        </div>
+        {!grouped.length && <Empty>Nenhum lançamento com esses filtros.</Empty>}
+        {pageInfo.items.map(g => {
           const point = points.find(p => p.month === g.month);
           return (
             <article key={g.month} className="card p-4">
@@ -197,11 +286,7 @@ export default function Evolucao({ data }) {
             </article>
           );
         })}
-        {grouped.length > PREVIEW && (
-          <button onClick={() => setShowAll(v => !v)} className="btn-secondary w-full justify-center">
-            {showAll ? 'Mostrar só os meses recentes' : `Ver todos os ${grouped.length} meses`}
-          </button>
-        )}
+        <Pager info={pageInfo} onPage={setListPage} label="Páginas da linha do tempo" prevLabel="‹ Mais recentes" nextLabel="Mais antigos ›" />
       </section>
 
       <p className="text-xs text-faint">
