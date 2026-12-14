@@ -5,7 +5,8 @@
 // (kind: 'account'), então o saldo dela é a soma de tudo que entrou (aportes antigos e
 // entradas novas) menos tudo que saiu, mais o rendimento. A novidade é que agora as
 // entradas e saídas são criadas sozinhas, e cada uma guarda de onde veio em `origin`:
-//   origin = { kind: 'salario' | 'vale' | 'conta' | 'aporte' | 'compra' | 'venda' | 'resgate', key: '...' }
+//   origin = { kind: 'salario' | 'vale' | 'conta' | 'aporte' | 'compra' | 'venda' | 'resgate' | 'deposito' | 'ajuste', key: '...' }
+// 'deposito' = depósito manual (entrada); 'ajuste' = ajuste de saldo (fica fora dos totais do mês).
 // A `key` é única: é ela que impede lançar o mesmo salário duas vezes e que permite
 // desfazer exatamente o movimento certo (desmarcar "pago" apaga a saída daquela conta).
 import { isBusinessDay, nextBusinessDay } from './businessDays';
@@ -154,7 +155,9 @@ const ORIGIN_LABEL = {
   aporte: 'Aporte',
   compra: 'Compra de ativo',
   venda: 'Venda de ativo',
-  resgate: 'Resgate de investimento'
+  resgate: 'Resgate de investimento',
+  deposito: 'Depósito manual',
+  ajuste: 'Ajuste de saldo'
 };
 
 // Entradas de outros buckets no mesmo dia e valor: é assim que um saque antigo do Caixa
@@ -229,12 +232,59 @@ export function accountStatement(account, { buckets = [], records = [], extras =
   return rows.sort((a, b) => String(b.date).localeCompare(String(a.date)) || b.amount - a.amount);
 }
 
-// Entrou e saiu num mês (só a conta corrente).
+// Entrou e saiu num mês (só a conta corrente). Ajustes de saldo ficam à parte (`adjust`):
+// são correções, não dinheiro que entrou ou saiu de verdade.
+export const isAdjustment = r => r?.kind === 'ajuste';
 export function monthFlow(statement = [], month) {
   const rows = statement.filter(r => String(r.date).slice(0, 7) === month);
+  const real = rows.filter(r => !isAdjustment(r));
   return {
-    in: round(rows.filter(r => r.amount > 0).reduce((s, r) => s + r.amount, 0)),
-    out: round(rows.filter(r => r.amount < 0).reduce((s, r) => s - r.amount, 0))
+    in: round(real.filter(r => r.amount > 0).reduce((s, r) => s + r.amount, 0)),
+    out: round(real.filter(r => r.amount < 0).reduce((s, r) => s - r.amount, 0)),
+    adjust: round(rows.filter(isAdjustment).reduce((s, r) => s + r.amount, 0))
+  };
+}
+
+// Filtro do extrato: período (de/até, datas AAAA-MM-DD, vazias = sem limite), tipo e busca.
+export const STATEMENT_TYPES = {
+  tudo: () => true,
+  entradas: r => r.amount > 0 && !isAdjustment(r),
+  deposito: r => r.kind === 'deposito',
+  contas: r => r.kind === 'conta',
+  aportes: r => r.amount < 0 && (r.kind === 'aporte' || r.kind === 'compra' || !!r.transferTo),
+  gastos: r => r.amount < 0 && !['conta', 'aporte', 'compra', 'ajuste'].includes(r.kind) && !r.transferTo,
+  ajustes: isAdjustment
+};
+const plainText = s =>
+  String(s || '')
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase();
+export function filterStatement(statement = [], { from = '', to = '', type = 'tudo', query = '' } = {}) {
+  const test = STATEMENT_TYPES[type] || STATEMENT_TYPES.tudo;
+  const q = plainText(query).trim();
+  return statement.filter(r => {
+    const d = String(r.date).slice(0, 10);
+    if (from && d < from) return false;
+    if (to && d > to) return false;
+    if (!test(r)) return false;
+    return (
+      !q || plainText(`${r.label} ${r.category || ''} ${r.row?.note || ''} ${r.amount ? Math.abs(r.amount).toFixed(2).replace('.', ',') : ''}`).includes(q)
+    );
+  });
+}
+
+// Uma página de uma lista. `page` começa em 1 e é corrigida se passar do fim.
+export function paginate(list = [], page = 1, size = 10) {
+  const pages = Math.max(1, Math.ceil(list.length / size));
+  const current = Math.min(Math.max(1, Math.floor(Number(page) || 1)), pages);
+  return {
+    items: list.slice((current - 1) * size, current * size),
+    page: current,
+    pages,
+    from: list.length ? (current - 1) * size + 1 : 0,
+    to: Math.min(current * size, list.length),
+    total: list.length
   };
 }
 

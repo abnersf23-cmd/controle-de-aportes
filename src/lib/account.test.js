@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import {
   dailyBalance,
+  filterStatement,
+  paginate,
   idleLots,
   accountStatement,
   billKey,
@@ -149,7 +151,7 @@ describe('extrato e migração do Caixa', () => {
     expect(st.find(r => r.id === 'w4').review).toBe(null);
   });
   it('entrou e saiu no mês', () => {
-    expect(monthFlow(st, '2026-12')).toEqual({ in: 2100, out: 99.9 });
+    expect(monthFlow(st, '2026-12')).toEqual({ in: 2100, out: 99.9, adjust: 0 });
   });
   it('saldo previsto no fim do mês', () => {
     expect(projectedEnd({ balance: 1000, today: '2026-12-20', incomes: [{ date: '2026-12-30', amount: 2100 }], bills: [{ left: 900 }, { left: 0 }] })).toBe(
@@ -196,5 +198,36 @@ describe('saldo dia a dia e lotes parados', () => {
       ['2026-12-01', 700, 6]
     ]);
     expect(lots[1].credit).toBe('2026-12-31');
+  });
+});
+
+describe('ajustes, filtros e páginas do extrato', () => {
+  const st = [
+    { id: 1, date: '2026-12-10', amount: -99.9, kind: 'conta', label: 'Internet' },
+    { id: 2, date: '2026-12-05', amount: 80, kind: 'deposito', label: 'Pix do João', row: { note: 'Pix do João' } },
+    { id: 3, date: '2026-12-01', amount: 1.45, kind: 'ajuste', label: 'Ajuste de saldo' },
+    { id: 4, date: '2026-11-30', amount: 1941, kind: 'salario', label: 'Salário líquido' },
+    { id: 5, date: '2026-11-20', amount: -42.1, kind: 'gasto', label: 'Farmácia', category: 'saúde' },
+    { id: 6, date: '2026-11-15', amount: -1.75, kind: 'ajuste', label: 'Ajuste de saldo' }
+  ];
+  it('ajuste fica fora do entrou/saiu do mês', () => {
+    expect(monthFlow(st, '2026-12')).toEqual({ in: 80, out: 99.9, adjust: 1.45 });
+    expect(monthFlow(st, '2026-11')).toEqual({ in: 1941, out: 42.1, adjust: -1.75 });
+  });
+  it('filtra por período, tipo e busca (sem acento)', () => {
+    expect(filterStatement(st, { from: '2026-12-01', to: '2026-12-31' }).map(r => r.id)).toEqual([1, 2, 3]);
+    expect(filterStatement(st, { type: 'entradas' }).map(r => r.id)).toEqual([2, 4]);
+    expect(filterStatement(st, { type: 'ajustes' }).map(r => r.id)).toEqual([3, 6]);
+    expect(filterStatement(st, { type: 'gastos' }).map(r => r.id)).toEqual([5]);
+    expect(filterStatement(st, { type: 'deposito' }).map(r => r.id)).toEqual([2]);
+    expect(filterStatement(st, { query: 'FARMACIA' }).map(r => r.id)).toEqual([5]);
+    expect(filterStatement(st, { query: 'joão' }).map(r => r.id)).toEqual([2]);
+  });
+  it('pagina e corrige página fora do fim', () => {
+    const list = Array.from({ length: 23 }, (_, i) => i);
+    expect(paginate(list, 1, 10)).toMatchObject({ page: 1, pages: 3, from: 1, to: 10, total: 23 });
+    expect(paginate(list, 3, 10).items).toEqual([20, 21, 22]);
+    expect(paginate(list, 9, 10).page).toBe(3);
+    expect(paginate([], 1, 10)).toMatchObject({ page: 1, pages: 1, from: 0, total: 0 });
   });
 });

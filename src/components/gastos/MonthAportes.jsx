@@ -10,7 +10,8 @@ import { PLAN_DEFAULTS, contributionPlan } from '@/lib/plan';
 import { today } from '@/lib/dates';
 import { brl, monthKey, round } from '@/lib/finance';
 
-export default function MonthAportes({ data, hasAccount, goTo }) {
+// `override`: valor vindo do simulador da aba Aportes (só nesta tela, não muda o plano salvo).
+export default function MonthAportes({ data, hasAccount, goTo, override = null, onClearOverride }) {
   const { buckets, records, extras, stocks } = data;
   const run = useAction();
   const [plan, savePlan] = useSetting('contributionPlan', PLAN_DEFAULTS);
@@ -18,7 +19,8 @@ export default function MonthAportes({ data, hasAccount, goTo }) {
   const [editing, setEditing] = useState(false);
   if (!plan) return null;
   const month = monthKey();
-  const total = Number(plan.monthly) || 0;
+  const planTotal = Number(plan.monthly) || 0;
+  const total = override > 0 ? override : planTotal;
   const st = contributionPlan(buckets, { records, extras, stocks }, month, total);
   const record = records.find(r => r.month === month);
   const marked = id => (record?.allocations || []).some(a => a.bucket_id === id);
@@ -32,13 +34,23 @@ export default function MonthAportes({ data, hasAccount, goTo }) {
     <section className="card rise flex flex-col gap-2 rounded-[20px] px-[22px] py-5">
       <div className="mb-1 flex flex-wrap items-baseline justify-between gap-2">
         <span className="flex items-center gap-2 text-[15px] font-bold">
-          Aportes do mês · plano {brl(total)}
+          Aportes do mês · {override > 0 ? 'simulação' : 'plano'} {brl(total)}
           <button onClick={() => setEditing(v => !v)} className="btn-ghost p-1 text-muted" aria-label="Mudar o valor do plano">
             <Pencil size={14} />
           </button>
         </span>
         <span className="text-xs text-faint">FII no parcial: você digita cotas × preço</span>
       </div>
+      {override > 0 && (
+        <p className="tile flex flex-wrap items-center justify-between gap-2 text-xs text-muted">
+          <span>
+            Mostrando a divisão de {brl(override)} do simulador. Seu plano salvo continua {brl(planTotal)}.
+          </span>
+          <button onClick={onClearOverride} className="font-semibold text-accent underline">
+            Voltar ao plano
+          </button>
+        </p>
+      )}
       {editing && (
         <form
           className="tile flex flex-wrap items-end gap-2"
@@ -50,7 +62,7 @@ export default function MonthAportes({ data, hasAccount, goTo }) {
         >
           <label className="label flex-1">
             Quanto você quer aportar por mês (R$)
-            <input name="monthly" type="number" min="0" step="10" defaultValue={total || ''} className="field" autoFocus />
+            <input name="monthly" type="number" min="0" step="10" defaultValue={planTotal || ''} className="field" autoFocus />
           </label>
           <button className="btn-primary min-h-[44px]">Salvar</button>
         </form>

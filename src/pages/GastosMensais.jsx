@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Archive, CopyPlus, FileDown, List, Scale, Table2 } from 'lucide-react';
-import MonthAportes from '@/components/gastos/MonthAportes';
+import AportesShortcut from '@/components/gastos/AportesShortcut';
 import { Field } from '@/components/ui/Bits';
 import Modal from '@/components/ui/Modal';
 import BudgetCard from '@/components/cards/BudgetCard';
@@ -434,7 +434,7 @@ export default function GastosMensais({ data: app, goTo }) {
         </div>
       )}
 
-      {month === thisMonth && <MonthAportes data={app} hasAccount={!!accountId} goTo={goTo} />}
+      {month === thisMonth && <AportesShortcut data={app} goTo={goTo} />}
 
       {archived.length > 0 && (
         <button

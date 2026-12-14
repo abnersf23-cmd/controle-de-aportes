@@ -176,6 +176,58 @@ export async function quickExpense({ amount, category, note, date = todayKey() }
   return debitAccount({ amount, category: category || 'outros', note: String(note || '').trim(), date, type: 'gasto' });
 }
 
+// ---------- Depósito manual e ajuste de saldo ----------
+// Depósito manual: dinheiro que entrou fora do salário (Pix de alguém, reembolso, presente,
+// venda de algo). Conta como entrada do mês.
+export const DEPOSIT_TYPES = ['Pix recebido', 'Reembolso', 'Presente', 'Venda de algo', 'Outro'];
+export async function manualDeposit({ amount, note, category, date = todayKey() }) {
+  const account = await getAccount();
+  if (!account) throw new Error('Ative a conta corrente primeiro.');
+  if (!(Number(amount) > 0)) throw new Error('Informe um valor maior que zero.');
+  const id = newId();
+  const type = DEPOSIT_TYPES.includes(category) ? category : 'Outro';
+  const row = {
+    id,
+    created_date: stamp(),
+    bucket_id: account.id,
+    bucket_name: account.name,
+    amount: round(Number(amount)),
+    date,
+    note: String(note || '').trim() || type,
+    category: type,
+    origin: { kind: 'deposito', key: `deposito-${id}` }
+  };
+  await db.extras.add(row);
+  await invalidateSnapshots(date);
+  return row;
+}
+
+// Ajuste de saldo: você diz quanto tem de verdade no banco e o app lança só a diferença.
+// Aparece no extrato como "Ajuste", mas não conta como entrada nem como gasto do mês.
+// Diferença positiva vira uma entrada (extras); negativa, uma saída (withdrawals).
+export async function adjustBalance({ target, current, date = todayKey(), note = '' }) {
+  const account = await getAccount();
+  if (!account) throw new Error('Ative a conta corrente primeiro.');
+  if (target === '' || target == null || !Number.isFinite(Number(target))) throw new Error('Informe o saldo do banco.');
+  const diff = round(Number(target) - Number(current));
+  if (Math.abs(diff) < 0.005) throw new Error('Os saldos já batem. Nada a ajustar.');
+  const id = newId();
+  const base = {
+    id,
+    created_date: stamp(),
+    bucket_id: account.id,
+    bucket_name: account.name,
+    amount: Math.abs(diff),
+    date,
+    note: String(note || '').trim() || 'Ajuste de saldo',
+    origin: { kind: 'ajuste', key: `ajuste-${id}` }
+  };
+  if (diff > 0) await db.extras.add(base);
+  else await db.withdrawals.add({ ...base, type: 'ajuste', category: 'ajuste de saldo' });
+  await invalidateSnapshots(date);
+  return { diff, row: base };
+}
+
 // ---------- Apagar e revisar movimentos do extrato ----------
 // Apagar um salário automático o coloca em `skipped` (senão ele voltaria ao abrir o app).
 // Apagar uma conta paga desmarca o "pago" na planilha.

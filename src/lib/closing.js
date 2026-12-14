@@ -59,7 +59,8 @@ export function monthClosing({
       extras.filter(e => fixedIds.has(e.bucket_id) && inMonth(e.date, month)).reduce((s, e) => s + num(e.amount), 0) +
       stockMonthTotal(stocks, month)
   );
-  const outs = withdrawals.filter(w => inMonth(w.date, month));
+  // Ajuste de saldo da conta corrente é correção, não saque nem gasto.
+  const outs = withdrawals.filter(w => inMonth(w.date, month) && w.origin?.kind !== 'ajuste');
   const withdrawn = round(outs.reduce((s, w) => s + withdrawalBrl(w), 0));
 
   // Patrimônio: fim do mês anterior → fim deste mês. O que não veio de aporte nem de saque é rendimento.

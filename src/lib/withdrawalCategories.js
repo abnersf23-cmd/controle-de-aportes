@@ -19,7 +19,7 @@ export const cleanCategory = c =>
 export function withdrawalCategories(withdrawals = []) {
   const seen = new Map(DEFAULT_WITHDRAWAL_CATEGORIES.map(c => [nameKey(c), { name: c, uses: 0, custom: false }]));
   for (const w of withdrawals) {
-    if (!w?.category) continue;
+    if (!w?.category || w.origin?.kind === 'ajuste') continue;
     const key = nameKey(w.category);
     if (!key) continue;
     const item = seen.get(key) || { name: cleanCategory(w.category), uses: 0, custom: true };
