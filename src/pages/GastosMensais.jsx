@@ -1,3 +1,4 @@
+import { CifraBadge, GLOW, useGlow } from '@/components/cifra/CifraContext';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Archive, CopyPlus, FileDown, List, Scale, Table2 } from 'lucide-react';
 import AportesShortcut from '@/components/gastos/AportesShortcut';
@@ -382,7 +383,7 @@ export default function GastosMensais({ data: app, goTo }) {
               className="mt-1 flex items-center gap-2 px-1 text-left text-[13px] text-muted hover:text-accent"
             >
               <Scale size={15} className="text-accent" /> {parcelled} {parcelled > 1 ? 'contas parceladas' : 'conta parcelada'}: vale antecipar? Veja quanto de
-              juros você economiza.
+              juros você economiza. <span className="font-semibold text-violet-500 dark:text-violet-300">· Cifra calcula para você</span>
             </button>
           )}
         </section>
@@ -499,11 +500,12 @@ const STATUS = {
 const TYPE_LABEL = { unica: 'Única', fixa: 'Fixa', parcelada: 'Parcelada' };
 
 function BillRow({ bill, month, type, parcel, category, hasAccount, onPay, onPartial, onEdit }) {
+  const glow = useGlow(bill.key);
   const [label, color, box] = STATUS[bill.status] || STATUS.aberta;
   const paid = bill.status === 'paga';
   const tag = type === 'parcelada' && parcel?.parcels ? `${parcelNumber(parcel, month)}/${parcel.parcels}` : TYPE_LABEL[type];
   return (
-    <div className="flex flex-wrap items-center gap-3 rounded-[14px] border border-line px-3.5 py-3 hover:bg-muted/10">
+    <div className={`flex flex-wrap items-center gap-3 rounded-[14px] border border-line px-3.5 py-3 transition-shadow hover:bg-muted/10 ${glow ? GLOW : ''}`}>
       <span className={`flex h-[46px] w-[46px] flex-none flex-col items-center justify-center rounded-xl border ${box}`}>
         <span className="text-[10px] uppercase">{monthLabel(month).slice(0, 3)}</span>
         <span className="num text-base font-extrabold leading-none">{bill.due ? String(bill.due).padStart(2, '0') : '—'}</span>
@@ -514,6 +516,7 @@ function BillRow({ bill, month, type, parcel, category, hasAccount, onPay, onPar
           {category} · {tag} · {bill.half === 15 ? 'no vale' : 'no pagamento'}
         </span>
       </button>
+      <CifraBadge id={bill.key} />
       <span className={`rounded-full bg-muted/10 px-2.5 py-0.5 text-xs font-bold ${color}`}>{label}</span>
       <span className="num min-w-[100px] text-right font-bold">
         {bill.status === 'parcial' ? (

@@ -20,7 +20,8 @@ export default function useCifraFacts(data) {
     const { buckets, records, extras, stocks } = data;
     const st = contributionPlan(buckets, { records, extras, stocks }, month, monthly);
     const inv = investmentsOf(data);
-    const balanceOf = id => inv.list.find(x => x.b.id === id)?.value ?? null;
+    const item = id => inv.list.find(x => x.b.id === id);
+    const share = id => (inv.total > 0 && item(id) ? Math.round((Math.max(0, item(id).value) / inv.total) * 1000) / 10 : null);
     const items = assistant.current?.items || [];
     return {
       month,
@@ -41,7 +42,9 @@ export default function useCifraFacts(data) {
         kind: b.kind,
         percentage: Number(b.percentage) || 0,
         protected: !!b.protected,
-        balance: balanceOf(b.id)
+        balance: item(b.id)?.value ?? null,
+        gain: item(b.id)?.gain ?? 0,
+        share: share(b.id)
       })),
       categories: totalsByCategory(items, learnedCategories(assistant.records))
     };

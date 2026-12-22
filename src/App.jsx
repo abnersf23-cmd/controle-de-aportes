@@ -57,11 +57,10 @@ import { investmentsOf } from '@/hooks/useInvestments';
 import CountUp from '@/components/ui/CountUp';
 import CifraDock from '@/components/cifra/CifraDock';
 import CifraStrip from '@/components/cifra/CifraStrip';
+import { CifraProvider, useCifra } from '@/components/cifra/CifraContext';
 import CifraWatch from '@/components/cifra/CifraWatch';
 import CifraConfig from '@/pages/CifraConfig';
 import useCifraFacts from '@/hooks/useCifra';
-import useSetting from '@/hooks/useSetting';
-import { CIFRA_DEFAULTS, CIFRA_KEY } from '@/lib/cifraUsage';
 
 // Todas as telas. O menu mostra só 5 seções (mais Configurações embaixo); as telas de uma
 // seção aparecem como abas no topo dela. Os endereços antigos (#evolucao, #saques...) continuam valendo.
@@ -120,6 +119,16 @@ const CONFIG = {
 };
 const MOBILE = SECTIONS;
 
+// Faixa da Cifra no topo, só nas telas que não marcam o lugar dela abaixo do título.
+function CifraFallback() {
+  const c = useCifra();
+  return c && c.slots.length === 0 ? (
+    <div className="mb-4">
+      <CifraStrip />
+    </div>
+  ) : null;
+}
+
 const readTab = () => {
   const t = readHash()[0];
   return PAGES.some(p => p.id === t) ? t : 'inicio';
@@ -166,11 +175,8 @@ export default function App() {
   const [tab, setTab] = useState(readTab);
   const [sub, setSub] = useState(() => readHash()[1]);
   const [search, setSearch] = useState(false);
-  // Cifra: números do app num objeto só, e pedidos vindos da faixa do topo para a barra.
+  // Cifra: números do app num objeto só (o estado da conversa fica no CifraProvider).
   const facts = useCifraFacts(data);
-  const [cifraSettings] = useSetting(CIFRA_KEY, CIFRA_DEFAULTS);
-  const [cifraRequest, setCifraRequest] = useState(null);
-  const askCifra = text => setCifraRequest({ text, id: Math.random().toString(36).slice(2) });
   const month = monthKey();
   const bills = useLiveQuery(async () => (await db.expenses.where('month').equals(month).first())?.items || [], [month]);
   useAutoBackup(!!onboarded);
@@ -283,86 +289,91 @@ export default function App() {
   };
 
   return (
-    <div className="min-h-screen lg:pl-64 print:pl-0">
-      {/* Menu lateral (computador) */}
-      <aside className="fixed inset-y-0 left-0 hidden w-64 print:!hidden flex-col gap-4 border-r border-line bg-surface2 p-4 lg:flex">
-        <div className="flex items-center gap-2.5 px-2">
-          <img src="/favicon.svg" alt="" className="h-9 w-9" />
-          <div>
-            <p className="font-bold leading-tight">Controle de Aportes</p>
-            <p className="text-xs text-faint">versão local</p>
+    <CifraProvider facts={facts} tab={tab} goTo={goTo}>
+      <div className="min-h-screen lg:pl-64 print:pl-0">
+        {/* Menu lateral (computador) */}
+        <aside className="fixed inset-y-0 left-0 hidden w-64 print:!hidden flex-col gap-4 border-r border-line bg-surface2 p-4 lg:flex">
+          <div className="flex items-center gap-2.5 px-2">
+            <img src="/favicon.svg" alt="" className="h-9 w-9" />
+            <div>
+              <p className="font-bold leading-tight">Controle de Aportes</p>
+              <p className="text-xs text-faint">versão local</p>
+            </div>
           </div>
-        </div>
-        <div className="rounded-xl border border-line bg-surface p-3">
-          {account && (
-            <>
-              <p className="text-xs text-muted">Conta corrente</p>
-              <p className={`num mb-1.5 text-base font-bold ${accountBalance < 0 ? 'text-bad' : ''}`}>
-                <CountUp value={brl(accountBalance)} />
-              </p>
-            </>
+          <div className="rounded-xl border border-line bg-surface p-3">
+            {account && (
+              <>
+                <p className="text-xs text-muted">Conta corrente</p>
+                <p className={`num mb-1.5 text-base font-bold ${accountBalance < 0 ? 'text-bad' : ''}`}>
+                  <CountUp value={brl(accountBalance)} />
+                </p>
+              </>
+            )}
+            <p className="text-xs text-muted">{account ? 'Investido' : 'Patrimônio'}</p>
+            <p className="num text-base font-bold">
+              <CountUp value={brl(invested)} />
+            </p>
+          </div>
+          <CifraWatch />
+          <button
+            onClick={() => setSearch(true)}
+            className="flex w-full items-center gap-2 rounded-xl border border-line bg-surface px-3 py-2 text-sm text-muted transition hover:text-ink"
+          >
+            <Search size={16} /> Buscar<kbd className="ml-auto rounded border border-line px-1.5 text-[10px]">Ctrl K</kbd>
+          </button>
+          <nav className="flex-1 space-y-1 overflow-y-auto" aria-label="Menu">
+            {SECTIONS.map(x => navButton(x))}
+          </nav>
+          <div className="space-y-1">
+            {navButton(CONFIG)}
+            <ThemeToggle />
+          </div>
+        </aside>
+
+        {/* Topo (celular/tablet) */}
+        <header className="sticky top-0 z-30 flex print:hidden items-center justify-between border-b border-line bg-surface/90 px-4 py-3 backdrop-blur lg:hidden">
+          <div className="flex items-center gap-2">
+            <img src="/favicon.svg" alt="" className="h-7 w-7" />
+            <span className="font-bold">{section.label}</span>
+          </div>
+          <div className="flex items-center gap-1">
+            <button onClick={() => setSearch(true)} className="btn-ghost p-2" aria-label="Buscar">
+              <Search size={18} />
+            </button>
+            <button onClick={() => goTo(CONFIG.go)} className="btn-ghost p-2" aria-label="Configurações">
+              <Settings size={18} />
+            </button>
+            <ThemeToggle />
+          </div>
+        </header>
+
+        <main className="mx-auto max-w-6xl px-4 pb-44 pt-6 sm:px-6 lg:pb-28 lg:pt-8">
+          {tab !== 'backup' && (
+            <div className="print:hidden">
+              <BackupBanner goTo={goTo} />
+            </div>
           )}
-          <p className="text-xs text-muted">{account ? 'Investido' : 'Patrimônio'}</p>
-          <p className="num text-base font-bold">
-            <CountUp value={brl(invested)} />
-          </p>
-        </div>
-        <button
-          onClick={() => setSearch(true)}
-          className="flex w-full items-center gap-2 rounded-xl border border-line bg-surface px-3 py-2 text-sm text-muted transition hover:text-ink"
-        >
-          <Search size={16} /> Buscar<kbd className="ml-auto rounded border border-line px-1.5 text-[10px]">Ctrl K</kbd>
-        </button>
-        <nav className="flex-1 space-y-1 overflow-y-auto" aria-label="Menu">
-          {SECTIONS.map(x => navButton(x))}
-        </nav>
-        <CifraWatch facts={facts} goTo={goTo} />
-        <div className="space-y-1">
-          {navButton(CONFIG)}
-          <ThemeToggle />
-        </div>
-      </aside>
-
-      {/* Topo (celular/tablet) */}
-      <header className="sticky top-0 z-30 flex print:hidden items-center justify-between border-b border-line bg-surface/90 px-4 py-3 backdrop-blur lg:hidden">
-        <div className="flex items-center gap-2">
-          <img src="/favicon.svg" alt="" className="h-7 w-7" />
-          <span className="font-bold">{section.label}</span>
-        </div>
-        <div className="flex items-center gap-1">
-          <button onClick={() => setSearch(true)} className="btn-ghost p-2" aria-label="Buscar">
-            <Search size={18} />
-          </button>
-          <button onClick={() => goTo(CONFIG.go)} className="btn-ghost p-2" aria-label="Configurações">
-            <Settings size={18} />
-          </button>
-          <ThemeToggle />
-        </div>
-      </header>
-
-      <main className="mx-auto max-w-6xl px-4 pb-44 pt-6 sm:px-6 lg:pb-28 lg:pt-8">
-        {tab !== 'backup' && (
           <div className="print:hidden">
-            <BackupBanner goTo={goTo} />
+            <MonthCloseBanner />
           </div>
-        )}
-        <div className="print:hidden">
-          <MonthCloseBanner />
-        </div>
-        {sectionTabs && <SectionTabs items={sectionTabs} active={isActiveTab} goTo={goTo} />}
-        {cifraSettings?.faixa !== false && <CifraStrip tab={tab} facts={facts} onAsk={askCifra} />}
-        {/* key: ao trocar de aba a página remonta e a animação de entrada (.page-enter) roda de novo. */}
-        <div key={tab} className="page-enter">
-          <Page data={data} goTo={goTo} />
-        </div>
-      </main>
-      <CommandPalette open={search} onClose={() => setSearch(false)} items={searchItems} />
-      <CifraDock facts={facts} tab={tab} goTo={goTo} request={cifraRequest} />
+          {sectionTabs && <SectionTabs items={sectionTabs} active={isActiveTab} goTo={goTo} />}
+          <CifraFallback />
+          {/* key: ao trocar de aba a página remonta e a animação de entrada (.page-enter) roda de novo. */}
+          <div key={tab} className="page-enter">
+            <Page data={data} goTo={goTo} />
+          </div>
+        </main>
+        <CommandPalette open={search} onClose={() => setSearch(false)} items={searchItems} />
+        <CifraDock />
 
-      {/* Barra inferior (celular) */}
-      <nav className="fixed inset-x-0 bottom-0 z-30 print:hidden grid grid-cols-6 border-t border-line bg-surface/95 backdrop-blur lg:hidden" aria-label="Menu">
-        {MOBILE.map(x => navButton(x, true))}
-      </nav>
-    </div>
+        {/* Barra inferior (celular) */}
+        <nav
+          className="fixed inset-x-0 bottom-0 z-30 print:hidden grid grid-cols-6 border-t border-line bg-surface/95 backdrop-blur lg:hidden"
+          aria-label="Menu"
+        >
+          {MOBILE.map(x => navButton(x, true))}
+        </nav>
+      </div>
+    </CifraProvider>
   );
 }

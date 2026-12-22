@@ -14,7 +14,7 @@ const pedir = async (page, text) => {
   await input.fill(text);
   await input.press('Enter');
 };
-const conversa = page => page.getByRole('region', { name: 'Conversa com a Cifra' });
+const conversa = page => page.getByRole('region', { name: 'Cifra nesta tela' });
 
 test('Cifra: gasto com Confirmar e Desfazer, plano de aporte e pergunta sem IA', async ({ page }) => {
   await startFresh(page);
@@ -34,7 +34,7 @@ test('Cifra: gasto com Confirmar e Desfazer, plano de aporte e pergunta sem IA',
   // Plano de aporte: mostra R$ por parte e grava no Confirmar.
   await pedir(page, 'muda o plano para 1000');
   await expect(conversa(page).getByText(/Caixa 40% = R\$\s?400,00/)).toBeVisible();
-  await conversa(page).getByRole('button', { name: 'Confirmar' }).last().click();
+  await conversa(page).getByRole('button', { name: 'Confirmar' }).click();
   await expect(conversa(page).getByText('Plano de aporte atualizado.')).toBeVisible();
   await goTo(page, 'aportes');
   await expect(page.getByText('R$ 1.000,00').first()).toBeVisible();

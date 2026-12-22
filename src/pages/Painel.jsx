@@ -4,6 +4,8 @@ import { useMemo, useState } from 'react';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { ArrowDownRight, ArrowUpRight, Clock, Sprout, TrendingUp, Wallet } from 'lucide-react';
 import MonthCalendar from '@/components/conta/MonthCalendar';
+import { CifraHere } from '@/components/cifra/CifraStrip';
+import { CifraBadge, GLOW, useGlow } from '@/components/cifra/CifraContext';
 import QuickExpense from '@/components/conta/QuickExpense';
 import useAccount from '@/hooks/useAccount';
 import useSetting from '@/hooks/useSetting';
@@ -34,6 +36,7 @@ function greeting(d = new Date()) {
 export default function Painel({ data, goTo }) {
   const { buckets, records, extras, withdrawals, stocks } = data;
   const acc = useAccount(data);
+  const glowConta = useGlow('conta');
   const [range, setRange] = useState(12);
   const assistant = useAssistant();
   const market = useMarketRates();
@@ -93,6 +96,7 @@ export default function Painel({ data, goTo }) {
           ))}
         </div>
       </div>
+      <CifraHere />
 
       <RatesNotice market={market} buckets={buckets} updateRate={data.updateRate} />
       <BudgetAlert assistant={assistant} goTo={goTo} />
@@ -100,7 +104,7 @@ export default function Painel({ data, goTo }) {
       {/* Conta corrente + gasto rápido | calendário */}
       <div className="flex flex-wrap gap-4">
         {acc.account ? (
-          <section className="card hero rise flex min-w-0 flex-[2_1_520px] flex-col gap-4 p-6">
+          <section className={`card hero rise flex min-w-0 flex-[2_1_520px] flex-col gap-4 p-6 transition-shadow ${glowConta ? GLOW : ''}`}>
             <div className="flex flex-wrap items-start justify-between gap-3">
               <div className="flex flex-col gap-1.5">
                 <span className="text-[13px] font-medium text-muted">Conta corrente · saldo hoje</span>
@@ -114,7 +118,7 @@ export default function Painel({ data, goTo }) {
             <div className="grid grid-cols-3 gap-2.5">
               <Tile label="Entrou no mês" value={brl(acc.flow?.in || 0)} cls="text-accent" />
               <Tile label="Saiu no mês" value={brl(acc.flow?.out || 0)} cls="text-bad" />
-              <Tile label="Previsto no fim do mês" value={brl(acc.projected ?? acc.balance)} />
+              <Tile label="Previsto no fim do mês" value={brl(acc.projected ?? acc.balance)} badge="previsto" />
             </div>
             <div className="border-t border-line pt-4">
               <QuickExpense
@@ -172,6 +176,7 @@ export default function Painel({ data, goTo }) {
             value={brl(totalGain)}
             sub="juros e valorização desde o início"
             valueCls={totalGain >= 0 ? 'text-accent' : 'text-bad'}
+            badge="rendimento"
           />
           <Kpi
             icon={ArrowUpRight}
@@ -179,6 +184,7 @@ export default function Painel({ data, goTo }) {
             label="Aporte do mês"
             value={brl(st.actual)}
             sub={st.planned > 0 ? `${Math.round((st.actual / st.planned) * 100)}% dos ${brl(st.planned)} previstos` : 'defina o plano em Análises'}
+            badge="aporte-mes"
           />
           <Kpi
             icon={Clock}
@@ -219,29 +225,33 @@ export default function Painel({ data, goTo }) {
           const share = totalInvested > 0 ? Math.max(0, (x.value / totalInvested) * 100) : 0;
           const target = Number(x.b.percentage) || 0;
           return (
-            <button key={x.b.id} onClick={() => goTo(x.stocks ? 'acoes' : `bucket/${x.b.id}`)} className="card rise flex flex-col gap-3 p-[18px] text-left">
-              <span className="flex w-full items-center justify-between gap-2">
-                <span className="flex min-w-0 items-center gap-2.5">
-                  <span className="h-2.5 w-2.5 shrink-0 rounded-full" style={{ background: x.b.color }} />
-                  <span className="font-semibold leading-tight">{x.b.name}</span>
+            <BucketGlow key={x.b.id} id={x.b.id}>
+              <button onClick={() => goTo(x.stocks ? 'acoes' : `bucket/${x.b.id}`)} className="card rise flex h-full w-full flex-col gap-3 p-[18px] text-left">
+                <span className="flex w-full items-center justify-between gap-2">
+                  <span className="flex min-w-0 items-center gap-2.5">
+                    <span className="h-2.5 w-2.5 shrink-0 rounded-full" style={{ background: x.b.color }} />
+                    <span className="font-semibold leading-tight">{x.b.name}</span>
+                  </span>
+                  <span className="shrink-0 whitespace-nowrap rounded-full border border-line px-2 py-0.5 text-xs text-muted">
+                    {pctLabel(target)} do aporte
+                  </span>
                 </span>
-                <span className="shrink-0 whitespace-nowrap rounded-full border border-line px-2 py-0.5 text-xs text-muted">{pctLabel(target)} do aporte</span>
-              </span>
-              <span className="num text-2xl font-bold">{brl(x.value)}</span>
-              <span className="flex w-full justify-between text-xs">
-                <span className="text-muted">{pctLabel(share)} da carteira</span>
-                <span className={`num font-semibold ${x.gain >= 0 ? 'text-accent' : 'text-bad'}`}>
-                  {x.gain >= 0 ? '+' : '−'}
-                  {brl(Math.abs(x.gain))}
+                <span className="num text-2xl font-bold">{brl(x.value)}</span>
+                <span className="flex w-full justify-between text-xs">
+                  <span className="text-muted">{pctLabel(share)} da carteira</span>
+                  <span className={`num font-semibold ${x.gain >= 0 ? 'text-accent' : 'text-bad'}`}>
+                    {x.gain >= 0 ? '+' : '−'}
+                    {brl(Math.abs(x.gain))}
+                  </span>
                 </span>
-              </span>
-              <span className="block h-[5px] w-full overflow-hidden rounded-full bg-muted/10">
-                <span
-                  className="block h-full rounded-full"
-                  style={{ width: `${Math.min(100, target > 0 ? (share / target) * 100 : 0)}%`, background: x.b.color }}
-                />
-              </span>
-            </button>
+                <span className="block h-[5px] w-full overflow-hidden rounded-full bg-muted/10">
+                  <span
+                    className="block h-full rounded-full"
+                    style={{ width: `${Math.min(100, target > 0 ? (share / target) * 100 : 0)}%`, background: x.b.color }}
+                  />
+                </span>
+              </button>
+            </BucketGlow>
           );
         })}
       </div>
@@ -267,17 +277,33 @@ function IncomeLine({ acc }) {
   return <span className="text-[13px] text-muted">Cadastre o salário na Conta corrente para ele entrar sozinho</span>;
 }
 
-const Tile = ({ label, value, cls = '' }) => (
-  <div className="tile flex flex-col gap-0.5">
-    <span className="text-xs text-muted">{label}</span>
-    <span className={`num font-bold ${cls}`}>{value}</span>
-  </div>
-);
+function Tile({ label, value, cls = '', badge }) {
+  const glow = useGlow(badge);
+  return (
+    <div className={`tile flex flex-col gap-0.5 transition-shadow ${glow ? GLOW : ''}`}>
+      <span className="text-xs text-muted">{label}</span>
+      <span className={`num font-bold ${cls}`}>{value}</span>
+      {badge && <CifraBadge id={badge} className="mt-1" />}
+    </div>
+  );
+}
+
+// Card do bucket com o selo da Cifra embaixo (fora do botão, para não aninhar botões).
+function BucketGlow({ id, children }) {
+  const glow = useGlow(id);
+  return (
+    <div className={`flex flex-col gap-2 rounded-[20px] transition-shadow ${glow ? GLOW : ''}`}>
+      {children}
+      <CifraBadge id={id} className="ml-3 -mt-1 mb-1" />
+    </div>
+  );
+}
 
 const TONES = { accent: 'bg-accent/10 text-accent', info: 'bg-info/10 text-info', warn: 'bg-warn/10 text-warn' };
-function Kpi({ icon: Icon, tone, label, value, sub, valueCls = '' }) {
+function Kpi({ icon: Icon, tone, label, value, sub, valueCls = '', badge }) {
+  const glow = useGlow(badge);
   return (
-    <section className="card rise flex items-center gap-3.5 px-5 py-[18px]">
+    <section className={`card rise flex items-center gap-3.5 px-5 py-[18px] transition-shadow ${glow ? GLOW : ''}`}>
       <span className={`grid h-10 w-10 shrink-0 place-items-center rounded-xl ${TONES[tone]}`}>
         <Icon size={18} />
       </span>
@@ -285,6 +311,7 @@ function Kpi({ icon: Icon, tone, label, value, sub, valueCls = '' }) {
         <span className="text-[13px] text-muted">{label}</span>
         <span className={`num text-[22px] font-bold ${valueCls}`}>{value}</span>
         <span className="text-xs text-faint">{sub}</span>
+        {badge && <CifraBadge id={badge} className="mt-1.5" />}
       </div>
     </section>
   );

@@ -1,5 +1,6 @@
 // "Aportes do mês" (layout da prévia): uma linha por bucket com o plano, quanto já foi e o botão
 // "Aportei" / "Parcial · continuar" / "Aportado". A parte da conta corrente fica na conta.
+import { CifraBadge, GLOW, useGlow } from '@/components/cifra/CifraContext';
 import { useState } from 'react';
 import { Pencil } from 'lucide-react';
 import Modal from '@/components/ui/Modal';
@@ -78,9 +79,12 @@ export default function MonthAportes({ data, hasAccount, goTo, override = null, 
         const isStock = b.kind === 'stocks';
         const left = Math.max(0, round(r.planned - r.actual));
         return (
-          <div key={r.id} className="flex flex-wrap items-center gap-3 rounded-[14px] border border-line px-3.5 py-3 hover:bg-muted/10">
+          <AporteRow key={r.id} id={r.id}>
             <span className="h-2.5 w-2.5 shrink-0 rounded-[3px]" style={{ background: r.color }} />
-            <span className="flex-[1_1_160px] font-semibold">{r.name}</span>
+            <span className="flex flex-[1_1_160px] flex-col gap-1 font-semibold">
+              {r.name}
+              <CifraBadge id={`aporte-${r.id}`} />
+            </span>
             <div className="h-1.5 flex-[1_1_140px] overflow-hidden rounded-full bg-muted/10">
               <div className="h-full rounded-full" style={{ width: `${r.progress}%`, background: r.color }} />
             </div>
@@ -127,7 +131,7 @@ export default function MonthAportes({ data, hasAccount, goTo, override = null, 
                 )}
               </span>
             )}
-          </div>
+          </AporteRow>
         );
       })}
       {!total && <p className="px-1 text-sm text-muted">Defina quanto quer aportar por mês no lápis acima para ver a divisão.</p>}
@@ -194,5 +198,15 @@ function PartialForm({ bucket, suggested, hasAccount, onSave, onCancel }) {
         <button className="btn-primary">Confirmar {value > 0 ? brl(value) : ''}</button>
       </div>
     </form>
+  );
+}
+
+// Linha de um bucket nos Aportes do mês; brilha quando a Cifra mexe no plano.
+function AporteRow({ children }) {
+  const glow = useGlow('plano');
+  return (
+    <div className={`flex flex-wrap items-center gap-3 rounded-[14px] border border-line px-3.5 py-3 transition-shadow hover:bg-muted/10 ${glow ? GLOW : ''}`}>
+      {children}
+    </div>
   );
 }

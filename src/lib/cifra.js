@@ -119,6 +119,13 @@ export function parseIntent(input, facts = {}) {
     return { type: 'gasto', amount, note, category: guessExpenseCategory(`${text} ${note}`) };
   }
 
+  // Explicações de selos dos cards (respostas prontas, mesmo com "por que").
+  if (/rendimento.*negativ|por que.*(perdendo|caiu|negativo)/.test(t)) return { type: 'rendimento' };
+  if (/(acima|abaixo|fora|longe) do plano|desbalanc|da carteira.*plano/.test(t)) {
+    const bucket = findByName(buckets, text);
+    return { type: 'desbalanceio', bucketId: bucket?.id || null };
+  }
+
   // Pergunta de opinião ou "e se..." complexo: a resposta pronta não basta, vai para a IA.
   if (
     /(vale a pena|compensa|devo |deveria|por que|porque|melhor (opcao|jeito|forma)|o que voce acha|me ajuda a|estrategia|se eu (cancel|cort|tir|vend|compr|parar|antecip|troc))/.test(
@@ -139,6 +146,11 @@ export function parseIntent(input, facts = {}) {
   return { type: 'ia' };
 }
 
+const MONTHS = ['janeiro', 'fevereiro', 'março', 'abril', 'maio', 'junho', 'julho', 'agosto', 'setembro', 'outubro', 'novembro', 'dezembro'];
+const monthName = (month, cap = true) => {
+  const n = MONTHS[Number(String(month || '').slice(5, 7)) - 1] || 'o mês';
+  return cap ? n[0].toUpperCase() + n.slice(1) : n;
+};
 const dayLabel = date => (date ? `${date.slice(8, 10)}/${date.slice(5, 7)}` : '');
 const billLabel = b => `${b.name}${b.due ? ` (dia ${b.due})` : ''}`;
 const plural = (n, one, many) => `${n} ${n === 1 ? one : many}`;
@@ -175,7 +187,8 @@ export function respond(intent, f = {}) {
       const toCome = round((f.incomes || []).filter(i => i.date > f.today).reduce((s, i) => s + i.amount, 0));
       return {
         text: `Previsto para o fim do mês: ${brl(f.projected)}. É o saldo de hoje (${brl(f.balance)}) + ${brl(toCome)} que ainda entram − ${brl(toPay)} de contas que faltam pagar.${f.projected < 0 ? ' Vai faltar dinheiro: vale rever alguma conta ou adiar um gasto.' : ''}`,
-        mood: f.projected < 0 ? 'alerta' : 'calma'
+        mood: f.projected < 0 ? 'alerta' : 'calma',
+        glow: 'previsto'
       };
     }
     case 'vencimentos': {
@@ -204,9 +217,11 @@ export function respond(intent, f = {}) {
       if (cap.max <= 0)
         return {
           text: `Este mês não sobra para aportar: o previsto no fim do mês (${brl(cap.projected)}) não passa do colchão que você deixa na conta (${brl(cap.cushion)}). Melhor esperar o próximo salário.`,
-          mood: 'alerta'
+          mood: 'alerta',
+          glow: 'aporte-mes'
         };
       return {
+        glow: 'aporte-mes',
         text: `Dá para aportar até ${brl(cap.max)} sem a conta passar do colchão de ${brl(cap.cushion)} (previsto ${brl(cap.projected)}). ${f.plan?.missing > 0 ? `Falta ${brl(f.plan.missing)} para completar o plano do mês.` : 'O plano do mês já está completo.'}`,
         mood: 'feliz',
         goTo: 'aportes'
@@ -240,6 +255,29 @@ export function respond(intent, f = {}) {
         goTo: 'aportes'
       };
     }
+    case 'rendimento': {
+      const neg = (f.buckets || []).filter(b => Number(b.gain) < -0.004).sort((a, b) => a.gain - b.gain);
+      const total = round((f.buckets || []).reduce((s, b) => s + (Number(b.gain) || 0), 0));
+      if (!neg.length)
+        return { text: `O rendimento acumulado está em ${brl(total)}. Nenhum investimento está no negativo.`, mood: 'feliz', glow: 'rendimento' };
+      return {
+        text: `O rendimento acumulado está em ${brl(total)} porque ${neg.map(b => `${b.name} está em −${brl(Math.abs(b.gain))}`).join(' e ')}. Em FIIs e ações isso é a cotação de hoje abaixo do preço que você pagou: só vira perda se vender. Os outros investimentos somam juros normalmente.`,
+        mood: 'calma',
+        glow: 'rendimento'
+      };
+    }
+    case 'desbalanceio': {
+      const list = (f.buckets || []).filter(b => b.kind !== 'account' && Number(b.percentage) > 0 && b.share != null);
+      const b = list.find(x => x.id === intent.bucketId) || [...list].sort((x, y) => Math.abs(y.share - y.percentage) - Math.abs(x.share - x.percentage))[0];
+      if (!b) return { text: 'Ainda não há investimentos para comparar com o plano.', mood: 'calma' };
+      const above = b.share > b.percentage;
+      const others = list.filter(x => x.id !== b.id && x.share < x.percentage).map(x => x.name);
+      return {
+        text: `${b.name} é ${pctLabel(b.share)} da carteira, e no plano de aporte ele tem ${pctLabel(b.percentage)}. ${above ? `Está acima porque recebeu mais dinheiro (ou valorizou) do que os outros até agora.${others.length ? ` Para equilibrar sem vender nada, os próximos aportes extras podem ir para ${others.join(', ')}.` : ''}` : 'Está abaixo do plano: seguir o plano nos próximos meses aproxima.'}`,
+        mood: 'calma',
+        glow: b.id
+      };
+    }
     case 'patrimonio':
       return {
         text: `Investido hoje: ${brl(f.invested)}${f.hasAccount ? `, mais ${brl(f.balance)} na conta corrente` : ''}.`,
@@ -266,6 +304,7 @@ export function respond(intent, f = {}) {
       return {
         text: `Lanço este gasto?`,
         mood: 'pensando',
+        glow: 'conta',
         action: {
           kind: 'gasto',
           label: `Gasto: ${note} · ${brl(intent.amount)}`,
@@ -283,6 +322,7 @@ export function respond(intent, f = {}) {
       return {
         text: intent.amount ? 'Registro este pagamento parcial?' : 'Marco esta conta como paga?',
         mood: 'pensando',
+        glow: bill.key,
         action: {
           kind: 'pagar',
           label: `${bill.name} · ${brl(value)}${intent.amount ? ' (parcial)' : ''}`,
@@ -301,6 +341,7 @@ export function respond(intent, f = {}) {
       return {
         text: `Mudo o plano de aporte de ${brl(f.plan?.monthly || 0)} para ${brl(intent.monthly)} por mês?`,
         mood: 'pensando',
+        glow: 'plano',
         action: { kind: 'plano-valor', label: `Plano mensal: ${brl(intent.monthly)}`, details: [`Fica assim: ${splitText(rows)}`], monthly: intent.monthly }
       };
     }
@@ -324,6 +365,7 @@ export function respond(intent, f = {}) {
       return {
         text: `Mudo ${bucket.name} de ${pctLabel(bucket.percentage)} para ${pctLabel(intent.pct)}? O resto se ajusta na mesma proporção${buckets.some(b => b.protected) ? ' (o protegido não muda)' : ''}.`,
         mood: 'pensando',
+        glow: 'plano',
         action: {
           kind: 'plano-pct',
           label: `${bucket.name}: ${pctLabel(intent.pct)}`,
@@ -349,9 +391,16 @@ export function watchList(f = {}) {
     out.push({ tone: 'bad', text: `${plural(late.length, 'conta atrasada', 'contas atrasadas')}: ${late.map(b => b.name).join(', ')}`, goTo: 'gastos' });
   if (today.length) out.push({ tone: 'warn', text: `Vence hoje: ${today.map(b => `${b.name} ${brl(b.left)}`).join(', ')}`, goTo: 'gastos' });
   if (soon.length) out.push({ tone: 'info', text: `Próximos dias: ${soon.map(billLabel).join(', ')}`, goTo: 'gastos' });
-  if (f.hasAccount && f.projected < 0) out.push({ tone: 'bad', text: `Previsto do fim do mês negativo: ${brl(f.projected)}`, goTo: 'conta' });
+  if (f.hasAccount && f.projected < 0) out.push({ tone: 'warn', text: `${monthName(f.month)} fecha negativo`, goTo: 'conta' });
   const missing = (f.plan?.rows || []).filter(r => r.planned > 0 && r.actual < r.planned - 0.004);
-  if (missing.length && out.length < 4) out.push({ tone: 'info', text: `Falta aportar: ${missing.map(r => r.name).join(', ')}`, goTo: 'aportes' });
+  if (missing.length)
+    out.push({
+      tone: 'info',
+      text: `${missing[0].name}: falta ${brl(missing[0].planned - missing[0].actual)}${missing.length > 1 ? ` (+${missing.length - 1})` : ''}`,
+      goTo: 'aportes'
+    });
+  const above = (f.buckets || []).filter(b => b.kind !== 'account' && Number(b.percentage) > 0 && b.share != null && b.share - b.percentage >= 15);
+  if (above.length) out.push({ tone: 'warn', text: `${above.map(b => b.name).join(', ')} acima do plano`, goTo: 'investimentos' });
   return out.slice(0, 4);
 }
 
@@ -363,10 +412,17 @@ export function pageTip(tab, f = {}) {
   switch (tab) {
     case 'inicio':
       if (!f.hasAccount) return { text: `Investido ${brl(f.invested)}. Pergunte o que quiser na barra aqui embaixo.`, mood: 'calma' };
-      return {
-        text: `Conta com ${brl(f.balance)} hoje e ${brl(f.projected)} previstos no fim do mês.${open.length ? ` Faltam ${brl(toPay)} em contas.` : ' Contas do mês pagas.'}`,
-        mood: f.projected < 0 || late ? 'alerta' : 'calma'
-      };
+      {
+        const missing = (f.plan?.rows || []).filter(r => r.planned > 0 && r.actual < r.planned - 0.004);
+        const hello = `${greeting()}${f.name ? `, ${f.name}` : ''}.`;
+        const prev = `Pelo previsto, ${monthName(f.month, false)} fecha em ${brl(f.projected)}`;
+        const miss = missing.length ? `, e falta aportar ${brl(missing[0].planned - missing[0].actual)} no ${missing[0].name}` : '';
+        const hasBadges = Object.keys(badges(f)).length > 0;
+        return {
+          text: `${hello} ${prev}${miss}.${open.length && !miss ? ` Faltam ${brl(toPay)} em contas.` : ''}${hasBadges ? '\nToque num selo roxo que eu explico ou resolvo.' : ''}`,
+          mood: f.projected < 0 || late ? 'alerta' : 'calma'
+        };
+      }
     case 'conta':
     case 'saques': {
       if (!f.hasAccount) return null;
@@ -398,6 +454,8 @@ export function pageTip(tab, f = {}) {
       return null;
   }
 }
+
+const greeting = (h = new Date().getHours()) => (h < 12 ? 'Bom dia' : h < 18 ? 'Boa tarde' : 'Boa noite');
 
 // O resumo que vai para a IA (só quando a pergunta não tem resposta pronta).
 // Só números já calculados pelo app; nada de histórico completo nem nomes de pessoas além
@@ -432,4 +490,35 @@ export function aiContext(f = {}, tab = '') {
     },
     regras: { colchao_pct: f.keepPct, colchao_minimo: f.keepMin }
   };
+}
+
+// Selos roxos nos cards. Cada um é uma pergunta pronta que a Cifra responde sem IA.
+// Devolve { [chave]: { text, ask } } só para o que merece atenção.
+export function badges(f = {}) {
+  const out = {};
+  if (!f) return out;
+  if (f.hasAccount && f.projected < 0) out.previsto = { text: 'Cifra: por quê?', ask: 'quanto sobra no fim do mês?' };
+  const gain = round((f.buckets || []).reduce((s, b) => s + (Number(b.gain) || 0), 0));
+  if (gain < -0.004) out.rendimento = { text: 'Cifra: por que negativo?', ask: 'por que o rendimento está negativo?' };
+  const missing = (f.plan?.rows || []).filter(r => r.planned > 0 && r.actual < r.planned - 0.004);
+  const cap = f.hasAccount ? aporteCapacity({ projected: f.projected, keepPct: f.keepPct, keepMin: f.keepMin, accountPct: f.accountPct }) : null;
+  const later = cap && cap.max <= 0;
+  if (missing.length) {
+    const first = missing[0];
+    out['aporte-mes'] = {
+      text: later ? `Cifra: ${first.name} fica para o próximo mês` : `Cifra: falta ${first.name} ${brl(first.planned - first.actual)}`,
+      ask: 'quanto dá para aportar?'
+    };
+    for (const r of missing)
+      out[`aporte-${r.id}`] = { text: later ? 'Cifra: fica para o próximo mês' : `Cifra: falta ${brl(r.planned - r.actual)}`, ask: 'quanto dá para aportar?' };
+  }
+  for (const b of f.buckets || [])
+    if (b.kind !== 'account' && Number(b.percentage) > 0 && b.share != null && b.share - b.percentage >= 15)
+      out[b.id] = { text: `Cifra: ${pctLabel(b.share)} da carteira, plano ${pctLabel(b.percentage)}`, ask: `por que ${b.name} está acima do plano?` };
+  const open = (f.bills || []).filter(b => b.left > 0);
+  if (open.length > 1) {
+    const big = [...open].sort((a, b) => b.left - a.left)[0];
+    out[big.key] = { text: 'Cifra: maior conta em aberto', ask: 'o que vence?' };
+  }
+  return out;
 }

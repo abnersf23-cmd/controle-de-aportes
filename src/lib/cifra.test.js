@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { aiContext, guessExpenseCategory, pageTip, parseAmount, parseIntent, planSplit, respond, watchList } from './cifra';
+import { aiContext, badges, guessExpenseCategory, pageTip, parseAmount, parseIntent, planSplit, respond, watchList } from './cifra';
 import { aporteCapacity } from './aporte';
 
 const bill = (name, half, value, left, due, status = 'aberta') => ({
@@ -36,8 +36,8 @@ const facts = {
   invested: 1081.3,
   buckets: [
     { id: 'c', name: 'Cofrinho', kind: 'normal', percentage: 45, balance: 224.09 },
-    { id: 't', name: 'Tesouro', kind: 'normal', percentage: 35, balance: 203.42 },
-    { id: 'f', name: 'FIIs e Ações', kind: 'stocks', percentage: 20, balance: 538.66 }
+    { id: 't', name: 'Tesouro', kind: 'normal', percentage: 35, balance: 203.42, share: 18.8, gain: 1 },
+    { id: 'f', name: 'FIIs e Ações', kind: 'stocks', percentage: 20, balance: 538.66, share: 49.8, gain: -23.82 }
   ],
   categories: [{ id: 'estudos', label: 'Estudos', value: 400, pct: 60 }]
 };
@@ -123,7 +123,7 @@ describe('watchList e pageTip', () => {
     expect(w.length).toBeLessThanOrEqual(4);
   });
   it('faixa do topo por tela', () => {
-    expect(pageTip('inicio', facts).text).toMatch(/135,46/);
+    expect(pageTip('inicio', facts).text).toMatch(/Pelo previsto, dezembro fecha em .*1.372,85, e falta aportar R\$\s?175,00 no Tesouro/);
     expect(pageTip('gastos', facts).text).toMatch(/Faltam R\$\s?500,00 em 2 contas, 1 atrasada/);
     expect(pageTip('simuladores', facts)).toBe(null);
   });
@@ -142,5 +142,26 @@ describe('outros', () => {
     expect(c.conta_corrente.previsto_fim_do_mes).toBe(-1372.85);
     expect(c.conta_corrente.da_para_aportar_ate).toBe(0);
     expect(c.contas_do_mes).toHaveLength(3);
+  });
+});
+
+describe('selos dos cards e explicações', () => {
+  it('mostra os selos da prévia v3 a partir dos números', () => {
+    const b = badges(facts);
+    expect(b.previsto.text).toBe('Cifra: por quê?');
+    expect(b.rendimento.text).toBe('Cifra: por que negativo?');
+    expect(b['aporte-mes'].text).toBe('Cifra: Tesouro fica para o próximo mês');
+    expect(b.f.text).toMatch(/49,8% da carteira, plano 20%/);
+    expect(b['conta-2026-12-FACULDADE-30'].text).toBe('Cifra: maior conta em aberto');
+    expect(b.t).toBeUndefined();
+  });
+  it('cada selo tem resposta pronta (sem IA)', () => {
+    for (const x of Object.values(badges(facts))) expect(respond(parseIntent(x.ask, facts), facts)).not.toBe(null);
+  });
+  it('explica rendimento negativo e carteira fora do plano', () => {
+    expect(respond(parseIntent('por que o rendimento está negativo?', facts), facts).text).toMatch(/FIIs e Ações está em −R\$\s?23,82/);
+    const r = respond(parseIntent('por que FIIs e Ações está acima do plano?', facts), facts);
+    expect(r.glow).toBe('f');
+    expect(r.text).toMatch(/49,8% da carteira/);
   });
 });
