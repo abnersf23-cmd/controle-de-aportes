@@ -1,0 +1,32 @@
+// Configurações e gasto da IA da Cifra (guardados em settings 'cifra', que entra no backup;
+// a chave da API NÃO fica aqui: ela mora cifrada no processo principal do app desktop).
+export const CIFRA_KEY = 'cifra';
+// tetoUsd: o mesmo limite que o Abner pôs no painel da Anthropic (US$ 4/mês).
+export const CIFRA_DEFAULTS = { ia: false, tetoUsd: 4, faixa: true, uso: {} };
+// Folga para não estourar o teto com a próxima pergunta (uma pergunta grande custa ~US$ 0,10).
+export const NEXT_QUESTION_USD = 0.15;
+
+export const monthUsage = (settings, month) => ({ n: 0, usd: 0, input: 0, output: 0, ...(settings?.uso?.[month] || {}) });
+
+// Pode chamar a IA agora? Devolve { ok, reason }.
+export function canUseAI(settings, month) {
+  if (!settings?.ia) return { ok: false, reason: 'off' };
+  const used = monthUsage(settings, month);
+  const teto = Number(settings.tetoUsd) || 0;
+  if (teto > 0 && used.usd + NEXT_QUESTION_USD > teto) return { ok: false, reason: 'teto' };
+  return { ok: true };
+}
+
+// Soma uma pergunta ao gasto do mês. Guarda só os últimos 12 meses.
+export function addUsage(settings, month, usage = {}) {
+  const cur = monthUsage(settings, month);
+  const next = {
+    n: cur.n + 1,
+    usd: Math.round((cur.usd + Math.max(0, Number(usage.usd) || 0)) * 10000) / 10000,
+    input: cur.input + (Number(usage.input) || 0),
+    output: cur.output + (Number(usage.output) || 0)
+  };
+  const uso = { ...(settings?.uso || {}), [month]: next };
+  const keep = Object.keys(uso).sort().slice(-12);
+  return Object.fromEntries(keep.map(k => [k, uso[k]]));
+}

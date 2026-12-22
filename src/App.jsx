@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { useLiveQuery } from 'dexie-react-hooks';
 import {
   BarChart3,
+  Bot,
   Calculator,
   CalendarCheck,
   CalendarRange,
@@ -54,6 +55,13 @@ import { findAccount } from '@/lib/account';
 import { brl, bucketBalance, monthKey } from '@/lib/finance';
 import { investmentsOf } from '@/hooks/useInvestments';
 import CountUp from '@/components/ui/CountUp';
+import CifraDock from '@/components/cifra/CifraDock';
+import CifraStrip from '@/components/cifra/CifraStrip';
+import CifraWatch from '@/components/cifra/CifraWatch';
+import CifraConfig from '@/pages/CifraConfig';
+import useCifraFacts from '@/hooks/useCifra';
+import useSetting from '@/hooks/useSetting';
+import { CIFRA_DEFAULTS, CIFRA_KEY } from '@/lib/cifraUsage';
 
 // Todas as telas. O menu mostra só 5 seções (mais Configurações embaixo); as telas de uma
 // seção aparecem como abas no topo dela. Os endereços antigos (#evolucao, #saques...) continuam valendo.
@@ -75,6 +83,7 @@ const PAGES = [
   { id: 'plano', label: 'Plano de aporte', icon: PieChart, Component: PlanoAporte, keywords: 'divisão percentuais aporte mensal valor' },
   { id: 'backup', label: 'Backup', icon: Database, Component: Backup, keywords: 'exportar importar senha' },
   { id: 'aparencia', label: 'Aparência', icon: Palette, Component: Aparencia, keywords: 'tema claro escuro animações' },
+  { id: 'cifra', label: 'Cifra', icon: Bot, Component: CifraConfig, keywords: 'assistente ia inteligência artificial chave api teto agente cfo' },
   // #bucket/<id> é a página de um bucket (abre pela seção Investimentos).
   { id: 'bucket', label: 'Bucket', icon: Wallet, Component: Bucket }
 ];
@@ -106,8 +115,8 @@ const CONFIG = {
   label: 'Configurações',
   icon: Settings,
   go: 'gerenciar',
-  has: t => ['gerenciar', 'plano', 'backup', 'aparencia'].includes(t),
-  tabs: ['gerenciar', 'plano', 'backup', 'aparencia']
+  has: t => ['gerenciar', 'plano', 'backup', 'aparencia', 'cifra'].includes(t),
+  tabs: ['gerenciar', 'plano', 'backup', 'aparencia', 'cifra']
 };
 const MOBILE = SECTIONS;
 
@@ -157,6 +166,11 @@ export default function App() {
   const [tab, setTab] = useState(readTab);
   const [sub, setSub] = useState(() => readHash()[1]);
   const [search, setSearch] = useState(false);
+  // Cifra: números do app num objeto só, e pedidos vindos da faixa do topo para a barra.
+  const facts = useCifraFacts(data);
+  const [cifraSettings] = useSetting(CIFRA_KEY, CIFRA_DEFAULTS);
+  const [cifraRequest, setCifraRequest] = useState(null);
+  const askCifra = text => setCifraRequest({ text, id: Math.random().toString(36).slice(2) });
   const month = monthKey();
   const bills = useLiveQuery(async () => (await db.expenses.where('month').equals(month).first())?.items || [], [month]);
   useAutoBackup(!!onboarded);
@@ -302,6 +316,7 @@ export default function App() {
         <nav className="flex-1 space-y-1 overflow-y-auto" aria-label="Menu">
           {SECTIONS.map(x => navButton(x))}
         </nav>
+        <CifraWatch facts={facts} goTo={goTo} />
         <div className="space-y-1">
           {navButton(CONFIG)}
           <ThemeToggle />
@@ -325,7 +340,7 @@ export default function App() {
         </div>
       </header>
 
-      <main className="mx-auto max-w-6xl px-4 pb-28 pt-6 sm:px-6 lg:pb-10 lg:pt-8">
+      <main className="mx-auto max-w-6xl px-4 pb-44 pt-6 sm:px-6 lg:pb-28 lg:pt-8">
         {tab !== 'backup' && (
           <div className="print:hidden">
             <BackupBanner goTo={goTo} />
@@ -335,12 +350,14 @@ export default function App() {
           <MonthCloseBanner />
         </div>
         {sectionTabs && <SectionTabs items={sectionTabs} active={isActiveTab} goTo={goTo} />}
+        {cifraSettings?.faixa !== false && <CifraStrip tab={tab} facts={facts} onAsk={askCifra} />}
         {/* key: ao trocar de aba a página remonta e a animação de entrada (.page-enter) roda de novo. */}
         <div key={tab} className="page-enter">
           <Page data={data} goTo={goTo} />
         </div>
       </main>
       <CommandPalette open={search} onClose={() => setSearch(false)} items={searchItems} />
+      <CifraDock facts={facts} tab={tab} goTo={goTo} request={cifraRequest} />
 
       {/* Barra inferior (celular) */}
       <nav className="fixed inset-x-0 bottom-0 z-30 print:hidden grid grid-cols-6 border-t border-line bg-surface/95 backdrop-blur lg:hidden" aria-label="Menu">
