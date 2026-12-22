@@ -43,14 +43,12 @@ describe('cifraAI (processo principal)', () => {
     expect(replyText({ stop_reason: 'refusal', content: [] })).toMatch(/Não consigo/);
   });
   it('chama a API com o modelo, raciocínio adaptativo e fallback', async () => {
-    const create = vi
-      .fn()
-      .mockResolvedValue({
-        model: MODEL,
-        stop_reason: 'end_turn',
-        content: [{ type: 'text', text: 'Resposta' }],
-        usage: { input_tokens: 10, output_tokens: 5 }
-      });
+    const create = vi.fn().mockResolvedValue({
+      model: MODEL,
+      stop_reason: 'end_turn',
+      content: [{ type: 'text', text: 'Resposta' }],
+      usage: { input_tokens: 10, output_tokens: 5 }
+    });
     const res = await ask({ body: { question: 'oi?', context: {} }, client: { beta: { messages: { create } } } });
     expect(res.text).toBe('Resposta');
     const args = create.mock.calls[0][0];
