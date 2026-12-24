@@ -3,6 +3,7 @@ import { ChevronLeft, ChevronRight, Printer } from 'lucide-react';
 import { Empty, PageHeader } from '@/components/ui/Bits';
 import useExpenses from '@/hooks/useExpenses';
 import useSetting from '@/hooks/useSetting';
+import useListTools from '@/components/ui/ListTools';
 import { applyFixed } from '@/db/expenses';
 import { learnedCategories } from '@/lib/categories';
 import { monthClosing } from '@/lib/closing';
@@ -28,6 +29,12 @@ export default function Fechamento({ data }) {
     const expenses = [...sheets.filter(r => r.month !== month), ...(filled ? [{ ...filled, month }] : [])];
     return monthClosing({ month, expenses, learned: learnedCategories(sheets), budgets, buckets, records, extras, withdrawals, stocks, monthly: plan.monthly });
   }, [loading, budgets, plan, sheets, fixed, month, buckets, records, extras, withdrawals, stocks]);
+  const wList = useListTools(c?.withdrawals || [], {
+    getDate: w => w.date,
+    getText: w => `${w.bucket_name || ''} ${w.note || ''}`,
+    label: 'saques',
+    periods: false
+  });
   if (!c) return null;
 
   const { sheet, patrimony: p } = c;
@@ -208,8 +215,9 @@ export default function Fechamento({ data }) {
           {c.withdrawals.length > 0 && (
             <section className="card p-5">
               <h2 className="mb-3 font-bold">Saques e gastos tirados dos investimentos</h2>
+              {c.withdrawals.length > 10 && <div className="mb-3">{wList.controls}</div>}
               <ul className="space-y-1 text-sm">
-                {c.withdrawals.map(w => (
+                {wList.info.items.map(w => (
                   <li key={w.id} className="flex justify-between gap-2">
                     <span className="text-muted">
                       {dateLabel(w.date)} · {w.bucket_name}
@@ -219,6 +227,7 @@ export default function Fechamento({ data }) {
                   </li>
                 ))}
               </ul>
+              {wList.pager}
             </section>
           )}
         </>

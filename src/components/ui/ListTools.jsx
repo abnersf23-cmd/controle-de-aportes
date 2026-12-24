@@ -12,7 +12,8 @@ const SIZES = [10, 25, 50];
 const chip = on =>
   `min-h-[34px] rounded-full border px-3 text-xs font-semibold transition ${on ? 'border-accent bg-accent/10 text-accent' : 'border-line text-muted hover:text-ink'}`;
 
-export default function useListTools(items, { types = [], getDate, getText, getType = () => 'tudo', size = 10, label = 'lista' }) {
+// `periods: false` esconde o seletor de período (para páginas que já têm o próprio).
+export default function useListTools(items, { types = [], getDate, getText, getType = () => 'tudo', size = 10, label = 'lista', periods = true }) {
   const [query, setQuery] = useState('');
   const [type, setType] = useState('tudo');
   const [period, setPeriod] = useState('tudo');
@@ -42,13 +43,15 @@ export default function useListTools(items, { types = [], getDate, getText, getT
             className="field py-1.5 pl-8 text-sm"
           />
         </label>
-        <select value={period} onChange={e => reset(setPeriod)(e.target.value)} className="field w-auto py-1.5 text-sm" aria-label="Período">
-          {PERIODS.map(p => (
-            <option key={p.value} value={p.value}>
-              {p.label}
-            </option>
-          ))}
-        </select>
+        {periods && (
+          <select value={period} onChange={e => reset(setPeriod)(e.target.value)} className="field w-auto py-1.5 text-sm" aria-label="Período">
+            {PERIODS.map(p => (
+              <option key={p.value} value={p.value}>
+                {p.label}
+              </option>
+            ))}
+          </select>
+        )}
         <select value={perPage} onChange={e => reset(setPerPage)(Number(e.target.value))} className="field w-auto py-1.5 text-sm" aria-label="Itens por página">
           {SIZES.map(s => (
             <option key={s} value={s}>

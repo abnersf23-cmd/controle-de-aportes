@@ -4,6 +4,7 @@ import { Empty, PageHeader, Segmented, Stat } from '@/components/ui/Bits';
 import downloadCsv from '@/lib/csv';
 import { addMonths, today, toDateKey } from '@/lib/dates';
 import useInvestments from '@/hooks/useInvestments';
+import useListTools from '@/components/ui/ListTools';
 import { allocationDate, brl, usd, dateLabel, monthLabel, totalBalance, round, withdrawalBrl } from '@/lib/finance';
 
 const typeMeta = {
@@ -103,6 +104,15 @@ export default function Relatorio({ data }) {
     } else list = all.filter(t => (t.date || '').slice(0, 7) === ref.slice(0, 7));
     return list.sort((a, b) => String(b.date).localeCompare(String(a.date)));
   }, [all, period, ref]);
+
+  const list = useListTools(filtered, {
+    types: Object.entries(typeMeta).map(([value, m]) => ({ value, label: m.label })),
+    getDate: t => t.date,
+    getText: t => `${t.name} ${t.note || ''}`,
+    getType: t => t.type,
+    label: 'lançamentos',
+    periods: false
+  });
 
   // Aportes estão sempre em R$; saques em bucket de dólar estão em US$.
   const toBrl = t => (t.type === 'aporte' || t.type === 'venda' ? t.amount : withdrawalBrl(t));
@@ -242,11 +252,13 @@ export default function Relatorio({ data }) {
       <p className="text-sm font-medium text-muted">
         {filtered.length} lançamento{filtered.length !== 1 ? 's' : ''} no período
       </p>
+      {filtered.length > 0 && list.controls}
       {!filtered.length ? (
         <Empty>Nenhum lançamento neste período.</Empty>
       ) : (
         <section className="card divide-y divide-line px-2 py-1">
-          {filtered.map(t => {
+          {!list.info.items.length && <p className="p-4 text-center text-sm text-muted">Nada encontrado com essa busca.</p>}
+          {list.info.items.map(t => {
             const meta = typeMeta[t.type],
               Icon = meta.icon,
               dollarOut = t.type !== 'aporte' && t.dollar_rate != null;
@@ -273,6 +285,7 @@ export default function Relatorio({ data }) {
           })}
         </section>
       )}
+      {filtered.length > 0 && list.pager}
     </div>
   );
 }

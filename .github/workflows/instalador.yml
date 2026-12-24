@@ -1,20 +1,33 @@
 # Gera o instalador do app desktop para Windows (.exe) num computador Windows do GitHub.
-# Onde baixar: aba "Actions" > "Instalador Windows" > execução > seção "Artifacts".
+#
+# - Em pull request: só confere que o instalador é gerado (fica em "Artifacts" da execução).
+# - Em cada merge na main (ou pelo botão "Run workflow" na main): gera a versão 1.1.<número da
+#   execução> e publica como Release do GitHub. O app instalado procura essa Release sozinho,
+#   baixa e avisa "Versão nova pronta"; instala só quando você clicar, depois do backup.
 name: Instalador Windows
 
 on:
   workflow_dispatch: # botão "Run workflow" na aba Actions
   push:
-    tags: ['v*'] # ex.: git tag v1.1.0 && git push --tags
+    branches: [main]
+    tags: ['v*']
   pull_request:
     paths: ['electron/**', 'build/**', 'package.json', 'package-lock.json', '.github/workflows/instalador.yml']
 
 permissions:
   contents: read
 
+concurrency:
+  group: instalador-${{ github.ref }}
+  cancel-in-progress: false
+
 jobs:
   windows:
     runs-on: windows-latest
+    permissions:
+      contents: write # para criar a Release com o instalador (só usado fora de PR)
+    env:
+      PUBLICAR: ${{ github.event_name != 'pull_request' && (github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/v')) }}
     steps:
       - name: Baixar o código
         uses: actions/checkout@v4
@@ -31,8 +44,19 @@ jobs:
       - name: Rodar os testes
         run: npm test
 
-      - name: Gerar o instalador
+      - name: Definir o número da versão
+        if: env.PUBLICAR == 'true' && github.ref == 'refs/heads/main'
+        run: npm version "1.1.${{ github.run_number }}" --no-git-tag-version
+
+      - name: Gerar o instalador (sem publicar)
+        if: env.PUBLICAR != 'true'
         run: npm run dist:win
+
+      - name: Gerar e publicar a versão nova
+        if: env.PUBLICAR == 'true'
+        run: npm run release:win
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
       - name: Guardar o instalador
         uses: actions/upload-artifact@v4

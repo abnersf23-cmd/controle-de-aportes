@@ -14,7 +14,8 @@
     "format": "prettier --write .",
     "format:check": "prettier --check .",
     "desktop": "vite build && electron .",
-    "dist:win": "vite build && electron-builder --win nsis --publish never"
+    "dist:win": "vite build && electron-builder --win nsis --publish never",
+    "release:win": "vite build && electron-builder --win nsis --publish always"
   },
   "devDependencies": {
     "@eslint/js": "^9.39.5",
@@ -77,12 +78,21 @@
       "createStartMenuShortcut": true,
       "shortcutName": "Controle de Aportes",
       "deleteAppDataOnUninstall": false
-    }
+    },
+    "publish": [
+      {
+        "provider": "github",
+        "owner": "abnersf23-cmd",
+        "repo": "controle-de-aportes",
+        "releaseType": "release"
+      }
+    ]
   },
   "overrides": {
     "minimatch@>=7.0.0 <11.0.1": "^11.0.5"
   },
   "dependencies": {
-    "@anthropic-ai/sdk": "^1.24.0"
+    "@anthropic-ai/sdk": "^1.24.0",
+    "electron-updater": "^6.8.11"
   }
 }
