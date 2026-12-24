@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { Field } from '@/components/ui/Bits';
 import { today } from '@/lib/dates';
 import { DAY_COUNTS, dayCount, effectiveRate, pct } from '@/lib/finance';
+import { TAX_MODES, taxMode } from '@/lib/tax';
 
 const typeLabels = { selic: 'Taxa Selic (% a.a.)', cdi: 'Taxa CDI (% a.a.)', fed: 'Taxa Fed Funds (% a.a.)', custom: 'Taxa de referência (% a.a.)' };
 const ICONS = ['💵', '🏛️', '💲', '📈', '🐷', '🏦', '💰', '🪙', '🏠', '🎯', '📊', '💎'];
@@ -20,7 +21,8 @@ export default function BucketForm({ bucket, onSave, onCancel, allowPercentage =
           base_rate: bucket.base_rate ?? '',
           management_fee: bucket.management_fee ?? 0.4,
           cdi_percentage: bucket.cdi_percentage ?? 100,
-          day_count: bucket.day_count || ''
+          day_count: bucket.day_count || '',
+          tax: bucket.tax || ''
         }
       : {
           name: '',
@@ -33,6 +35,7 @@ export default function BucketForm({ bucket, onSave, onCancel, allowPercentage =
           management_fee: 0.4,
           cdi_percentage: 100,
           day_count: '',
+          tax: '',
           start_date: today(),
           current_dollar_rate: ''
         }
@@ -120,6 +123,16 @@ export default function BucketForm({ bucket, onSave, onCancel, allowPercentage =
             <select value={form.day_count} onChange={e => set('day_count', e.target.value)} className="field">
               <option value="">Automático: {DAY_COUNTS[dayCount({ rate_type: form.rate_type })]}</option>
               {Object.entries(DAY_COUNTS).map(([value, label]) => (
+                <option key={value} value={value}>
+                  {label}
+                </option>
+              ))}
+            </select>
+          </Field>
+          <Field label="Imposto no resgate" className="sm:col-span-2" hint="Usado no rendimento líquido da página do bucket.">
+            <select value={form.tax} onChange={e => set('tax', e.target.value)} className="field">
+              <option value="">Automático: {TAX_MODES[taxMode({ rate_type: form.rate_type, kind: bucket?.kind, day_count: form.day_count })]}</option>
+              {Object.entries(TAX_MODES).map(([value, label]) => (
                 <option key={value} value={value}>
                   {label}
                 </option>

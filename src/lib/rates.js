@@ -18,14 +18,51 @@ export function parseSgs(json) {
   return { value: round(value), date: `${m[3]}-${m[2]}-${m[1]}` };
 }
 
+// Série inteira (ex.: IPCA de cada mês, série 433): [{ date: 'AAAA-MM-DD', value }].
+export const IPCA_MONTHLY = 433;
+export function parseSgsList(json) {
+  if (!Array.isArray(json)) throw new Error('Resposta inesperada do Banco Central.');
+  return json
+    .map(p => {
+      const m = /^(\d{2})\/(\d{2})\/(\d{4})$/.exec(String(p?.data || ''));
+      const value = Number(String(p?.valor ?? '').replace(',', '.'));
+      return m && p.valor !== '' && Number.isFinite(value) ? { date: `${m[3]}-${m[2]}-${m[1]}`, value } : null;
+    })
+    .filter(Boolean);
+}
+
 // Mais de 12 horas desde a última busca: hora de buscar de novo.
 export const ratesStale = (saved, now = Date.now()) => saved?.fetched_at == null || now - saved.fetched_at > 12 * 3600 * 1000;
 
 // Buckets cuja taxa base está diferente da taxa oficial: Tesouro Selic usa a Selic, CDI usa o CDI.
-export function rateSuggestions(buckets = [], rates) {
+// `balances` (opcional): { [id do bucket]: saldo }, para estimar quanto a taxa velha muda por mês.
+// `rate_follows` (opcional no bucket): bucket "custom" que na prática segue o CDI ou a Selic
+// (ex.: conta que rende 100% do CDI) também entra na conferência.
+export function rateSuggestions(buckets = [], rates, { balances = {}, now = new Date() } = {}) {
   if (!rates) return [];
   const source = { selic: rates.selic, cdi: rates.cdi };
+  const typeOf = b => (source[b.rate_type] ? b.rate_type : source[b.rate_follows] ? b.rate_follows : null);
   return buckets
-    .filter(b => source[b.rate_type]?.value != null && round(Number(b.base_rate) || 0) !== source[b.rate_type].value)
-    .map(b => ({ bucket: b, from: Number(b.base_rate) || 0, to: source[b.rate_type].value, date: source[b.rate_type].date, label: SERIES[b.rate_type].label }));
+    .filter(b => {
+      const t = typeOf(b);
+      return t && source[t]?.value != null && round(Number(b.base_rate) || 0) !== source[t].value;
+    })
+    .map(b => {
+      const t = typeOf(b);
+      const from = Number(b.base_rate) || 0;
+      const to = source[t].value;
+      const pctOfBase = b.rate_type === 'cdi' ? (Number(b.cdi_percentage) || 100) / 100 : 1;
+      const balance = Number(balances[b.id]) || 0;
+      const since = b.rate_updated_date ? Math.max(0, Math.round((now - new Date(`${b.rate_updated_date}T00:00:00`)) / 86400000)) : null;
+      return {
+        bucket: b,
+        from,
+        to,
+        date: source[t].date,
+        label: SERIES[t].label,
+        days: since,
+        // Diferença aproximada no saldo por mês, se a taxa velha continuar cadastrada.
+        monthly: round((balance * (to - from) * pctOfBase) / 100 / 12)
+      };
+    });
 }

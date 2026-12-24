@@ -183,7 +183,7 @@ export const dayCount = (bucket = {}) => bucket.day_count || (bucket.rate_type =
 // Devolve growth(data, valor) = quanto 1 real lançado nessa data vale em `end`.
 //  - aporte em fim de semana ou feriado só começa a render no próximo dia útil;
 //  - saque em fim de semana ou feriado sai ANTES do crédito do próximo dia útil (não leva rendimento).
-function growthFor(bucket, start, end) {
+export function growthFor(bucket, start, end) {
   const history = rateHistory(bucket);
   const business = dayCount(bucket) === 'business';
   const perYear = business ? 252 : 365;

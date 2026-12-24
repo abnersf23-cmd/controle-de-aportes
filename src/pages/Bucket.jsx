@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import { useLiveQuery } from 'dexie-react-hooks';
-import { ArrowLeft, Check, DollarSign, Pencil, Plus, RefreshCw, TrendingDown, Undo2 } from 'lucide-react';
+import { ArrowLeft, Check, DollarSign, Pencil, Plus, RefreshCw, Scale, TrendingDown, Undo2 } from 'lucide-react';
 import { db } from '@/db/database';
 import Modal from '@/components/ui/Modal';
 import { Empty } from '@/components/ui/Bits';
@@ -11,11 +11,20 @@ import ExtraForm from '@/components/forms/ExtraForm';
 import RateForm from '@/components/forms/RateForm';
 import DollarRateForm from '@/components/forms/DollarRateForm';
 import WithdrawalForm from '@/components/forms/WithdrawalForm';
+import NetYieldCard from '@/components/rendimento/NetYieldCard';
+import QuickMoveForm from '@/components/rendimento/QuickMoveForm';
+import useQuickMove from '@/components/rendimento/useQuickMove';
+import BankCheckForm from '@/components/rendimento/BankCheckForm';
+import BondForm from '@/components/rendimento/BondForm';
+import useMarketRates from '@/hooks/useMarketRates';
+import { adjustmentFor, lastCheck, withCheck } from '@/lib/bankCheck';
+import { markToMarket } from '@/lib/bond';
+import { netPosition, realGain } from '@/lib/tax';
 import useSetting from '@/hooks/useSetting';
 import { withdrawalCategories } from '@/lib/withdrawalCategories';
 import { PLAN_DEFAULTS, contributionPlan } from '@/lib/plan';
 import { SNAPSHOT_KEY, buildTimeline, computedBalances, contributionEvents, monthRange, timelineSummary, trimEmptyStart } from '@/lib/history';
-import { brl, bucketBalance, dateLabel, daysSince, effectiveRate, monthKey, monthLabel, pct, usd } from '@/lib/finance';
+import { brl, bucketBalance, bucketContributions, dateLabel, daysSince, effectiveRate, monthKey, monthLabel, pct, usd } from '@/lib/finance';
 
 const typeCls = {
   mensal: 'bg-good/10 text-good',
@@ -27,7 +36,10 @@ const titles = {
   withdraw: 'Registrar saque ou gasto',
   rate: 'Atualizar taxa',
   dollar: 'Atualizar cotação do dólar',
-  edit: 'Editar bucket'
+  edit: 'Editar bucket',
+  bank: 'Conferir com o banco',
+  quick: 'Lançar aporte ou saque',
+  bond: 'Título do Tesouro: venda antecipada'
 };
 
 // O id do bucket vem do endereço: #bucket/<id>. Ouve o hashchange para trocar de bucket sem recarregar.
@@ -53,6 +65,8 @@ export default function Bucket({ data, goTo }) {
   const [plan] = useSetting('contributionPlan', PLAN_DEFAULTS);
   const snapshots = useLiveQuery(async () => (await db.settings.get(SNAPSHOT_KEY))?.value || {}, []);
   const [modal, setModal] = useState(null);
+  const market = useMarketRates();
+  const quick = useQuickMove(data);
   const close = () => setModal(null);
   const done = async (fn, msg, opts) => {
     if (await run(fn, msg, opts)) close();
@@ -81,6 +95,16 @@ export default function Bucket({ data, goTo }) {
 
   const isDollar = bucket.rate_type === 'fed';
   const bal = bucketBalance(bucket, records, extras, withdrawals);
+  const contribs = bucketContributions(bucket.id, records, extras, withdrawals);
+  const position = netPosition(bucket, contribs);
+  const rates = market.rates || {};
+  const real = position.lots.length ? realGain(position, { monthly: rates.ipcaMonthly || [], ipca12m: rates.ipca?.value || 0 }) : null;
+  const isTreasury = (bucket.category || '') === 'Tesouro Direto';
+  let mtm = isTreasury ? markToMarket(bucket.bond, position.gross) : null;
+  if (mtm) mtm = { ...mtm, net: netPosition(bucket, contribs, new Date(), { priceFactor: mtm.factor }).net };
+  const showNet = position.mode !== 'none' && position.gross > 0;
+  const check = lastCheck(bucket);
+  const checkAge = check ? daysSince(check.date) : null;
   const summary = timelineSummary(points);
   const month = monthKey();
   const row = plan ? contributionPlan([bucket], { records, extras, stocks }, month, plan.monthly).rows[0] : null;
@@ -107,6 +131,11 @@ export default function Bucket({ data, goTo }) {
                 <h1 className="inline font-medium text-ink">{bucket.name}</h1> · {pct(effectiveRate(bucket))} a.a. · taxa de{' '}
                 {dateLabel(bucket.rate_updated_date)}
               </span>
+              <span className="text-xs text-faint">
+                {check
+                  ? `Conferido com o banco em ${dateLabel(check.date)}${check.status === 'ok' ? ' · bateu' : ` · diferença de ${brl(check.diff)}`}${checkAge > 30 ? ' · confira de novo' : ''}`
+                  : 'Ainda não conferido com o banco'}
+              </span>
               <span className="num text-[40px] font-extrabold leading-none">{isDollar ? usd(bal.usdBalance) : brl(bal.balance)}</span>
               {isDollar && (
                 <span className="text-[13px] text-muted">
@@ -116,12 +145,17 @@ export default function Bucket({ data, goTo }) {
               )}
             </div>
             <div className="flex flex-wrap items-center gap-2">
-              <button onClick={() => setModal('extra')} className="btn-primary min-h-[44px] px-[18px]">
-                <Plus size={16} /> Aporte avulso
+              <button onClick={() => setModal(isDollar ? 'extra' : 'quick-aporte')} className="btn-primary min-h-[44px] px-[18px]">
+                <Plus size={16} /> Aporte
               </button>
-              <button onClick={() => setModal('withdraw')} className="btn-secondary" title="Registrar saque ou gasto">
+              <button onClick={() => setModal(isDollar ? 'withdraw' : 'quick-saque')} className="btn-secondary" title="Registrar saque ou gasto">
                 <TrendingDown size={16} /> Saque
               </button>
+              {!isDollar && (
+                <button onClick={() => setModal('bank')} className="btn-secondary" title="Conferir o saldo com o extrato do banco">
+                  <Scale size={16} /> Conferir com o banco
+                </button>
+              )}
               <button onClick={() => setModal('rate')} className="btn-ghost" aria-label="Atualizar taxa" title="Atualizar taxa">
                 <RefreshCw size={16} />
               </button>
@@ -202,6 +236,10 @@ export default function Bucket({ data, goTo }) {
         </section>
       </div>
 
+      {(showNet || isTreasury) && (
+        <NetYieldCard position={position} real={real} market={mtm} bond={isTreasury ? bucket.bond || null : undefined} onBond={() => setModal('bond')} />
+      )}
+
       <section className="space-y-3">
         <h3 className="font-bold">Lançamentos</h3>
         {!grouped.length && <Empty>Nenhum lançamento ainda neste bucket.</Empty>}
@@ -218,10 +256,23 @@ export default function Bucket({ data, goTo }) {
                       {e.note ? ` · ${e.note}` : ''}
                     </span>
                   </div>
-                  <strong className={e.amount >= 0 ? 'text-good' : 'text-bad'}>
-                    {e.amount >= 0 ? '+' : ''}
-                    {brl(e.amount)}
-                  </strong>
+                  <span className="flex items-center gap-1">
+                    <strong className={e.amount >= 0 ? 'text-good' : 'text-bad'}>
+                      {e.amount >= 0 ? '+' : ''}
+                      {brl(e.amount)}
+                    </strong>
+                    {(e.ref?.id || (e.ref?.table === 'records' && e.ref.month === month)) && (
+                      <button
+                        type="button"
+                        onClick={() => quick.remove(e)}
+                        className="btn-ghost px-2 py-1 text-xs"
+                        title="Apagar este lançamento (dá para desfazer em seguida)"
+                        aria-label={`Desfazer lançamento de ${brl(Math.abs(e.amount))} em ${e.type === 'mensal' ? monthLabel(e.month) : dateLabel(e.date)}`}
+                      >
+                        <Undo2 size={14} /> Desfazer
+                      </button>
+                    )}
+                  </span>
                 </li>
               ))}
             </ul>
@@ -229,7 +280,7 @@ export default function Bucket({ data, goTo }) {
         ))}
       </section>
 
-      <Modal open={!!modal} title={titles[modal]} subtitle={bucket.name} onClose={close} wide={modal === 'edit'}>
+      <Modal open={!!modal} title={titles[String(modal).startsWith('quick') ? 'quick' : modal]} subtitle={bucket.name} onClose={close} wide={modal === 'edit'}>
         {modal === 'extra' && (
           <ExtraForm
             bucket={bucket}
@@ -250,6 +301,42 @@ export default function Bucket({ data, goTo }) {
             onCancel={close}
             onSave={f => done(() => data.addWithdrawal(f), 'Saque/gasto registrado.')}
           />
+        )}
+        {String(modal).startsWith('quick') && (
+          <QuickMoveForm
+            bucket={bucket}
+            balance={bal.balance}
+            initial={modal === 'quick-saque' ? 'saque' : 'aporte'}
+            categories={withdrawalCategories(withdrawals)}
+            onCancel={close}
+            onSave={async f => {
+              if (await quick.save(f, bucket.name)) close();
+            }}
+          />
+        )}
+        {modal === 'bank' && (
+          <BankCheckForm
+            bucket={bucket}
+            history={bucket.bank_checks || []}
+            balanceAt={date => bucketBalance(bucket, records, extras, withdrawals, date).balance}
+            onCancel={close}
+            onSave={c =>
+              done(
+                async () => {
+                  const adj = c.adjust ? adjustmentFor(bucket, c, c.date) : null;
+                  if (adj?.type === 'extra') await data.addExtraContribution(adj.record);
+                  if (adj?.type === 'withdrawal') await data.addWithdrawal(adj.record);
+                  await data.updateBucket(bucket.id, {
+                    bank_checks: withCheck(bucket, { date: c.date, bank: c.bank, app: c.app, diff: c.diff, status: c.status, adjusted: !!adj })
+                  });
+                },
+                c.adjust ? 'Conferido e ajustado: o app agora bate com o banco.' : 'Conferência registrada.'
+              )
+            }
+          />
+        )}
+        {modal === 'bond' && (
+          <BondForm bucket={bucket} onCancel={close} onSave={f => done(() => data.updateBucket(bucket.id, { bond: f }), 'Dados do título salvos.')} />
         )}
         {modal === 'rate' && <RateForm bucket={bucket} onCancel={close} onSave={f => done(() => data.updateRate(bucket.id, f), 'Taxa atualizada.')} />}
         {modal === 'dollar' && (
@@ -277,7 +364,8 @@ export default function Bucket({ data, goTo }) {
                     base_rate: Number(f.base_rate),
                     management_fee: Number(f.management_fee),
                     cdi_percentage: Number(f.cdi_percentage),
-                    day_count: f.day_count || ''
+                    day_count: f.day_count || '',
+                    tax: f.tax || ''
                   }),
                 'Bucket atualizado.'
               )

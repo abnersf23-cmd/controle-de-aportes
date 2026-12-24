@@ -128,7 +128,8 @@ export default function Gerenciar({ data }) {
                     base_rate: Number(f.base_rate),
                     management_fee: Number(f.management_fee),
                     cdi_percentage: Number(f.cdi_percentage),
-                    day_count: f.day_count || ''
+                    day_count: f.day_count || '',
+                    tax: f.tax || ''
                   }),
                 'Bucket atualizado.'
               )

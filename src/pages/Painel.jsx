@@ -18,7 +18,7 @@ import { db } from '@/db/database';
 import { monthKey } from '@/lib/dates';
 import { PLAN_DEFAULTS, contributionPlan } from '@/lib/plan';
 import { MILESTONE_TARGETS, SNAPSHOT_KEY, buildTimeline, computedBalances, contributionEvents, monthRange, nextMilestone, trimEmptyStart } from '@/lib/history';
-import { brl, dateLabel, monthLabel, round } from '@/lib/finance';
+import { brl, bucketBalance, dateLabel, monthLabel, round } from '@/lib/finance';
 
 const RANGES = [
   { value: 3, label: '3 meses' },
@@ -98,7 +98,14 @@ export default function Painel({ data, goTo }) {
       </div>
       <CifraHere />
 
-      <RatesNotice market={market} buckets={buckets} updateRate={data.updateRate} />
+      <RatesNotice
+        market={market}
+        buckets={buckets}
+        updateRate={data.updateRate}
+        balances={Object.fromEntries(
+          buckets.filter(b => b.kind !== 'stocks').map(b => [b.id, bucketBalance(b, data.records, data.extras, data.withdrawals).balance])
+        )}
+      />
       <BudgetAlert assistant={assistant} goTo={goTo} />
 
       {/* Conta corrente + gasto rápido | calendário */}
