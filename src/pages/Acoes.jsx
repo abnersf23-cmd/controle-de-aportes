@@ -7,6 +7,8 @@ import { useConfirm } from '@/components/ui/Confirm';
 import StockTradeForm from '@/components/forms/StockTradeForm';
 import StockForm from '@/components/forms/StockForm';
 import { dividendYield } from '@/lib/stocks';
+import Pager from '@/components/ui/Pager';
+import { paginate } from '@/lib/account';
 import {
   brl,
   dateLabel,
@@ -36,6 +38,8 @@ function AssetCard({ stock, quote, onTrade, onEdit, onDeleteOp, onRemove }) {
   const next = months.find(m => m >= cur) ?? months[0];
   const ops = [...(stock.contributions || [])].sort((a, b) => String(b.date).localeCompare(String(a.date)));
   const [showOps, setShowOps] = useState(false);
+  const [opsPage, setOpsPage] = useState(1);
+  const opsInfo = paginate(ops, opsPage, 5);
   return (
     <article className="card lift group space-y-3 p-4 hover:border-[color:var(--c)]" style={{ '--c': `${stock.color}99` }}>
       <div className="flex items-start justify-between">
@@ -127,7 +131,7 @@ function AssetCard({ stock, quote, onTrade, onEdit, onDeleteOp, onRemove }) {
           </button>
           {showOps && (
             <div className="mt-2 space-y-1.5">
-              {ops.map(c => {
+              {opsInfo.items.map(c => {
                 const sold = c.kind === 'sell';
                 return (
                   <div key={c.id} className="flex items-center gap-2 rounded-lg bg-surface2 px-2.5 py-1.5 text-xs">
@@ -142,6 +146,7 @@ function AssetCard({ stock, quote, onTrade, onEdit, onDeleteOp, onRemove }) {
                   </div>
                 );
               })}
+              {opsInfo.pages > 1 && <Pager info={opsInfo} onPage={setOpsPage} label={`Páginas das operações de ${stock.ticker}`} prevLabel="‹" nextLabel="›" />}
             </div>
           )}
         </div>

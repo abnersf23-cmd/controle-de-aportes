@@ -14,6 +14,7 @@ import WithdrawalForm from '@/components/forms/WithdrawalForm';
 import NetYieldCard from '@/components/rendimento/NetYieldCard';
 import QuickMoveForm from '@/components/rendimento/QuickMoveForm';
 import useQuickMove from '@/components/rendimento/useQuickMove';
+import useListTools from '@/components/ui/ListTools';
 import BankCheckForm from '@/components/rendimento/BankCheckForm';
 import BondForm from '@/components/rendimento/BondForm';
 import useMarketRates from '@/hooks/useMarketRates';
@@ -83,6 +84,19 @@ export default function Bucket({ data, goTo }) {
     [bucket, months, computed, events, snapshots]
   );
 
+  const allEvents = useMemo(() => points.flatMap(p => p.events).reverse(), [points]);
+  const list = useListTools(allEvents, {
+    label: 'lançamentos',
+    types: [
+      { value: 'mensal', label: 'Aporte mensal' },
+      { value: 'avulso', label: 'Aporte avulso' },
+      { value: 'saque', label: 'Saque/gasto' }
+    ],
+    getDate: e => e.date,
+    getText: e => `${TYPE_LABEL[e.type]} ${e.note || ''} ${brl(Math.abs(e.amount))} ${Math.abs(e.amount).toFixed(2).replace('.', ',')}`,
+    getType: e => e.type
+  });
+
   if (!bucket)
     return (
       <div className="space-y-5">
@@ -110,15 +124,12 @@ export default function Bucket({ data, goTo }) {
   const row = plan ? contributionPlan([bucket], { records, extras, stocks }, month, plan.monthly).rows[0] : null;
   const marked = records.find(r => r.month === month)?.allocations.find(a => a.bucket_id === bucket.id);
   const dollarStale = isDollar ? daysSince(bucket.dollar_rate_updated_date) : null;
-  const grouped = points
-    .flatMap(p => p.events)
-    .reverse()
-    .reduce((list, e) => {
-      const g = list.find(x => x.month === e.month);
-      if (g) g.items.push(e);
-      else list.push({ month: e.month, items: [e] });
-      return list;
-    }, []);
+  const grouped = list.info.items.reduce((list, e) => {
+    const g = list.find(x => x.month === e.month);
+    if (g) g.items.push(e);
+    else list.push({ month: e.month, items: [e] });
+    return list;
+  }, []);
 
   return (
     <div className="space-y-5">
@@ -242,7 +253,9 @@ export default function Bucket({ data, goTo }) {
 
       <section className="space-y-3">
         <h3 className="font-bold">Lançamentos</h3>
-        {!grouped.length && <Empty>Nenhum lançamento ainda neste bucket.</Empty>}
+        {allEvents.length > 0 && list.controls}
+        {!allEvents.length && <Empty>Nenhum lançamento ainda neste bucket.</Empty>}
+        {allEvents.length > 0 && !grouped.length && <Empty>Nada encontrado com esse filtro.</Empty>}
         {grouped.map(g => (
           <article key={g.month} className="card p-4">
             <strong>{monthLabel(g.month)}</strong>
@@ -278,6 +291,7 @@ export default function Bucket({ data, goTo }) {
             </ul>
           </article>
         ))}
+        {allEvents.length > 0 && list.pager}
       </section>
 
       <Modal open={!!modal} title={titles[String(modal).startsWith('quick') ? 'quick' : modal]} subtitle={bucket.name} onClose={close} wide={modal === 'edit'}>
