@@ -14,7 +14,7 @@ const Row = ({ label, value, cls = '', hint }) => (
   </div>
 );
 
-export default function NetYieldCard({ position, real, market, bond, onBond }) {
+export default function NetYieldCard({ position, real, market, bond, onBond, selicBond = false }) {
   if (!position) return null;
   const p = position;
   const taxed = p.mode === 'regressive';
@@ -73,6 +73,15 @@ export default function NetYieldCard({ position, real, market, bond, onBond }) {
             {p.nextDrop.kind === 'iof' ? 'O IOF de um aporte zera' : `O IR de um aporte cai de ${pct(p.nextDrop.from)} para ${pct(p.nextDrop.to)}`} em{' '}
             <strong className="text-ink">{dateLabel(p.nextDrop.date)}</strong> ({p.nextDrop.inDays} {p.nextDrop.inDays === 1 ? 'dia' : 'dias'}). Se der para
             esperar, você paga {brl(p.nextDrop.saving)} a menos.
+          </span>
+        </p>
+      )}
+      {selicBond && (
+        <p className="tile mt-3 flex gap-2 text-[13px] text-muted">
+          <Landmark size={16} className="mt-0.5 shrink-0 text-info" />
+          <span>
+            No Tesouro Selic, vender antes do vencimento dá praticamente o mesmo valor do saldo (a diferença costuma ser de centavos). Não precisa cadastrar
+            nada.
           </span>
         </p>
       )}
