@@ -8,11 +8,16 @@ import { investmentsOf } from '@/hooks/useInvestments';
 import { learnedCategories, totalsByCategory } from '@/lib/categories';
 import { monthKey } from '@/lib/dates';
 import { PLAN_DEFAULTS, contributionPlan } from '@/lib/plan';
+import { bucketContributions } from '@/lib/finance';
+import { goalsPanel, portfolioNet } from '@/lib/goals';
+import { netPosition, realGain, taxMode } from '@/lib/tax';
+import { lastCheck } from '@/lib/bankCheck';
 
 export default function useCifraFacts(data) {
   const acc = useAccount(data);
   const assistant = useAssistant();
   const [plan] = useSetting('contributionPlan', PLAN_DEFAULTS);
+  const [market] = useSetting('marketRates', null);
   return useMemo(() => {
     if (acc.loading || assistant.loading || !plan) return null;
     const month = monthKey();
@@ -23,6 +28,35 @@ export default function useCifraFacts(data) {
     const item = id => inv.list.find(x => x.b.id === id);
     const share = id => (inv.total > 0 && item(id) ? Math.round((Math.max(0, item(id).value) / inv.total) * 1000) / 10 : null);
     const items = assistant.current?.items || [];
+    // Líquido, ganho real e conferência com o banco: as mesmas contas da página de cada bucket
+    // e do painel de metas (lib/tax, lib/goals, lib/bankCheck).
+    const rates = market || {};
+    const ipca12m = Number(rates.ipca?.value) || 0;
+    const port = portfolioNet(data);
+    const netItems = port.items.map(({ b, gross, net, tax }) => {
+      const fixed = b.kind !== 'stocks' && b.rate_type !== 'fed' && b.kind !== 'account';
+      const pos = fixed ? netPosition(b, bucketContributions(b.id, data.records, data.extras, data.withdrawals)) : null;
+      const real = pos?.lots?.length ? realGain(pos, { monthly: rates.ipcaMonthly || [], ipca12m }) : null;
+      return {
+        id: b.id,
+        name: b.name,
+        kind: b.kind,
+        mode: fixed ? taxMode(b) : 'none',
+        gross,
+        net,
+        tax,
+        iof: pos?.iof || 0,
+        ir: pos?.ir || 0,
+        gain: pos?.gain || 0,
+        netGain: pos?.netGain || 0,
+        nextDrop: pos?.nextDrop || null,
+        real: real?.real ?? null,
+        inflation: real?.inflation ?? null,
+        estimated: !!real?.estimated,
+        check: lastCheck(b)
+      };
+    });
+    const goalPanel = goalsPanel({ current: port.net, monthly, buckets, inflation: ipca12m, extra: (data.goals || []).map(g => g.target_amount) });
     return {
       month,
       today: acc.today,
@@ -46,7 +80,10 @@ export default function useCifraFacts(data) {
         gain: item(b.id)?.gain ?? 0,
         share: share(b.id)
       })),
-      categories: totalsByCategory(items, learnedCategories(assistant.records))
+      categories: totalsByCategory(items, learnedCategories(assistant.records)),
+      net: { gross: port.gross, net: port.net, tax: port.tax, items: netItems },
+      ipca12m,
+      goals: goalPanel
     };
-  }, [acc, assistant, plan, data]);
+  }, [acc, assistant, plan, market, data]);
 }

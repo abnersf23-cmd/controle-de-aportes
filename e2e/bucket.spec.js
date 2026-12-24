@@ -11,11 +11,11 @@ test('carteira: clicar no bucket abre a página dele, sem botão de aporte no ca
   await expect(page.getByRole('heading', { name: 'Caixa', level: 1 })).toBeVisible();
   await expect(page.getByText('Nenhum lançamento ainda neste bucket.')).toBeVisible();
 
-  // Aporte avulso feito pela página do bucket entra nos lançamentos e no saldo.
-  await page.getByRole('button', { name: 'Aporte avulso' }).click();
+  // Aporte avulso (botão "Aporte") feito pela página do bucket entra nos lançamentos e no saldo.
+  await page.getByRole('button', { name: 'Aporte', exact: true }).click();
   const dialog = page.getByRole('dialog');
   await dialog.getByLabel('Valor (R$)').fill('100');
-  await dialog.getByRole('button', { name: 'Adicionar aporte' }).click();
+  await dialog.getByRole('button', { name: 'Lançar aporte' }).click();
   await expect(dialog).toBeHidden();
   await expect(page.locator('article', { hasText: 'Aporte avulso' })).toContainText('+R$ 100,00');
   await expect(page.locator('.card', { hasText: 'Total aportado' })).toContainText('R$ 100,00');
@@ -101,9 +101,9 @@ test('"aportei" deixa corrigir o valor e o previsto x realizado conta o valor re
   // Um aporte avulso no mesmo mês também entra no realizado.
   await goTo(page, 'carteira/carteira');
   await page.getByRole('button', { name: 'Abrir Caixa' }).click();
-  await page.getByRole('button', { name: 'Aporte avulso' }).click();
+  await page.getByRole('button', { name: 'Aporte', exact: true }).click();
   await page.getByRole('dialog').getByLabel('Valor (R$)').fill('50');
-  await page.getByRole('dialog').getByRole('button', { name: 'Adicionar aporte' }).click();
+  await page.getByRole('dialog').getByRole('button', { name: 'Lançar aporte' }).click();
   await expect(page.locator('section', { hasText: 'Aporte de' })).toContainText('R$ 460,00');
 });
 

@@ -5,10 +5,10 @@ import { goTo, startFresh } from './helpers';
 async function fundCaixa(page) {
   await goTo(page, 'carteira/carteira');
   await page.getByRole('button', { name: 'Abrir Caixa' }).click();
-  await page.getByRole('button', { name: 'Aporte avulso' }).click();
+  await page.getByRole('button', { name: 'Aporte', exact: true }).click();
   const dialog = page.getByRole('dialog');
   await dialog.getByLabel('Valor (R$)').fill('200');
-  await dialog.getByRole('button', { name: 'Adicionar aporte' }).click();
+  await dialog.getByRole('button', { name: 'Lançar aporte' }).click();
   await expect(dialog).toBeHidden();
 }
 

@@ -64,11 +64,26 @@ export function contributionEvents({ buckets = [], records = [], extras = [], wi
     ...records.flatMap(r =>
       (r.allocations || [])
         .filter(a => fixed.has(a.bucket_id))
-        .map(a => ({ date: allocationDate(r, a), asset: a.bucket_id, name: a.bucket_name || nameOf(a.bucket_id), type: 'mensal', amount: num(a.amount) }))
+        .map(a => ({
+          date: allocationDate(r, a),
+          asset: a.bucket_id,
+          name: a.bucket_name || nameOf(a.bucket_id),
+          type: 'mensal',
+          amount: num(a.amount),
+          ref: { table: 'records', month: r.month }
+        }))
     ),
     ...extras
       .filter(e => fixed.has(e.bucket_id))
-      .map(e => ({ date: e.date, asset: e.bucket_id, name: e.bucket_name || nameOf(e.bucket_id), type: 'avulso', amount: num(e.amount), note: e.note || '' })),
+      .map(e => ({
+        date: e.date,
+        asset: e.bucket_id,
+        name: e.bucket_name || nameOf(e.bucket_id),
+        type: 'avulso',
+        amount: num(e.amount),
+        note: e.note || '',
+        ref: { table: 'extras', id: e.id }
+      })),
     ...withdrawals
       .filter(w => fixed.has(w.bucket_id))
       .map(w => ({
@@ -77,7 +92,8 @@ export function contributionEvents({ buckets = [], records = [], extras = [], wi
         name: w.bucket_name || nameOf(w.bucket_id),
         type: 'saque',
         amount: -num(withdrawalBrl(w)),
-        note: w.note || ''
+        note: w.note || '',
+        ref: { table: 'withdrawals', id: w.id }
       })),
     ...stocks.flatMap(s =>
       (s.contributions || []).map(c => ({

@@ -2,7 +2,7 @@
 // (db.settings 'marketRates'). Passa pelo proxy do Vite (vite.config.js), como as cotações.
 // Nada seu é enviado: só o código da série.
 import { db } from '@/db/database';
-import { SERIES, parseSgs } from '@/lib/rates';
+import { IPCA_MONTHLY, SERIES, parseSgs, parseSgsList } from '@/lib/rates';
 
 async function fetchSeries(code) {
   const res = await fetch(`/api/bcb/bcdata.sgs.${code}/dados/ultimos/1?formato=json`);
@@ -23,8 +23,16 @@ export async function fetchMarketRates() {
     })
   );
   const next = Object.fromEntries(entries);
+  // IPCA mês a mês dos últimos 24 meses: usado no ganho real. Se falhar, fica o último salvo.
+  try {
+    const res = await fetch(`/api/bcb/bcdata.sgs.${IPCA_MONTHLY}/dados/ultimos/24?formato=json`);
+    if (!res.ok) throw new Error();
+    next.ipcaMonthly = parseSgsList(await res.json());
+  } catch {
+    next.ipcaMonthly = saved.ipcaMonthly || [];
+  }
   const ok = entries.some(([key, v]) => v && v !== saved[key]);
-  if (!ok && !Object.values(next).some(Boolean)) throw new Error('Não consegui buscar as taxas do Banco Central. Confira a internet.');
+  if (!ok && !entries.some(([, v]) => v)) throw new Error('Não consegui buscar as taxas do Banco Central. Confira a internet.');
   // fetched_at só avança se pelo menos uma série veio nova; assim ele tenta de novo depois.
   const value = { ...next, fetched_at: ok ? Date.now() : saved.fetched_at || null };
   await db.settings.put({ key: 'marketRates', value });

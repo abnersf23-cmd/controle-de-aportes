@@ -5,6 +5,7 @@ import { Empty, PageHeader, Segmented, Stat } from '@/components/ui/Bits';
 import { useAction } from '@/components/ui/Toast';
 import CompositionCard from '@/components/charts/CompositionCard';
 import WithdrawalForm from '@/components/forms/WithdrawalForm';
+import useListTools from '@/components/ui/ListTools';
 import downloadCsv from '@/lib/csv';
 import { brl, usd, dateLabel, withdrawalBrl, monthKey } from '@/lib/finance';
 import { today } from '@/lib/dates';
@@ -35,7 +36,14 @@ export default function Saques({ data }) {
   const run = useAction();
   const [filter, setFilter] = useState('all');
   const [adding, setAdding] = useState(false);
-  const filtered = filter === 'all' ? withdrawals : withdrawals.filter(w => w.type === filter);
+  const byType = filter === 'all' ? withdrawals : withdrawals.filter(w => w.type === filter);
+  const sorted = [...byType].sort((a, b) => String(b.date).localeCompare(String(a.date)));
+  const list = useListTools(sorted, {
+    label: 'saques e gastos',
+    getDate: w => w.date,
+    getText: w => `${w.category || ''} ${w.note || ''} ${w.bucket_name || ''} ${num(w.amount)}`
+  });
+  const filtered = list.filtered;
   const totalBrl = filtered.reduce((s, w) => s + withdrawalBrl(w), 0);
   const monthBrl = withdrawals.filter(w => (w.date || '').slice(0, 7) === monthKey()).reduce((s, w) => s + withdrawalBrl(w), 0);
   const byCategory = Object.entries(
@@ -98,8 +106,9 @@ export default function Saques({ data }) {
               { value: 'saque', label: 'Saques' }
             ]}
           />
-          {!filtered.length && <Empty>Nenhum saque ou gasto registrado.</Empty>}
-          {filtered.map(w => {
+          {withdrawals.length > 0 && list.controls}
+          {!filtered.length && <Empty>{withdrawals.length ? 'Nada encontrado com esse filtro.' : 'Nenhum saque ou gasto registrado.'}</Empty>}
+          {list.info.items.map(w => {
             const d = w.dollar_rate != null,
               bucket = buckets.find(b => b.id === w.bucket_id),
               cat = w.category || 'outros';
@@ -136,6 +145,7 @@ export default function Saques({ data }) {
               </article>
             );
           })}
+          {list.pager}
         </div>
       </div>
       <Modal open={adding} title="Registrar saque ou gasto" onClose={() => setAdding(false)}>

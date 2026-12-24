@@ -30,6 +30,7 @@ import useAutoBackup from '@/hooks/useAutoBackup';
 import useMonthClose from '@/hooks/useMonthClose';
 import usePatrimonySnapshot from '@/hooks/usePatrimonySnapshot';
 import BackupBanner from '@/components/BackupBanner';
+import UpdateBanner from '@/components/UpdateBanner';
 import CommandPalette from '@/components/CommandPalette';
 import MonthCloseBanner from '@/components/MonthCloseBanner';
 import Inicio from '@/pages/Inicio';
@@ -348,6 +349,9 @@ export default function App() {
         </header>
 
         <main className="mx-auto max-w-6xl px-4 pb-44 pt-6 sm:px-6 lg:pb-28 lg:pt-8">
+          <div className="print:hidden">
+            <UpdateBanner />
+          </div>
           {tab !== 'backup' && (
             <div className="print:hidden">
               <BackupBanner goTo={goTo} />

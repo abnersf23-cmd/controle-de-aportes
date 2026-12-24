@@ -39,6 +39,15 @@ const parsePercent = text => {
   return m ? Number(m[1].replace(',', '.')) : null;
 };
 
+// "10 mil", "100k", "1 milhão", "500.000" → valor da meta.
+export function parseTarget(text) {
+  const t = nameKey(text);
+  const m = /(\d+(?:[.,]\d+)?)\s*(mil|k|milhao|milhoes|mi)\b/.exec(t);
+  if (m) return round(Number(m[1].replace(',', '.')) * (m[2] === 'mil' || m[2] === 'k' ? 1000 : 1e6));
+  if (/\bum milhao\b|\bmilhao\b/.test(t)) return 1e6;
+  return parseAmount(text);
+}
+
 // Acha um nome (conta, bucket) dentro da frase: nome inteiro, ou uma palavra dele com 4+ letras.
 function findByName(list, text, name = x => x.name) {
   const t = ` ${nameKey(text)} `;
@@ -126,6 +135,26 @@ export function parseIntent(input, facts = {}) {
     return { type: 'desbalanceio', bucketId: bucket?.id || null };
   }
 
+  // Líquido, ganho real, metas e conferência com o banco (respostas prontas, sem IA).
+  const netBuckets = (facts.net?.items || []).filter(x => x.kind !== 'account');
+  if (/(confer|bate|bater|batendo).*(banco|extrato)|(banco|extrato).*(confer|bate|bater)|conferencia/.test(t)) {
+    const b = findByName(netBuckets, text);
+    return { type: 'conferir', bucketId: b?.id || null };
+  }
+  if (/(ganho real|inflacao|ipca|rendi de verdade|de verdade|acima da inflacao|poder de compra)/.test(t)) {
+    const b = findByName(netBuckets, text);
+    return { type: 'real', bucketId: b?.id || null };
+  }
+  if (/(liquido|imposto|\bir\b|iof|se (eu )?(resgat|sac|tir)\w* tudo|quanto (eu )?(recebo|levo|fico) se (eu )?(sac|resgat|tir))/.test(t)) {
+    const b = findByName(netBuckets, text);
+    return { type: 'liquido', bucketId: b?.id || null };
+  }
+  if (
+    /(quando (eu )?(chego|vou chegar|atinjo|vou atingir|bato|vou bater|alcanco|vou ter)|\bmetas?\b|\bmilhao\b|\d+\s*(mil|k)\b)/.test(t) &&
+    !/(meta de aporte|plano)/.test(t)
+  )
+    return { type: 'metas', target: /\d|milhao/.test(t) ? parseTarget(text) : null };
+
   // Pergunta de opinião ou "e se..." complexo: a resposta pronta não basta, vai para a IA.
   if (
     /(vale a pena|compensa|devo |deveria|por que|porque|melhor (opcao|jeito|forma)|o que voce acha|me ajuda a|estrategia|se eu (cancel|cort|tir|vend|compr|parar|antecip|troc))/.test(
@@ -165,7 +194,7 @@ export function planSplit(buckets = [], monthly = 0, percentages = null) {
 const splitText = rows => rows.map(r => `${r.name} ${pctLabel(r.percentage)} = ${brl(r.amount)}${r.stays ? ' (fica na conta)' : ''}`).join(' · ');
 
 export const HELP_TEXT =
-  'Posso responder na hora, sem IA: saldo, quanto sobra no fim do mês, o que vence, quanto dá para aportar, "e se eu aportar 300?", como estão os aportes, patrimônio e onde você mais gasta. Também faço, sempre pedindo Confirmar antes: "gastei 20 no uber", "paguei a internet", "muda o plano para 600" e "muda o Tesouro para 40%". Para abrir uma tela: "abre gastos".';
+  'Posso responder na hora, sem IA: saldo, quanto sobra no fim do mês, o que vence, quanto dá para aportar, "e se eu aportar 300?", como estão os aportes, patrimônio, onde você mais gasta, quanto fica líquido se resgatar, ganho real acima da inflação, "quando chego em 10 mil?" e se a caixinha bate com o banco. Também faço, sempre pedindo Confirmar antes: "gastei 20 no uber", "paguei a internet", "muda o plano para 600" e "muda o Tesouro para 40%". Para abrir uma tela: "abre gastos".';
 
 // Monta a resposta pronta. Devolve { text, mood, action?, goTo? }.
 // `action` é uma proposta: { kind, label, details[], ...dados }; só grava no Confirmar.
@@ -278,9 +307,17 @@ export function respond(intent, f = {}) {
         glow: b.id
       };
     }
+    case 'liquido':
+      return netAnswer(intent, f);
+    case 'real':
+      return realAnswer(intent, f);
+    case 'metas':
+      return goalsAnswer(intent, f);
+    case 'conferir':
+      return checkAnswer(intent, f);
     case 'patrimonio':
       return {
-        text: `Investido hoje: ${brl(f.invested)}${f.hasAccount ? `, mais ${brl(f.balance)} na conta corrente` : ''}.`,
+        text: `Investido hoje: ${brl(f.invested)}${f.hasAccount ? `, mais ${brl(f.balance)} na conta corrente` : ''}.${f.net && f.net.tax > 0.004 ? ` Se resgatasse tudo hoje, sairiam ${brl(f.net.tax)} de IR e IOF: líquido ${brl(f.net.net)} no total.` : ''}`,
         mood: 'calma',
         goTo: 'investimentos'
       };
@@ -488,6 +525,32 @@ export function aiContext(f = {}, tab = '') {
       total: f.invested,
       buckets: (f.buckets || []).filter(b => b.kind !== 'account').map(b => ({ nome: b.name, saldo: b.balance, pct_no_plano: Number(b.percentage) || 0 }))
     },
+    se_resgatar_tudo_hoje: f.net
+      ? {
+          bruto: f.net.gross,
+          imposto_ir_iof: f.net.tax,
+          liquido: f.net.net,
+          por_investimento: (f.net.items || [])
+            .filter(x => x.kind !== 'account')
+            .map(x => ({
+              nome: x.name,
+              bruto: x.gross,
+              iof: x.iof,
+              ir: x.ir,
+              liquido: x.net,
+              ganho_real_apos_ipca: x.real,
+              proxima_queda_de_imposto: x.nextDrop
+            }))
+        }
+      : null,
+    ipca_12_meses: f.ipca12m || null,
+    metas: f.goals
+      ? {
+          taxa_liquida_aa: f.goals.netRate,
+          aporte_mensal: f.goals.monthly,
+          linhas: (f.goals.rows || []).map(r => ({ meta: r.target, falta: r.missing, atingida: r.reached, previsao: r.date ? toMonthKey(r.date) : null }))
+        }
+      : null,
     regras: { colchao_pct: f.keepPct, colchao_minimo: f.keepMin }
   };
 }
@@ -521,4 +584,104 @@ export function badges(f = {}) {
     out[big.key] = { text: 'Cifra: maior conta em aberto', ask: 'o que vence?' };
   }
   return out;
+}
+
+// ---- Líquido, ganho real, metas e conferência com o banco --------------------------------
+// Números de facts.net / facts.goals (useCifra), que vêm de lib/tax, lib/goals e lib/bankCheck.
+const toMonthKey = d => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
+const MONTH_SHORT = ['jan', 'fev', 'mar', 'abr', 'mai', 'jun', 'jul', 'ago', 'set', 'out', 'nov', 'dez'];
+const monthYear = d => (d ? `${MONTH_SHORT[d.getMonth()]}/${d.getFullYear()}` : '');
+const bigLabel = v => (v >= 1e6 ? `${String(v / 1e6).replace('.', ',')} milhão` : v >= 1000 ? `${String(v / 1000).replace('.', ',')} mil` : brl(v));
+const taxed = f => (f.net?.items || []).filter(x => x.mode !== 'none' && x.gross > 0.004);
+const pick = (intent, f) => (intent.bucketId ? (f.net?.items || []).find(x => x.id === intent.bucketId) : null);
+const dropText = d =>
+  d
+    ? ` ${d.kind === 'iof' ? 'O IOF zera' : `O IR cai de ${String(d.from).replace('.', ',')}% para ${String(d.to).replace('.', ',')}%`} em ${dayLabel(d.date)} (daqui a ${plural(d.inDays, 'dia', 'dias')}): esperar economiza ${brl(d.saving)}.`
+    : '';
+
+function netAnswer(intent, f) {
+  if (!f.net) return { text: 'Ainda estou carregando os investimentos.', mood: 'calma' };
+  const one = pick(intent, f);
+  if (one) {
+    if (one.mode === 'none') return { text: `${one.name} não tem IR cadastrado no resgate: líquido = bruto, ${brl(one.gross)}.`, mood: 'calma', glow: one.id };
+    if (one.mode === 'exempt') return { text: `${one.name} é isento de IR: se resgatar hoje, recebe ${brl(one.net)}.`, mood: 'calma', glow: one.id };
+    return {
+      text: `Se resgatar ${one.name} hoje: bruto ${brl(one.gross)}, IOF −${brl(one.iof)}, IR −${brl(one.ir)}, líquido ${brl(one.net)}. Rendimento líquido: ${brl(one.netGain)}.${dropText(one.nextDrop)}`,
+      mood: 'calma',
+      glow: one.id,
+      goTo: `bucket/${one.id}`
+    };
+  }
+  const list = taxed(f);
+  if (!list.length) return { text: `Nenhum investimento seu tem imposto no resgate. Patrimônio líquido: ${brl(f.net.net)}.`, mood: 'feliz' };
+  const drops = list.filter(x => x.nextDrop).sort((a, b) => a.nextDrop.inDays - b.nextDrop.inDays);
+  const parts = list.map(x => `${x.name} ${brl(x.net)}${x.iof + x.ir > 0.004 ? ` (−${brl(round(x.iof + x.ir))})` : ''}`).join(' · ');
+  return {
+    text: `Se resgatasse tudo hoje: bruto ${brl(f.net.gross)}, imposto −${brl(f.net.tax)}, líquido ${brl(f.net.net)}. Por investimento: ${parts}.${drops[0] ? ` No ${drops[0].name}:${dropText(drops[0].nextDrop)}` : ''}`,
+    mood: 'calma'
+  };
+}
+
+function realAnswer(intent, f) {
+  const list = (f.net?.items || []).filter(x => x.real != null);
+  if (!list.length) return { text: 'Ainda não há aportes em renda fixa para comparar com a inflação.', mood: 'calma' };
+  const one = pick(intent, f);
+  const ipca = f.ipca12m ? ` (IPCA dos últimos 12 meses: ${String(f.ipca12m).replace('.', ',')}%)` : '';
+  const est = (one ? one.estimated : list.some(x => x.estimated)) ? ' Os meses que o IBGE ainda não publicou usam a média dos últimos 12.' : '';
+  if (one && one.real != null)
+    return {
+      text: `${one.name}: rendeu ${brl(one.netGain)} líquido; a inflação no período foi ${brl(one.inflation)}. Ganho real: ${one.real >= 0 ? '' : '−'}${brl(Math.abs(one.real))}${ipca}.${est}`,
+      mood: one.real >= 0 ? 'feliz' : 'alerta',
+      glow: one.id
+    };
+  const real = round(list.reduce((s, x) => s + x.real, 0));
+  const infl = round(list.reduce((s, x) => s + x.inflation, 0));
+  const gain = round(list.reduce((s, x) => s + x.netGain, 0));
+  return {
+    text: `Na renda fixa você rendeu ${brl(gain)} líquido; só para acompanhar a inflação precisaria de ${brl(infl)}. Ganho real: ${real >= 0 ? '' : '−'}${brl(Math.abs(real))}${ipca}. ${list.map(x => `${x.name} ${x.real >= 0 ? '+' : '−'}${brl(Math.abs(x.real))}`).join(' · ')}.${est}`,
+    mood: real >= 0 ? 'feliz' : 'alerta'
+  };
+}
+
+function goalsAnswer(intent, f) {
+  const g = f.goals;
+  if (!g?.rows?.length) return { text: 'Ainda estou carregando as metas.', mood: 'calma' };
+  const now = f.net?.net ?? 0;
+  const row = intent.target ? g.rows.find(r => r.target === intent.target) || g.rows.find(r => r.target >= intent.target) : g.rows.find(r => !r.reached);
+  if (!row) return { text: `Você já passou de todas as metas do painel: ${brl(now)} líquidos. 🎉`, mood: 'feliz', goTo: 'carteira/metas' };
+  const label = bigLabel(row.target);
+  if (row.reached) return { text: `Você já chegou em ${label}: tem ${brl(now)} líquidos hoje. 🎉`, mood: 'feliz', goTo: 'carteira/metas' };
+  if (!row.date)
+    return {
+      text: `Faltam ${brl(row.missing)} para ${label}. Com o plano atual (${brl(g.monthly)}/mês) não dá para prever a data.`,
+      mood: 'alerta',
+      goTo: 'carteira/metas'
+    };
+  return {
+    text: `Para ${label} faltam ${brl(row.missing)} (você tem ${brl(now)} líquidos, ${Math.round(row.progress)}%). Aportando ${brl(g.monthly)}/mês a ${String(g.netRate).replace('.', ',')}% a.a. líquido, chega em ${monthYear(row.date)}${row.dateReal && row.dateReal - row.date > 0 ? `; em dinheiro de hoje (descontando a inflação), em ${monthYear(row.dateReal)}` : ''}.`,
+    mood: 'calma',
+    goTo: 'carteira/metas'
+  };
+}
+
+function checkAnswer(intent, f) {
+  const list = (f.net?.items || []).filter(x => x.kind !== 'stocks');
+  const one = pick(intent, f);
+  const say = x =>
+    x.check
+      ? `${x.name}: conferido em ${dayLabel(x.check.date)}${x.check.status === 'ok' ? ', bateu' : `, diferença de ${brl(Math.abs(x.check.diff))}`}`
+      : `${x.name}: ainda não conferido`;
+  if (one)
+    return {
+      text: `${say(one)}. Para conferir de novo, digite o saldo do extrato em "Conferir com o banco".`,
+      mood: 'calma',
+      goTo: `bucket/${one.id}`,
+      glow: one.id
+    };
+  const never = list.filter(x => !x.check);
+  return {
+    text: `${list.map(say).join(' · ')}.${never.length ? ' Em Investimentos > "Conferir com o banco" você digita os saldos do extrato de uma vez e eu mostro a diferença.' : ''}`,
+    mood: never.length ? 'alerta' : 'calma',
+    goTo: 'investimentos'
+  };
 }

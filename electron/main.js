@@ -7,6 +7,8 @@
 //    app://controle-aportes/. Isso dá ao app uma "origem" fixa: o IndexedDB (onde ficam
 //    seus dados) fica sempre no mesmo lugar e o app roda como site seguro (https-like).
 // 3. A IA da Cifra (electron/cifraAI.js) também roda aqui, com a chave guardada só neste processo.
+//    A atualização automática (electron/updater.js) também: baixa do GitHub e só instala depois
+//    de gravar um backup.
 // 4. Quando o app pede /api/bcb/..., /api/yahoo/... ou /api/dolar, quem busca na internet
 //    é ESTE processo (Node.js, sem bloqueio de CORS), usando a mesma lista de rotas do
 //    proxy do Vite (electron/proxyRoutes.js). A página nunca ganha acesso ao Node.
@@ -22,6 +24,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { ask, friendlyError, isValidKey } from './cifraAI.js';
 import { resolveProxyUrl } from './proxyRoutes.js';
+import { initUpdater, updateRoute } from './updater.js';
 import { ALLOWED_PERMISSIONS, CSP } from './security.js';
 import { DEFAULT_ZOOM, clampZoom, parseZoomFile, stepZoom } from './zoom.js';
 
@@ -195,6 +198,7 @@ function handleAppProtocol(request) {
   if (url.host !== HOST) return text(404, 'Não encontrado');
   if (url.pathname === '/__zoom') return zoomRoute(url);
   if (url.pathname.startsWith('/__cifra/')) return cifraRoute(request, url);
+  if (url.pathname.startsWith('/__update/')) return updateRoute(request, url);
   if (url.pathname === '/api' || url.pathname.startsWith('/api/')) return proxy(request, url);
   return serveFile(url.pathname);
 }
@@ -325,6 +329,7 @@ if (!app.requestSingleInstanceLock()) {
 
     buildMenu();
     loadZoom().finally(createWindow);
+    initUpdater(); // procura versão nova no GitHub (não instala sem você clicar e sem backup)
   });
 
   app.on('window-all-closed', () => {

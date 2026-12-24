@@ -4,6 +4,10 @@ import BucketCard from '@/components/cards/BucketCard';
 import CategoryCard from '@/components/cards/CategoryCard';
 import StockBucketCard from '@/components/cards/StockBucketCard';
 import GoalCard from '@/components/cards/GoalCard';
+import GoalsPanel from '@/components/rendimento/GoalsPanel';
+import useSetting from '@/hooks/useSetting';
+import { PLAN_DEFAULTS } from '@/lib/plan';
+import { goalsPanel, portfolioNet } from '@/lib/goals';
 import AssistantCard from '@/components/cards/AssistantCard';
 import ReserveCard from '@/components/cards/ReserveCard';
 import PlanCard from '@/components/cards/PlanCard';
@@ -94,6 +98,11 @@ export default function Inicio({ data, goTo }) {
   const partialSum = b =>
     round(extras.filter(e => e.bucket_id === b.id && String(e.date).slice(0, 7) === monthKey()).reduce((s, e) => s + (Number(e.amount) || 0), 0));
   const acc = useAccount(data);
+  const [plan] = useSetting('contributionPlan', PLAN_DEFAULTS);
+  const netNow = useMemo(
+    () => portfolioNet({ buckets, records, extras, withdrawals, stocks, quotes }),
+    [buckets, records, extras, withdrawals, stocks, quotes]
+  );
 
   const categoryOf = b => b.category || bucketCategory(b.name);
   const cashItem = balances.find(({ b }) => categoryOf(b) === 'Caixa');
@@ -159,7 +168,12 @@ export default function Inicio({ data, goTo }) {
       {tab === 'mes' && (
         <div key="mes" className="fade-in space-y-5">
           <div className="space-y-2">
-            <RatesNotice market={market} buckets={buckets} updateRate={data.updateRate} />
+            <RatesNotice
+              market={market}
+              buckets={buckets}
+              updateRate={data.updateRate}
+              balances={Object.fromEntries(netNow.items.map(x => [x.b.id, x.gross]))}
+            />
             <BudgetAlert assistant={assistant} goTo={goTo} />
             {dollarStale != null && dollarStale > 7 && (
               <Notice>
@@ -337,6 +351,16 @@ export default function Inicio({ data, goTo }) {
 
       {tab === 'metas' && (
         <div key="metas" className="fade-in space-y-5">
+          <GoalsPanel
+            portfolio={netNow}
+            panel={goalsPanel({
+              current: netNow.net,
+              monthly: Number(plan?.monthly) || 0,
+              buckets,
+              inflation: market.rates?.ipca?.value || 0,
+              extra: goals.map(g => g.target_amount)
+            })}
+          />
           <div className="grid items-start gap-4 lg:grid-cols-2">
             <GoalCard
               goal={goals[0]}

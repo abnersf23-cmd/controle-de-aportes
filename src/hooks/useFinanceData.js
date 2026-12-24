@@ -98,6 +98,7 @@ export default function useFinanceData() {
         rate_updated_date: today()
       };
       if (data.day_count) payload.day_count = data.day_count;
+      if (data.tax) payload.tax = data.tax;
       payload.rate_history = [rateEntry(payload, start)];
       if (payload.rate_type === 'fed')
         Object.assign(payload, {
@@ -232,6 +233,7 @@ export default function useFinanceData() {
         category: 'investimento',
         note: `${data.partial ? 'Aporte parcial' : 'Aporte avulso'} em ${bucket.name}`
       });
+    return payload;
   };
   const deleteExtraContribution = async id => {
     const row = await db.extras.get(id);
@@ -274,6 +276,7 @@ export default function useFinanceData() {
         date: payload.date,
         note: `Resgate de ${bucket.name}`
       });
+    return payload;
   };
   const deleteWithdrawal = async id => {
     const row = await db.withdrawals.get(id);
