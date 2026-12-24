@@ -18,7 +18,7 @@ export function ToastProvider({ children }) {
   return (
     <ToastContext.Provider value={push}>
       {children}
-      <div className="pointer-events-none fixed bottom-20 right-4 z-[60] flex w-[calc(100%-2rem)] max-w-sm flex-col gap-2 lg:bottom-4">
+      <div className="pointer-events-none fixed bottom-36 right-4 z-[60] flex w-[calc(100%-2rem)] max-w-sm flex-col gap-2 lg:bottom-24">
         {items.map(t => (
           <div key={t.id} className="card no-lift pointer-events-auto flex items-center gap-3 p-3 shadow-xl">
             {t.type === 'error' ? (

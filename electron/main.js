@@ -6,7 +6,8 @@
 // 2. Em vez de abrir os arquivos como file://, o app usa um endereço próprio,
 //    app://controle-aportes/. Isso dá ao app uma "origem" fixa: o IndexedDB (onde ficam
 //    seus dados) fica sempre no mesmo lugar e o app roda como site seguro (https-like).
-// 3. Quando o app pede /api/bcb/..., /api/yahoo/... ou /api/dolar, quem busca na internet
+// 3. A IA da Cifra (electron/cifraAI.js) também roda aqui, com a chave guardada só neste processo.
+// 4. Quando o app pede /api/bcb/..., /api/yahoo/... ou /api/dolar, quem busca na internet
 //    é ESTE processo (Node.js, sem bloqueio de CORS), usando a mesma lista de rotas do
 //    proxy do Vite (electron/proxyRoutes.js). A página nunca ganha acesso ao Node.
 //
@@ -15,10 +16,11 @@
 // só três destinos de internet são aceitos, a página tem uma CSP (electron/security.js)
 // e só recebe as permissões da lista. O executável também vem "travado" pelos fuses
 // (package.json > build > electronFuses).
-import { app, BrowserWindow, Menu, net, protocol, session, shell } from 'electron';
-import { readFile, stat, writeFile } from 'node:fs/promises';
+import { app, BrowserWindow, Menu, net, protocol, safeStorage, session, shell } from 'electron';
+import { readFile, rm, stat, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { ask, friendlyError, isValidKey } from './cifraAI.js';
 import { resolveProxyUrl } from './proxyRoutes.js';
 import { ALLOWED_PERMISSIONS, CSP } from './security.js';
 import { DEFAULT_ZOOM, clampZoom, parseZoomFile, stepZoom } from './zoom.js';
@@ -117,10 +119,82 @@ function zoomRoute(url) {
   return new Response(JSON.stringify({ zoom: current, default: DEFAULT_ZOOM }), { headers: { 'Content-Type': 'application/json' } });
 }
 
+// ---------- IA da Cifra ----------
+// A chave fica em cifra-chave.bin (pasta de dados do app), cifrada pelo Windows (safeStorage):
+// só este usuário, neste computador, consegue abrir. A página nunca recebe a chave de volta.
+// Em desenvolvimento (fora do instalador) também vale ANTHROPIC_API_KEY do ambiente ou do .env.
+const keyFile = () => path.join(app.getPath('userData'), 'cifra-chave.bin');
+async function devKey() {
+  if (app.isPackaged) return null;
+  if (process.env.ANTHROPIC_API_KEY) return process.env.ANTHROPIC_API_KEY.trim();
+  const env = await readFile(path.join(__dirname, '..', '.env'), 'utf8').catch(() => '');
+  const m = /^\s*ANTHROPIC_API_KEY\s*=\s*"?([^"\r\n]+)"?/m.exec(env);
+  return m ? m[1].trim() : null;
+}
+async function savedKey() {
+  const buf = await readFile(keyFile()).catch(() => null);
+  if (!buf || !safeStorage.isEncryptionAvailable()) return null;
+  try {
+    return safeStorage.decryptString(buf);
+  } catch {
+    return null;
+  }
+}
+async function apiKey() {
+  const saved = await savedKey();
+  if (saved) return { key: saved, source: 'salva' };
+  const dev = await devKey();
+  return dev ? { key: dev, source: 'env' } : { key: null, source: null };
+}
+const json = (status, body) => new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } });
+async function readJson(request) {
+  const body = await request.text();
+  if (body.length > 100 * 1024) throw new Error('Pedido grande demais');
+  return JSON.parse(body || '{}');
+}
+// GET /__cifra/status · POST /__cifra/chave {key} (key vazia apaga) · POST /__cifra/perguntar
+async function cifraRoute(request, url) {
+  // Só a página do app chama (cabeçalho próprio, que um link ou formulário não consegue mandar).
+  if (request.headers.get('x-cifra') !== '1') return json(403, { error: 'Proibido' });
+  const route = url.pathname.slice('/__cifra/'.length);
+  try {
+    if (route === 'status' && request.method === 'GET') {
+      const { key, source } = await apiKey();
+      return json(200, { hasKey: Boolean(key), source, canSave: safeStorage.isEncryptionAvailable() });
+    }
+    if (route === 'chave' && request.method === 'POST') {
+      const { key } = await readJson(request);
+      if (!key) {
+        await rm(keyFile(), { force: true });
+        return json(200, { ok: true });
+      }
+      if (!isValidKey(key)) return json(400, { error: 'Essa chave não parece uma chave da Anthropic (começa com sk-ant-).' });
+      if (!safeStorage.isEncryptionAvailable()) return json(500, { error: 'Este computador não permite guardar a chave cifrada.' });
+      await writeFile(keyFile(), safeStorage.encryptString(String(key).trim()));
+      return json(200, { ok: true });
+    }
+    if (route === 'perguntar' && request.method === 'POST') {
+      const { key } = await apiKey();
+      if (!key) return json(400, { error: 'Falta a chave da API em Configurações > Cifra.' });
+      const body = await readJson(request);
+      try {
+        return json(200, await ask({ apiKey: key, body }));
+      } catch (e) {
+        if (e?.status == null && /Pergunta|Resumo/.test(e?.message || '')) return json(400, { error: e.message });
+        return json(502, { error: friendlyError(e) });
+      }
+    }
+    return json(404, { error: 'Rota desconhecida' });
+  } catch (e) {
+    return json(400, { error: String(e?.message || e) });
+  }
+}
+
 function handleAppProtocol(request) {
   const url = new URL(request.url);
   if (url.host !== HOST) return text(404, 'Não encontrado');
   if (url.pathname === '/__zoom') return zoomRoute(url);
+  if (url.pathname.startsWith('/__cifra/')) return cifraRoute(request, url);
   if (url.pathname === '/api' || url.pathname.startsWith('/api/')) return proxy(request, url);
   return serveFile(url.pathname);
 }

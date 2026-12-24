@@ -273,3 +273,36 @@ input[type='number'] {
     animation: none;
   }
 }
+
+/* Cifra: flutua de leve e, pensando, gira a bolinha da antena. Tudo para com "menos movimento". */
+@keyframes cifraFloat {
+  0%,
+  100% {
+    transform: translateY(0);
+  }
+  50% {
+    transform: translateY(-3px);
+  }
+}
+@keyframes cifraSpin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+.cifra-float {
+  animation: cifraFloat 3.2s ease-in-out infinite;
+}
+.cifra-spin {
+  transform-origin: 50px 52px;
+  animation: cifraSpin 1.4s linear infinite;
+}
+.no-motion .cifra-float,
+.no-motion .cifra-spin {
+  animation: none;
+}
+@media (prefers-reduced-motion: reduce) {
+  .cifra-float,
+  .cifra-spin {
+    animation: none;
+  }
+}

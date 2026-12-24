@@ -1,15 +1,19 @@
 import { Info } from 'lucide-react';
 import CountUp from '@/components/ui/CountUp';
+import { CifraHere } from '@/components/cifra/CifraStrip';
 
 export function PageHeader({ title, subtitle, children }) {
   return (
-    <div className="rise flex flex-wrap items-end justify-between gap-3.5">
-      <div>
-        <h1 className="page-title">{title}</h1>
-        {subtitle && <p className="page-subtitle">{subtitle}</p>}
+    <>
+      <div className="rise flex flex-wrap items-end justify-between gap-3.5">
+        <div>
+          <h1 className="page-title">{title}</h1>
+          {subtitle && <p className="page-subtitle">{subtitle}</p>}
+        </div>
+        {children && <div className="flex flex-wrap gap-2">{children}</div>}
       </div>
-      {children && <div className="flex flex-wrap gap-2">{children}</div>}
-    </div>
+      <CifraHere />
+    </>
   );
 }
 
