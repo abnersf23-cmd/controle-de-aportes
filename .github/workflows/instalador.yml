@@ -51,6 +51,12 @@ jobs:
       - name: Gerar o instalador
         run: npm run dist:win
 
+      - name: Conferir os arquivos da atualização
+        shell: bash
+        run: |
+          ls -la release
+          test -f release/latest.yml || { echo "Faltou o release/latest.yml (o app instalado precisa dele para se atualizar)"; exit 1; }
+
       # Publica com o gh (um pedido só, com os 3 arquivos). O "--publish always" do
       # electron-builder sobe os arquivos em paralelo e a 2ª criação da Release falhava (422).
       # O app instalado lê o latest.yml desta Release para saber que há versão nova.
