@@ -48,15 +48,27 @@ jobs:
         if: env.PUBLICAR == 'true' && github.ref == 'refs/heads/main'
         run: npm version "1.1.${{ github.run_number }}" --no-git-tag-version
 
-      - name: Gerar o instalador (sem publicar)
-        if: env.PUBLICAR != 'true'
+      - name: Gerar o instalador
         run: npm run dist:win
 
-      - name: Gerar e publicar a versão nova
+      - name: Conferir os arquivos da atualização
+        shell: bash
+        run: |
+          ls -la release
+          test -f release/latest.yml || { echo "Faltou o release/latest.yml (o app instalado precisa dele para se atualizar)"; exit 1; }
+
+      # Publica com o gh (um pedido só, com os 3 arquivos). O "--publish always" do
+      # electron-builder sobe os arquivos em paralelo e a 2ª criação da Release falhava (422).
+      # O app instalado lê o latest.yml desta Release para saber que há versão nova.
+      - name: Publicar a versão nova (Release do GitHub)
         if: env.PUBLICAR == 'true'
-        run: npm run release:win
+        shell: bash
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          VERSION=$(node -p "require('./package.json').version")
+          gh release create "v$VERSION" release/*.exe release/*.exe.blockmap release/latest.yml \
+            --target "$GITHUB_SHA" --title "Versão $VERSION" --notes "Instalador do Controle de Aportes $VERSION. Quem já tem o app instalado recebe esta versão sozinho (botão \"Fazer backup e atualizar\")." --latest
 
       - name: Guardar o instalador
         uses: actions/upload-artifact@v4

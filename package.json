@@ -14,8 +14,7 @@
     "format": "prettier --write .",
     "format:check": "prettier --check .",
     "desktop": "vite build && electron .",
-    "dist:win": "vite build && electron-builder --win nsis --publish never",
-    "release:win": "vite build && electron-builder --win nsis --publish always"
+    "dist:win": "vite build && electron-builder --win nsis --publish never"
   },
   "devDependencies": {
     "@eslint/js": "^9.39.5",
