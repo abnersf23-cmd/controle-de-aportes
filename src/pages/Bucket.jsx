@@ -114,7 +114,10 @@ export default function Bucket({ data, goTo }) {
   const rates = market.rates || {};
   const real = position.lots.length ? realGain(position, { monthly: rates.ipcaMonthly || [], ipca12m: rates.ipca?.value || 0 }) : null;
   const isTreasury = (bucket.category || '') === 'Tesouro Direto';
-  let mtm = isTreasury ? markToMarket(bucket.bond, position.gross) : null;
+  // Tesouro Selic: a venda antecipada fica praticamente igual ao saldo (a taxa do dia muda
+  // centavos), e quem aporta todo mês não tem uma taxa contratada só. Por isso não pede cadastro.
+  const isSelicBond = isTreasury && (bucket.rate_type === 'selic' || bucket.bond?.kind === 'selic' || /selic/i.test(bucket.name || ''));
+  let mtm = isTreasury && !isSelicBond ? markToMarket(bucket.bond, position.gross) : null;
   if (mtm) mtm = { ...mtm, net: netPosition(bucket, contribs, new Date(), { priceFactor: mtm.factor }).net };
   const showNet = position.mode !== 'none' && position.gross > 0;
   const check = lastCheck(bucket);
@@ -248,7 +251,14 @@ export default function Bucket({ data, goTo }) {
       </div>
 
       {(showNet || isTreasury) && (
-        <NetYieldCard position={position} real={real} market={mtm} bond={isTreasury ? bucket.bond || null : undefined} onBond={() => setModal('bond')} />
+        <NetYieldCard
+          position={position}
+          real={real}
+          market={mtm}
+          bond={isTreasury && !isSelicBond ? bucket.bond || null : undefined}
+          selicBond={isSelicBond}
+          onBond={() => setModal('bond')}
+        />
       )}
 
       <section className="space-y-3">

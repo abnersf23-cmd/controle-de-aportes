@@ -298,7 +298,7 @@ export default function App() {
             <img src="/favicon.svg" alt="" className="h-9 w-9" />
             <div>
               <p className="font-bold leading-tight">Controle de Aportes</p>
-              <p className="text-xs text-faint">versão local</p>
+              <p className="text-xs text-faint">versão local · v{__APP_VERSION__}</p>
             </div>
           </div>
           <div className="rounded-xl border border-line bg-surface p-3">

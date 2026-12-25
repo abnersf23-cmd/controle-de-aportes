@@ -14,7 +14,7 @@ export default [
       ecmaVersion: 'latest',
       sourceType: 'module',
       parserOptions: { ecmaFeatures: { jsx: true } },
-      globals: { ...globals.browser, ...globals.node }
+      globals: { ...globals.browser, ...globals.node, __APP_VERSION__: 'readonly' }
     },
     settings: { react: { version: 'detect' } },
     plugins: { react, 'react-hooks': reactHooks },
