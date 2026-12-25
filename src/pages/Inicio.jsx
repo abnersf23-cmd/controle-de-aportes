@@ -35,7 +35,6 @@ import {
   monthKey,
   bucketBalance,
   daysSince,
-  totalBalance,
   stockCost,
   bucketCategory,
   withdrawalBrl,
@@ -364,7 +363,7 @@ export default function Inicio({ data, goTo }) {
           <div className="grid items-start gap-4 lg:grid-cols-2">
             <GoalCard
               goal={goals[0]}
-              currentBalance={totalBalance(trading, records, extras, withdrawals, new Date(), stocks)}
+              currentBalance={netNow.net}
               averageMonthly={avgMonthly}
               buckets={trading}
               onSave={v => run(() => data.saveGoal(v), 'Meta salva.')}

@@ -255,7 +255,7 @@ export default function App() {
   const investTabs = [
     { go: 'investimentos', label: 'Visão geral' },
     ...(data.buckets.some(b => b.kind === 'stocks') ? [{ go: 'acoes', label: 'FIIs e Ações' }] : []),
-    ...data.buckets.filter(b => b.kind !== 'stocks' && b.kind !== 'account').map(b => ({ go: `bucket/${b.id}`, label: b.name })),
+    ...data.buckets.filter(b => b.kind !== 'stocks' && b.kind !== 'account' && !b.archived).map(b => ({ go: `bucket/${b.id}`, label: b.name })),
     { go: 'carteira/metas', label: 'Metas' }
   ];
   const sectionTabs = section.id === 'investimentos' ? investTabs : section.tabs ? section.tabs.map(id => ({ go: id, label: label(id) })) : null;

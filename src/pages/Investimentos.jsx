@@ -12,7 +12,8 @@ import QuickMoveForm from '@/components/rendimento/QuickMoveForm';
 import useQuickMove from '@/components/rendimento/useQuickMove';
 import { withdrawalCategories } from '@/lib/withdrawalCategories';
 import { withCheck } from '@/lib/bankCheck';
-import { brl } from '@/lib/finance';
+import { brl, bucketBalance } from '@/lib/finance';
+import { isAccount } from '@/lib/account';
 import { portfolioNet } from '@/lib/goals';
 
 const pctLabel = v => `${(Number(v) || 0).toLocaleString('pt-BR', { maximumFractionDigits: 1 })}%`;
@@ -142,7 +143,8 @@ export default function Investimentos({ data, goTo }) {
         {checking && (
           <BankCheckAll
             items={[
-              ...net.items.filter(x => x.b.kind === 'account').map(x => ({ b: x.b, value: x.gross })),
+              // A conta corrente também confere com o banco (ela não entra no patrimônio investido).
+              ...data.buckets.filter(isAccount).map(b => ({ b, value: bucketBalance(b, data.records, data.extras, data.withdrawals).balance })),
               ...rows.filter(r => !r.stocks && r.b.rate_type !== 'fed')
             ]}
             onCancel={() => setChecking(false)}

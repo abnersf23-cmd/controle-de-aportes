@@ -271,4 +271,31 @@ export async function restoreMovement(row, table) {
   }
   await invalidateSnapshots(row.date);
 }
-export const markReviewed = id => db.withdrawals.update(id, { reviewed: true });
+export const markReviewed = id => db.withdrawals.update(id, { reviewed: true, not_transfer: true });
+// Saque antigo do Caixa que foi um aporte: passa a aparecer como "Aporte em ..." e sai dos gastos.
+export const markAsTransfer = (id, to = 'investimento') => db.withdrawals.update(id, { transfer_to: to, reviewed: true });
+export const unmarkTransfer = id => db.withdrawals.update(id, { transfer_to: undefined });
+// Junta "saque no bucket" + "depósito manual na conta" num resgate vinculado (como o botão
+// "Resgatar" faz hoje): apagar o saque depois também tira a entrada da conta.
+export async function linkResgate(depositId, withdrawalId) {
+  await db.transaction('rw', db.extras, db.withdrawals, db.buckets, async () => {
+    const dep = await db.extras.get(depositId);
+    const w = await db.withdrawals.get(withdrawalId);
+    if (!dep || !w) throw new Error('Lançamento não encontrado.');
+    const bucket = await db.buckets.get(w.bucket_id);
+    await db.extras.update(depositId, {
+      origin: { kind: 'resgate', key: `resgate-${w.id}`, was: dep.origin },
+      note_before: dep.note || '',
+      note: `Resgate de ${bucket?.name || w.bucket_name || 'investimento'}`
+    });
+    await db.withdrawals.update(withdrawalId, { type: 'saque', category: 'resgate', was: { type: w.type, category: w.category } });
+  });
+  await invalidateSnapshots(minDate((await db.extras.get(depositId))?.date, (await db.withdrawals.get(withdrawalId))?.date));
+}
+export async function unlinkResgate(depositId, withdrawalId) {
+  const dep = await db.extras.get(depositId);
+  const w = await db.withdrawals.get(withdrawalId);
+  if (dep?.origin?.was) await db.extras.update(depositId, { origin: dep.origin.was, note: dep.note_before ?? dep.note, note_before: undefined });
+  if (w?.was) await db.withdrawals.update(withdrawalId, { type: w.was.type, category: w.was.category, was: undefined });
+}
+const minDate = (a, b) => [a, b].filter(Boolean).sort()[0];

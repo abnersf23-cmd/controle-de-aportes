@@ -2,7 +2,7 @@
 import { useMemo } from 'react';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { db } from '@/db/database';
-import { INCOME_DEFAULTS, INCOME_KEY, accountStatement, findAccount, monthBills, monthFlow, projectedEnd, scheduledIncomes } from '@/lib/account';
+import { INCOME_DEFAULTS, INCOME_KEY, accountStatement, findAccount, loosePairs, monthBills, monthFlow, projectedEnd, scheduledIncomes } from '@/lib/account';
 import { bucketBalance } from '@/lib/finance';
 import { monthKey, today as todayKey } from '@/lib/dates';
 
@@ -17,7 +17,7 @@ export default function useAccount(data, month = monthKey()) {
     const thisMonth = monthKey();
     const todayDay = month === thisMonth ? Number(today.slice(8)) : month < thisMonth ? 99 : null;
     const accountWithdrawals = account ? data.withdrawals.filter(w => w.bucket_id === account.id) : [];
-    const bills = monthBills(record ? { ...record, month } : null, accountWithdrawals, todayDay);
+    const bills = monthBills(record ? { ...record, month } : null, accountWithdrawals, todayDay, plan || INCOME_DEFAULTS);
     const incomes = scheduledIncomes(month, plan || INCOME_DEFAULTS, record);
     if (!account) return { account: null, plan: plan || INCOME_DEFAULTS, bills, incomes, record, month, today, loading: plan === undefined };
     const statement = accountStatement(account, data);
@@ -37,7 +37,8 @@ export default function useAccount(data, month = monthKey()) {
       pending: bal.pending || 0,
       flow,
       projected: projectedEnd({ balance: bal.balance, incomes: month === thisMonth ? incomes : [], today, bills: month === thisMonth ? bills : [] }),
-      toReview: statement.filter(r => r.review),
+      toReview: statement.filter(r => r.review || r.maybeTransfer),
+      loosePairs: loosePairs(account, data),
       loading: plan === undefined
     };
   }, [account, data, plan, record, month, today]);

@@ -7,7 +7,7 @@ import { bucketBalance, round, stockInvested, stockMarketValue } from '@/lib/fin
 export function investmentsOf({ buckets, records, extras, withdrawals, stocks, quotes = {} }) {
   {
     const list = buckets
-      .filter(b => !isAccount(b) && b.kind !== 'stocks')
+      .filter(b => !isAccount(b) && b.kind !== 'stocks' && !b.archived)
       .map(b => {
         const bal = bucketBalance(b, records, extras, withdrawals);
         return { b, value: bal.balance, gain: round((bal.yield || 0) + (bal.exchange || 0)) };

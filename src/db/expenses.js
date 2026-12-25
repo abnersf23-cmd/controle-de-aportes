@@ -60,7 +60,26 @@ export const parcelNumber = (f, month) => {
     [y2, m2] = month.split('-').map(Number);
   return (y2 - y1) * 12 + (m2 - m1) + 1;
 };
-const activeIn = (f, month) => f.start <= month && (!f.parcels || month <= fixedEnd(f));
+// `end`: último mês em que a conta fixa vale (quando foi trocada por uma nova com o mesmo nome).
+const activeIn = (f, month) => f.start <= month && (!f.parcels || month <= fixedEnd(f)) && (!f.end || month <= f.end);
+// A mais nova primeiro (começo mais recente; empate: criada por último).
+const newestFirst = (a, b) => String(b.start).localeCompare(String(a.start)) || String(b.created_date || '').localeCompare(String(a.created_date || ''));
+
+// Contas fixas repetidas (mesmo nome, ainda sem fim). Devolve [{ name, keep, drop: [...] }].
+export function fixedDuplicates(fixed = []) {
+  const groups = new Map();
+  for (const f of fixed) {
+    if (f.end || !String(f.name || '').trim()) continue;
+    const k = norm(f.name);
+    groups.set(k, [...(groups.get(k) || []), f]);
+  }
+  return [...groups.values()]
+    .filter(g => g.length > 1)
+    .map(g => {
+      const [keep, ...drop] = [...g].sort(newestFirst);
+      return { name: keep.name, keep, drop };
+    });
+}
 
 // Função pura: devolve o mês com as contas fixas que faltam, ou null se nada muda.
 export function applyFixed(fixed, month, record) {
@@ -69,8 +88,14 @@ export function applyFixed(fixed, month, record) {
   if (!pending.length) return null;
   const items = record?.items || [];
   const names = new Set(items.map(i => norm(i.name)));
-  // Se o mês já tem uma conta com o mesmo nome, só marca como aplicada (não duplica).
-  const added = pending.filter(f => !names.has(norm(f.name))).map(toItem);
+  // Se o mês já tem uma conta com o mesmo nome, só marca como aplicada (não duplica). Duas
+  // contas fixas com o mesmo nome no mesmo mês: entra só a mais nova.
+  const added = [];
+  for (const f of [...pending].sort(newestFirst)) {
+    if (names.has(norm(f.name))) continue;
+    names.add(norm(f.name));
+    added.push(toItem(f));
+  }
   return { ...record, items: [...items.filter(i => String(i.name || '').trim()), ...added], fixed_applied: [...applied, ...pending.map(f => f.id)] };
 }
 
@@ -91,6 +116,12 @@ export async function pinItem(month, item) {
   if (!f.name) throw new Error('Dê um nome para a conta antes de fixar.');
   if (!f.vale && !f.pagamento) throw new Error('Coloque o valor da conta antes de fixar.');
   await db.transaction('rw', db.fixed, db.expenses, async () => {
+    // Já havia uma conta fixa com esse nome: a antiga termina no mês anterior (não duplica).
+    for (const old of await db.fixed.toArray()) {
+      if (old.end || norm(old.name) !== norm(f.name)) continue;
+      if (old.start < month) await db.fixed.update(old.id, { end: addMonths(month, -1) });
+      else await db.fixed.delete(old.id);
+    }
     await db.fixed.add(f);
     const cur = await db.expenses.where('month').equals(month).first();
     if (cur)
@@ -174,4 +205,44 @@ export async function setParcels(fixedId, month, { parcels, current = 1 }) {
         if ((r.items || []).some(i => i.fixed_id === fixedId)) await db.expenses.update(r.id, { items: r.items.filter(i => i.fixed_id !== fixedId) });
       }
   });
+}
+
+// Junta as contas fixas repetidas: fica a mais nova; as antigas terminam no mês anterior ao
+// começo dela (ou somem, se começaram no mesmo mês). Nos meses a partir de `fromMonth`, tira as
+// linhas repetidas que ainda não foram pagas (fica uma por nome). Devolve quantas juntou.
+export async function mergeDuplicateFixed(fromMonth) {
+  const groups = fixedDuplicates(await db.fixed.toArray());
+  if (!groups.length) return { groups: 0, rows: 0 };
+  let rows = 0;
+  await db.transaction('rw', db.fixed, db.expenses, async () => {
+    for (const { keep, drop } of groups) {
+      for (const old of drop) {
+        if (old.start < keep.start) await db.fixed.update(old.id, { end: addMonths(keep.start, -1) });
+        else await db.fixed.delete(old.id);
+      }
+    }
+    const dropIds = new Set(groups.flatMap(g => g.drop.map(d => d.id)));
+    const keepByName = new Map(groups.map(g => [norm(g.name), g.keep.id]));
+    for (const r of await db.expenses.where('month').aboveOrEqual(fromMonth).toArray()) {
+      const seen = new Set();
+      const items = [];
+      // Linhas da conta que fica e as pagas vêm primeiro, para serem as mantidas.
+      const order = i => (i.fixed_id === keepByName.get(norm(i.name)) ? 0 : i.paid_15 || i.paid_30 ? 1 : 2);
+      for (const i of [...(r.items || [])].sort((a, b) => order(a) - order(b))) {
+        const k = norm(i.name);
+        const repeated = keepByName.has(k) && seen.has(k);
+        if (repeated && !i.paid_15 && !i.paid_30 && (dropIds.has(i.fixed_id) || i.fixed_id === keepByName.get(k))) {
+          rows++;
+          continue;
+        }
+        seen.add(k);
+        items.push(i);
+      }
+      if (items.length !== (r.items || []).length) {
+        const byId = new Set(items.map(i => i.id));
+        await db.expenses.update(r.id, { items: (r.items || []).filter(i => byId.has(i.id)) });
+      }
+    }
+  });
+  return { groups: groups.length, rows };
 }

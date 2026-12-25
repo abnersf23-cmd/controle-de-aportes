@@ -273,3 +273,14 @@ describe('aporte mensal rende a partir do dia real', () => {
     expect(bucketBalance(bucket, semData, [], [], '2026-11-18').balance).toBe(round(1000 * Math.pow(1.14, 11 / 252)));
   });
 });
+
+describe('resíduo de arredondamento', () => {
+  it('dólar com ±US$ 0,01 aparece como zero', () => {
+    const b = { id: 'u', rate_type: 'fed', base_rate: 0, management_fee: 0, current_dollar_rate: 5.6 };
+    const extras = [{ id: 'e', bucket_id: 'u', amount: 56, date: '2026-09-01', dollar_rate: 5.6 }];
+    const withdrawals = [{ id: 'w', bucket_id: 'u', amount: 10.01, date: '2026-09-02', dollar_rate: 5.6 }];
+    const bal = bucketBalance(b, [], extras, withdrawals, new Date(2026, 8, 3));
+    expect(bal.usdBalance).toBe(0);
+    expect(bal.balance).toBe(0);
+  });
+});

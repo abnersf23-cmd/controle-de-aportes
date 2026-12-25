@@ -12,7 +12,7 @@ import { useAction } from '@/components/ui/Toast';
 import useAccount from '@/hooks/useAccount';
 import useSubTab from '@/hooks/useSubTab';
 import { db, newId, stamp } from '@/db/database';
-import { adjustBalance, manualDeposit, markReviewed, saveIncomePlan, syncCredits } from '@/db/account';
+import { adjustBalance, linkResgate, manualDeposit, markAsTransfer, markReviewed, saveIncomePlan, syncCredits, unlinkResgate } from '@/db/account';
 import { brl, dateLabel, DAY_COUNTS, dayCount, effectiveRate, monthLabel, pct } from '@/lib/finance';
 import { dailyBalance, filterStatement, idleLots, paginate } from '@/lib/account';
 import { addMonths, today as todayKey } from '@/lib/dates';
@@ -59,8 +59,9 @@ export default function ContaCorrente({ data, goTo }) {
         <AccountActivation data={data} />
       </div>
     );
-  const tabs = TABS.map(t => (t.value === 'revisar' && acc.toReview.length ? { ...t, label: `Revisar (${acc.toReview.length})` } : t)).filter(
-    t => t.value !== 'revisar' || acc.toReview.length || tab === 'revisar'
+  const reviewCount = acc.toReview.length + (acc.loosePairs?.length || 0);
+  const tabs = TABS.map(t => (t.value === 'revisar' && reviewCount ? { ...t, label: `Revisar (${reviewCount})` } : t)).filter(
+    t => t.value !== 'revisar' || reviewCount || tab === 'revisar'
   );
   const mName = monthLabel(acc.month).split(' ')[0].toLowerCase();
   const lastDayLabel = `${new Date(Number(acc.month.slice(0, 4)), Number(acc.month.slice(5, 7)), 0).getDate()}/${acc.month.slice(5)}`;
@@ -602,7 +603,8 @@ function Review({ acc, data }) {
   const run = useAction();
   const confirm = useConfirm();
   const transfers = acc.statement.filter(r => r.transferTo).length;
-  if (!acc.toReview.length)
+  const pairs = acc.loosePairs || [];
+  if (!acc.toReview.length && !pairs.length)
     return (
       <Notice tone="good">
         Nada para revisar.{' '}
@@ -626,22 +628,75 @@ function Review({ acc, data }) {
         Saques antigos do Caixa que merecem um olhar: "correção de rendimento" (o app estimava rendimento a mais) e saques para investir que não batem com
         nenhum aporte do mesmo dia e valor. Confira com o extrato do banco.
       </Notice>
+      {pairs.length > 0 && (
+        <div className="space-y-2">
+          <p className="text-sm font-semibold">Resgates lançados em duas partes</p>
+          <p className="text-xs text-muted">
+            Um saque sem vínculo num investimento e um depósito manual na conta, com o mesmo valor e em dias próximos. Juntar vira um resgate: o dinheiro sai do
+            investimento e entra na conta, e o valor deixa de contar como gasto e como entrada do mês.
+          </p>
+          <ul className="divide-y divide-line">
+            {pairs.map(({ deposit, withdrawal, bucket }) => (
+              <li key={deposit.id} className="flex flex-wrap items-center gap-3 py-2.5 text-sm">
+                <div className="min-w-0 flex-1">
+                  <p className="font-medium">{bucket?.name || withdrawal.bucket_name} → conta corrente</p>
+                  <p className="text-xs text-muted">
+                    saque em {dateLabel(withdrawal.date)}
+                    {withdrawal.note ? ` (${withdrawal.note})` : ''} · depósito em {dateLabel(deposit.date)}
+                    {deposit.note ? ` (${deposit.note})` : ''}
+                  </p>
+                </div>
+                <strong className="num">{brl(deposit.amount)}</strong>
+                <button
+                  className="btn-primary py-1.5"
+                  onClick={() =>
+                    run(() => linkResgate(deposit.id, withdrawal.id), 'Resgate vinculado.', {
+                      action: { label: 'Desfazer', onClick: () => unlinkResgate(deposit.id, withdrawal.id) }
+                    })
+                  }
+                >
+                  Juntar como resgate
+                </button>
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
       <ul className="divide-y divide-line">
         {acc.toReview.map(r => (
           <li key={r.id} className="flex flex-wrap items-center gap-3 py-2.5 text-sm">
             <div className="min-w-0 flex-1">
               <p className="font-medium">{r.label}</p>
               <p className="text-xs text-muted">
-                {dateLabel(r.date)} · {r.review === 'rendimento' ? 'correção de rendimento' : 'saque sem aporte correspondente'}
+                {dateLabel(r.date)} ·{' '}
+                {r.review === 'rendimento'
+                  ? 'correção de rendimento'
+                  : r.maybeTransfer
+                    ? 'saque para investir: foi um aporte?'
+                    : 'saque sem aporte correspondente'}
               </p>
             </div>
             <strong className="num">−{brl(-r.amount)}</strong>
+            {r.maybeTransfer && (
+              <button
+                onClick={() =>
+                  run(() => markAsTransfer(r.id), 'Marcado como aporte: saiu dos gastos.', {
+                    action: { label: 'Desfazer', onClick: () => data.restore('withdrawals', r.row) }
+                  })
+                }
+                className="btn-primary py-1.5"
+              >
+                Foi um aporte
+              </button>
+            )}
             <button onClick={() => run(() => markReviewed(r.id), 'Mantido.')} className="btn-secondary py-1.5">
-              Manter
+              {r.maybeTransfer ? 'Foi gasto' : 'Manter'}
             </button>
-            <button onClick={() => undo(r)} className="btn-ghost py-1.5 hover:text-bad">
-              Desfazer
-            </button>
+            {r.review && (
+              <button onClick={() => undo(r)} className="btn-ghost py-1.5 hover:text-bad">
+                Desfazer
+              </button>
+            )}
           </li>
         ))}
       </ul>
