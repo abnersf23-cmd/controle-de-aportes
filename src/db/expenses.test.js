@@ -1,7 +1,18 @@
 import 'fake-indexeddb/auto';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { db } from './database';
-import { applyFixed, duplicateExpenses, fixedEnd, parcelNumber, pinItem, setParcels, unpinItem, updatePinned } from './expenses';
+import {
+  applyFixed,
+  duplicateExpenses,
+  fixedDuplicates,
+  fixedEnd,
+  mergeDuplicateFixed,
+  parcelNumber,
+  pinItem,
+  setParcels,
+  unpinItem,
+  updatePinned
+} from './expenses';
 
 const source = {
   income_15: 1000,
@@ -152,5 +163,41 @@ describe('contas fixas', () => {
     expect((await db.expenses.get('b')).items[0].category).toBe('assinaturas');
     await updatePinned('2026-12', { ...net, fixed_id: fid, category: 'outros' });
     expect((await db.expenses.get('b')).items[0].category).toBe('outros');
+  });
+});
+
+describe('contas fixas repetidas', () => {
+  beforeEach(async () => {
+    await db.expenses.clear();
+    await db.fixed.clear();
+  });
+  const old = { id: 'a', name: 'FACULDADE', vale: 200, pagamento: 150, start: '2026-10', created_date: '2026-10-01' };
+  const mid = { id: 'b', name: 'Faculdade', vale: 240, pagamento: 170, start: '2026-11', created_date: '2026-11-01' };
+  const cur = { id: 'c', name: 'FACULDADE ', vale: 250.14, pagamento: 178.74, start: '2026-12', created_date: '2026-12-01' };
+
+  it('no mesmo mês entra só a conta fixa mais nova', () => {
+    const out = applyFixed([old, mid, cur], '2027-05', { items: [] });
+    expect(out.items).toHaveLength(1);
+    expect(out.items[0]).toMatchObject({ fixed_id: 'c', vale: 250.14 });
+    expect(out.fixed_applied.sort()).toEqual(['a', 'b', 'c']);
+  });
+  it('acha as repetidas e junta: as antigas terminam antes da nova e as linhas repetidas somem', async () => {
+    expect(fixedDuplicates([old, mid, cur])[0]).toMatchObject({ keep: { id: 'c' } });
+    await db.fixed.bulkAdd([old, mid, cur]);
+    await db.expenses.add({
+      id: 'm5',
+      month: '2027-05',
+      items: [
+        { id: '1', name: 'FACULDADE', vale: 200, pagamento: 150, fixed_id: 'a' },
+        { id: '2', name: 'FACULDADE', vale: 250.14, pagamento: 178.74, fixed_id: 'c' },
+        { id: '3', name: 'Internet', vale: 100, pagamento: 0 }
+      ]
+    });
+    const res = await mergeDuplicateFixed('2026-12');
+    expect(res).toEqual({ groups: 1, rows: 1 });
+    expect((await db.fixed.get('a')).end).toBe('2026-11');
+    expect((await db.fixed.get('b')).end).toBe('2026-11');
+    expect((await db.expenses.get('m5')).items.map(i => i.id)).toEqual(['2', '3']);
+    expect(fixedDuplicates(await db.fixed.toArray())).toEqual([]);
   });
 });

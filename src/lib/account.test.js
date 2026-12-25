@@ -15,7 +15,11 @@ import {
   pendingCredits,
   projectedEnd,
   scheduledIncomes,
-  suggestAccount
+  suggestAccount,
+  INCOME_DEFAULTS,
+  halfDue,
+  loosePairs,
+  STATEMENT_TYPES
 } from './account';
 
 const plan = { net: 2100, hasVale: true, vale: 1400, valeDay: 15, payRule: 'fim_mes' };
@@ -229,5 +233,47 @@ describe('ajustes, filtros e páginas do extrato', () => {
     expect(paginate(list, 3, 10).items).toEqual([20, 21, 22]);
     expect(paginate(list, 9, 10).page).toBe(3);
     expect(paginate([], 1, 10)).toMatchObject({ page: 1, pages: 1, from: 0, total: 0 });
+  });
+});
+
+describe('vencimento de cada metade (conta paga no vale e no salário)', () => {
+  const plan = { ...INCOME_DEFAULTS, payRule: 'fim_mes', valeDay: 15 };
+  it('o dia da conta vale para a metade dele; a outra vence quando o dinheiro dela entra', () => {
+    const record = { month: '2026-12', items: [{ id: 'f', name: 'FACULDADE', vale: 250.14, pagamento: 178.74, due: 7 }] };
+    const bills = monthBills(record, [], 24, plan);
+    const vale = bills.find(b => b.half === 15);
+    const pag = bills.find(b => b.half === 30);
+    expect(vale.due).toBe(7);
+    expect(pag.due).toBe(30);
+    expect(pag.status).toBe('aberta'); // antes: 'atrasada'
+  });
+  it('conta só numa metade continua com o próprio dia', () => {
+    const record = { month: '2026-12', items: [{ id: 'r', name: 'RAÇÃO', vale: 0, pagamento: 108, due: 10 }] };
+    expect(monthBills(record, [], 24, plan)[0].due).toBe(10);
+  });
+  it('dia depois do 15 é da metade do salário; a do vale vence no dia do vale', () => {
+    expect(halfDue({ vale: 10, pagamento: 10, due: 20 }, 15, { month: '2026-12', plan })).toBe(15);
+    expect(halfDue({ vale: 10, pagamento: 10, due: 20 }, 30, { month: '2026-12', plan })).toBe(20);
+  });
+});
+
+describe('revisar: resgate em duas partes e aporte antigo', () => {
+  const account = { id: 'acc', kind: 'account', name: 'Caixa' };
+  const pre = { id: 'pre', name: 'Prefixado 2029', rate_type: 'custom' };
+  it('acha saque no bucket + depósito manual na conta com o mesmo valor', () => {
+    const extras = [{ id: 'd', bucket_id: 'acc', amount: 115.65, date: '2026-12-21', origin: { kind: 'deposito', key: 'deposito-d' } }];
+    const withdrawals = [{ id: 'w', bucket_id: 'pre', amount: 115.65, date: '2026-12-22', type: 'gasto', category: 'investimento' }];
+    const pairs = loosePairs(account, { buckets: [account, pre], extras, withdrawals });
+    expect(pairs.map(p => [p.deposit.id, p.withdrawal.id])).toEqual([['d', 'w']]);
+    expect(loosePairs(account, { buckets: [account, pre], extras, withdrawals: [{ ...withdrawals[0], date: '2026-12-28' }] })).toEqual([]);
+  });
+  it('saque antigo "para investir" sem par pode virar aporte e sai dos gastos', () => {
+    const w = { id: 'x', bucket_id: 'acc', amount: 205, date: '2026-11-18', type: 'saque', category: 'investimento', note: 'nubank tesouro', reviewed: true };
+    const [row] = accountStatement(account, { buckets: [account], withdrawals: [w] });
+    expect(row.maybeTransfer).toBe(true);
+    const [after] = accountStatement(account, { buckets: [account], withdrawals: [{ ...w, transfer_to: 'investimento' }] });
+    expect(after.transferTo).toBe('investimento');
+    expect(after.maybeTransfer).toBe(false);
+    expect(STATEMENT_TYPES.gastos(after)).toBe(false);
   });
 });

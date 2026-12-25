@@ -343,9 +343,23 @@ export function dollarRealBalance(bucket, contributions = [], currentRate, asOf 
 
 export function bucketBalance(bucket, records, extras, withdrawals, asOf = new Date()) {
   const contribs = bucketContributions(bucket.id, records, extras, withdrawals);
-  return bucket.rate_type === 'fed'
-    ? dollarRealBalance(bucket, contribs, bucket.current_dollar_rate || bucket.last_dollar_rate, asOf)
-    : realBalance(bucket, contribs, asOf);
+  const bal =
+    bucket.rate_type === 'fed'
+      ? dollarRealBalance(bucket, contribs, bucket.current_dollar_rate || bucket.last_dollar_rate, asOf)
+      : realBalance(bucket, contribs, asOf);
+  return dropResidue(bucket, bal);
+}
+// Resíduo de arredondamento: quando o dinheiro foi gasto inteiro, as conversões (câmbio, juros
+// de centavos) deixam ±US$ 0,01 ou −R$ 0,02. Abaixo de 5 centavos isso aparece como zero
+// (no dólar, para os dois lados; nos outros, só o resíduo negativo).
+export const RESIDUE = 0.05;
+function dropResidue(bucket, bal) {
+  if (bucket.rate_type === 'fed') {
+    if (bal.usdBalance !== 0 && Math.abs(bal.usdBalance) < RESIDUE) return { ...bal, balance: 0, usdBalance: 0, residue: bal.usdBalance };
+    return bal;
+  }
+  if (bal.balance < 0 && bal.balance > -RESIDUE) return { ...bal, balance: 0, residue: bal.balance };
+  return bal;
 }
 
 // Confere se um saque cabe no saldo do bucket NA DATA dele. Devolve a mensagem de erro, ou null.
@@ -361,6 +375,12 @@ export function withdrawalOverdraft(bucket, withdrawal, { records = [], extras =
   const fmt = isDollar ? usd : brl;
   return `O saque de ${fmt(amount)} é maior que o saldo de ${bucket.name} em ${dateLabel(withdrawal.date)} (${fmt(available)}). Confira o valor, a data ou a taxa do bucket.`;
 }
+
+// Bucket arquivado: some das listas (Investimentos, abas, Ativos), mas o histórico continua.
+// Só dá para arquivar com 0% no plano e saldo zerado (até o resíduo de 5 centavos).
+export const isArchivedBucket = b => !!b?.archived;
+export const canArchive = (b, balance = 0) =>
+  !!b && b.kind !== 'stocks' && b.kind !== 'account' && !b.protected && !(Number(b.percentage) > 0) && Math.abs(Number(balance) || 0) < RESIDUE;
 
 // Separa os buckets da tela inicial em visíveis e ocultos. Um bucket fica oculto
 // quando o saldo é zero, a não ser que você esteja distribuindo um aporte (total > 0)

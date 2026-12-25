@@ -157,6 +157,8 @@ function AssetCard({ stock, quote, onTrade, onEdit, onDeleteOp, onRemove }) {
 
 export default function Acoes({ data }) {
   const { stocks, quotes, quotesLoading, quotesUpdatedAt } = data;
+  // Ativos cadastrados que nunca tiveram nenhuma operação.
+  const empties = stocks.filter(s => !(s.contributions || []).length);
   const run = useAction(),
     confirm = useConfirm();
   const [modal, setModal] = useState(null);
@@ -239,6 +241,33 @@ export default function Acoes({ data }) {
           tone={!hasQuotes ? 'ink' : profit >= 0 ? 'good' : 'bad'}
         />
       </section>
+
+      {empties.length > 0 && (
+        <div className="flex flex-wrap items-center gap-2 rounded-2xl border border-line bg-surface2 p-3 text-sm text-muted">
+          <span className="flex-1">
+            {empties.map(s => s.ticker).join(', ')} {empties.length > 1 ? 'estão cadastrados' : 'está cadastrado'} sem nenhuma compra. Não muda nenhum total, só
+            ocupa espaço na lista.
+          </span>
+          <button
+            className="btn-ghost py-1.5 text-xs hover:text-bad"
+            onClick={async () => {
+              if (
+                await confirm(`Remover ${empties.map(s => s.ticker).join(', ')}?`, {
+                  message: 'Eles não têm nenhuma operação. Você pode cadastrar de novo quando comprar.'
+                })
+              )
+                run(
+                  async () => {
+                    for (const s of empties) await data.removeStock(s);
+                  },
+                  empties.length > 1 ? 'Ativos sem operação removidos.' : 'Ativo removido.'
+                );
+            }}
+          >
+            Remover {empties.length > 1 ? 'todos' : ''}
+          </button>
+        </div>
+      )}
 
       {!stocks.length ? (
         <Empty>

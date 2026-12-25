@@ -144,7 +144,7 @@ export default function useFinanceData() {
   };
   const savePercentages = async values => {
     const all = await getBuckets();
-    await Promise.all(all.map(b => db.buckets.update(b.id, { percentage: round(Number(values[b.id])) })));
+    await Promise.all(all.filter(b => values[b.id] !== undefined).map(b => db.buckets.update(b.id, { percentage: round(Number(values[b.id])) || 0 })));
   };
 
   // Nova taxa a partir de uma data: entra no histórico, então o passado continua com a taxa antiga.

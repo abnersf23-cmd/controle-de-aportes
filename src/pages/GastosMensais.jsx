@@ -17,7 +17,7 @@ import { useClosedMonths } from '@/hooks/useMonthClose';
 import { downloadReports } from '@/services/monthReports';
 import { isArchived } from '@/lib/monthClose';
 import { db, newId } from '@/db/database';
-import { applyFixed, freshCopy, parcelNumber } from '@/db/expenses';
+import { applyFixed, fixedDuplicates, freshCopy, mergeDuplicateFixed, parcelNumber } from '@/db/expenses';
 import { payBill, unpayBill } from '@/db/account';
 import useAccount from '@/hooks/useAccount';
 import { billKey, halfValue, monthBills, paidSoFar } from '@/lib/account';
@@ -25,7 +25,7 @@ import { addMonths, monthKey } from '@/lib/dates';
 import { nameKey } from '@/lib/text';
 import { brl, monthLabel, round } from '@/lib/finance';
 import { sheetTotals } from '@/lib/sheet';
-import { CATEGORIES, categoryById, categoryOf, learnedCategories, totalsByCategory } from '@/lib/categories';
+import { CATEGORIES, categoryById, categoryOf, guessCategory, learnedCategories, totalsByCategory } from '@/lib/categories';
 
 const empty = { income_15: '', income_30: '', items: [], fixed_applied: [] };
 // fixed_id marca a linha que veio de uma conta fixa; fixed_applied lista as contas fixas que o mês já recebeu.
@@ -70,6 +70,7 @@ export default function GastosMensais({ data: app, goTo }) {
   const [dupOpen, setDupOpen] = useState(false);
   const run = useAction();
   const confirm = useConfirm();
+  const dupFixed = useMemo(() => fixedDuplicates(fixed || []), [fixed]);
   const { closed } = useClosedMonths();
   const [showArchived, setShowArchived] = useState(false);
   const [month, setMonth] = useState(monthKey());
@@ -144,6 +145,19 @@ export default function GastosMensais({ data: app, goTo }) {
   // Categoria: a escolhida na linha, ou aprendida pelo nome em outros meses, ou sugerida por palavra-chave.
   const learned = useMemo(() => learnedCategories(records), [records]);
   const byCategory = totalsByCategory(data.items, learned);
+  // Contas sem categoria escolhida: a sugestão (aprendida ou pela palavra do nome) só é gravada
+  // se você confirmar. Sem sugestão, ficam em "Outros".
+  const uncategorized = data.items
+    .filter(i => String(i.name || '').trim() && !i.category)
+    .map(i => ({ item: i, suggestion: learned[nameKey(i.name)] || guessCategory(i.name) }))
+    .filter(x => x.suggestion);
+  const applySuggestions = async () => {
+    const byId = new Map(uncategorized.map(x => [x.item.id, x.suggestion]));
+    const next = { ...data, items: data.items.map(i => (byId.has(i.id) ? { ...i, category: byId.get(i.id) } : i)) };
+    persist(next);
+    // Conta fixa: a categoria vale também para os próximos meses.
+    for (const i of next.items) if (byId.has(i.id) && i.fixed_id) await updatePinned(month, i);
+  };
   const setCategory = (i, category) => {
     persist({ ...data, items: data.items.map(x => (x.id === i.id ? { ...x, category } : x)) });
     if (i.fixed_id) run(() => updatePinned(month, { ...i, category }));
@@ -219,7 +233,7 @@ export default function GastosMensais({ data: app, goTo }) {
   // Linhas da lista: uma por metade (vale / pagamento) com valor, na ordem do vencimento.
   const thisMonth = monthKey();
   const todayDay = month === thisMonth ? new Date().getDate() : month < thisMonth ? 99 : null;
-  const bills = monthBills({ ...data, month }, accountOut, todayDay);
+  const bills = monthBills({ ...data, month }, accountOut, todayDay, acc.plan);
   const paidTotal = round(bills.reduce((t, x) => t + x.paid, 0));
   const billTotal = round(bills.reduce((t, x) => t + x.value, 0));
   const lateTotal = round(bills.filter(x => x.status === 'atrasada').reduce((t, x) => t + x.left, 0));
@@ -309,6 +323,41 @@ export default function GastosMensais({ data: app, goTo }) {
           </button>
         </div>
       </PageHeader>
+      {uncategorized.length > 0 && (
+        <Notice tone="info" icon={List}>
+          {uncategorized.length} {uncategorized.length > 1 ? 'contas estão' : 'conta está'} sem categoria. Sugestão:{' '}
+          {uncategorized.map(x => `${x.item.name} → ${categoryById(x.suggestion).label}`).join(' · ')}.{' '}
+          <button className="ml-1 font-semibold underline" onClick={() => run(applySuggestions, 'Categorias gravadas.')}>
+            Gravar sugestões
+          </button>
+        </Notice>
+      )}
+      {dupFixed.length > 0 && (
+        <Notice tone="warn" icon={CopyPlus}>
+          Há contas fixas repetidas: {dupFixed.map(g => `${g.name} ×${g.drop.length + 1}`).join(', ')}. Por isso alguns meses futuros nascem com a mesma conta
+          duas vezes.{' '}
+          <button
+            className="ml-1 font-semibold underline"
+            onClick={async () => {
+              if (
+                !(await confirm('Juntar as contas fixas repetidas?', {
+                  message: `Fica a versão mais nova de cada uma (o valor de hoje). De ${monthLabel(thisMonth)} em diante, as linhas repetidas que ainda não foram pagas saem da planilha.`,
+                  confirmLabel: 'Juntar'
+                }))
+              )
+                return;
+              await run(async () => {
+                await commit();
+                const res = await mergeDuplicateFixed(thisMonth);
+                await reload();
+                return res;
+              }, 'Contas fixas juntadas.');
+            }}
+          >
+            Juntar repetidas
+          </button>
+        </Notice>
+      )}
       {closed[month] && (
         <Notice tone="good" icon={Archive}>
           {monthLabel(month)} já foi fechado: o relatório foi {closed[month].how === 'download' ? 'baixado' : 'salvo na pasta'} em{' '}

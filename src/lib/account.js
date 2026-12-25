@@ -127,7 +127,22 @@ export function billStatus({ value, paid, due, todayDay }) {
 // Lista das contas do mês com vencimento, valor que falta e situação. Uma conta com
 // valor no vale e no pagamento vira duas linhas (cada metade é paga separada).
 // `todayDay`: dia de hoje se o mês for o atual; null para meses futuros; 99 para passados.
-export function monthBills(record, withdrawals = [], todayDay = null) {
+// Vencimento de cada metade. A conta tem um dia só (item.due). Se ela tem valor nas duas
+// metades, esse dia vale para a metade em que ele cai (até 15 = vale; depois = pagamento) e a
+// outra metade vence no dia em que o dinheiro dela entra (vale ou salário). Antes as duas
+// usavam o mesmo dia e a metade do salário aparecia "atrasada" no meio do mês.
+export function halfDue(item, half, { month, plan = INCOME_DEFAULTS } = {}) {
+  const due = Number(item.due) || null;
+  const both = halfValue(item, 15) > 0 && halfValue(item, 30) > 0;
+  if (!both || !due) return due;
+  const own = due <= 15 ? 15 : 30;
+  if (own === half) return due;
+  if (!month) return half === 15 ? 15 : 30;
+  const date = half === 15 ? valeDate(month, plan.valeDay) : payDate(month, plan.payRule);
+  return Number(date.slice(8));
+}
+
+export function monthBills(record, withdrawals = [], todayDay = null, plan = INCOME_DEFAULTS) {
   const out = [];
   for (const item of record?.items || []) {
     if (!String(item.name || '').trim()) continue;
@@ -137,7 +152,7 @@ export function monthBills(record, withdrawals = [], todayDay = null) {
       const key = billKey(record.month, item.id, half);
       const flag = half === 15 ? item.paid_15 : item.paid_30;
       const paid = Math.min(value, flag ? value : paidSoFar(withdrawals, key));
-      const due = Number(item.due) || null;
+      const due = halfDue(item, half, { month: record.month, plan });
       out.push({ item, half, key, name: item.name, value, paid, left: round(value - paid), due, status: billStatus({ value, paid, due, todayDay }) });
     }
   }
@@ -207,8 +222,15 @@ export function accountStatement(account, { buckets = [], records = [], extras =
   for (const w of withdrawals.filter(x => x.bucket_id === account.id)) {
     const text = `${w.category || ''} ${w.note || ''}`;
     let review = null,
-      transferTo = null;
-    if (!w.origin && !w.reviewed) {
+      transferTo = w.transfer_to || null,
+      maybeTransfer = false;
+    if (!w.origin && !transferTo) {
+      const paired = others.some(o => o.date === w.date && Math.abs(o.amount - Number(w.amount)) < 0.01);
+      // Saque antigo "para investir" sem aporte no mesmo dia: pode ter sido um aporte de antes do
+      // botão "Aportei" existir. Aparece em Revisar com "Foi um aporte" (mesmo se já foi mantido).
+      maybeTransfer = !paired && !w.not_transfer && TRANSFER_RE.test(text);
+    }
+    if (!w.origin && !w.reviewed && !transferTo) {
       if (REVIEW_RE.test(text)) review = 'rendimento';
       else {
         const match = others.find(o => o.date === w.date && Math.abs(o.amount - Number(w.amount)) < 0.01);
@@ -226,10 +248,36 @@ export function accountStatement(account, { buckets = [], records = [], extras =
       category: w.category,
       label: transferTo ? `Aporte em ${transferTo}` : w.note || (w.origin ? ORIGIN_LABEL[w.origin.kind] : '') || w.category || 'Saída',
       review,
-      transferTo
+      transferTo,
+      maybeTransfer
     });
   }
   return rows.sort((a, b) => String(b.date).localeCompare(String(a.date)) || b.amount - a.amount);
+}
+
+// Depósito manual na conta que, na verdade, foi o resgate de um investimento: um saque sem
+// vínculo num bucket, com o mesmo valor, até 3 dias de diferença. Ex.: venda do Prefixado
+// lançada como "gasto" no bucket + "depósito manual" no Caixa. Devolve [{ deposit, withdrawal, bucket }].
+export function loosePairs(account, { buckets = [], extras = [], withdrawals = [] } = {}) {
+  if (!account) return [];
+  const day = d => Math.round(new Date(`${d}T12:00:00`).getTime() / 86400000);
+  const used = new Set();
+  const out = [];
+  for (const dep of extras.filter(e => e.bucket_id === account.id && e.origin?.kind === 'deposito')) {
+    const w = withdrawals.find(
+      x =>
+        !used.has(x.id) &&
+        x.bucket_id !== account.id &&
+        !x.origin &&
+        Math.abs(Number(x.amount) - Number(dep.amount)) < 0.01 &&
+        Math.abs(day(x.date) - day(dep.date)) <= 3 &&
+        buckets.find(b => b.id === x.bucket_id)?.rate_type !== 'fed'
+    );
+    if (!w) continue;
+    used.add(w.id);
+    out.push({ deposit: dep, withdrawal: w, bucket: buckets.find(b => b.id === w.bucket_id) });
+  }
+  return out;
 }
 
 // Entrou e saiu num mês (só a conta corrente). Ajustes de saldo ficam à parte (`adjust`):

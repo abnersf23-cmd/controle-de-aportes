@@ -1,19 +1,22 @@
 import { useEffect, useState } from 'react';
-import { GripVertical, Pencil, Plus, ShieldCheck, Trash2 } from 'lucide-react';
+import { Archive, ArchiveRestore, GripVertical, Pencil, Plus, ShieldCheck, Trash2 } from 'lucide-react';
 import Modal from '@/components/ui/Modal';
 import { PageHeader } from '@/components/ui/Bits';
 import { useAction } from '@/components/ui/Toast';
 import { useConfirm } from '@/components/ui/Confirm';
 import BucketForm from '@/components/forms/BucketForm';
-import { pct, effectiveRate, dateLabel, round } from '@/lib/finance';
+import { pct, effectiveRate, dateLabel, round, bucketBalance, canArchive } from '@/lib/finance';
 
 export default function Gerenciar({ data }) {
-  const { buckets } = data;
+  const { buckets: all } = data;
+  const buckets = all.filter(b => !b.archived);
+  const archived = all.filter(b => b.archived);
+  const balanceOf = b => bucketBalance(b, data.records, data.extras, data.withdrawals).balance;
   const run = useAction(),
     confirm = useConfirm();
   const [modal, setModal] = useState(null);
   const [values, setValues] = useState({});
-  useEffect(() => setValues(Object.fromEntries(buckets.map(b => [b.id, b.percentage]))), [buckets]);
+  useEffect(() => setValues(Object.fromEntries(all.map(b => [b.id, b.percentage]))), [all]);
   const sum = round(Object.values(values).reduce((a, b) => a + Number(b || 0), 0));
   const valid = Math.abs(sum - 100) < 0.01;
   const changed = buckets.some(b => Number(values[b.id]) !== Number(b.percentage));
@@ -90,6 +93,16 @@ export default function Gerenciar({ data }) {
               <button onClick={() => setModal({ kind: 'edit', bucket: b })} className="btn-ghost p-2" aria-label="Editar">
                 <Pencil size={18} />
               </button>
+              {canArchive(b, balanceOf(b)) && (
+                <button
+                  onClick={() => run(() => data.updateBucket(b.id, { archived: true }), `${b.name} arquivado. O histórico continua nas análises.`)}
+                  className="btn-ghost p-2"
+                  title="Arquivar: some das listas, o histórico continua"
+                  aria-label={`Arquivar ${b.name}`}
+                >
+                  <Archive size={18} />
+                </button>
+              )}
               {b.kind !== 'stocks' && (
                 <button onClick={() => remove(b)} className="btn-ghost p-2 hover:text-bad" aria-label="Excluir">
                   <Trash2 size={18} />
@@ -99,9 +112,28 @@ export default function Gerenciar({ data }) {
           </article>
         ))}
       </div>
+      {archived.length > 0 && (
+        <section className="card no-lift p-4">
+          <h2 className="mb-2 text-sm font-semibold text-muted">Arquivados</h2>
+          <ul className="divide-y divide-line text-sm">
+            {archived.map(b => (
+              <li key={b.id} className="flex items-center gap-3 py-2">
+                <span>{b.icon}</span>
+                <span className="flex-1">{b.name}</span>
+                <button
+                  onClick={() => run(() => data.updateBucket(b.id, { archived: false }), `${b.name} voltou para as listas.`)}
+                  className="btn-ghost py-1.5 text-xs"
+                >
+                  <ArchiveRestore size={15} /> Reativar
+                </button>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
       <div className="flex justify-end gap-2">
         {changed && (
-          <button onClick={() => setValues(Object.fromEntries(buckets.map(b => [b.id, b.percentage])))} className="btn-secondary">
+          <button onClick={() => setValues(Object.fromEntries(all.map(b => [b.id, b.percentage])))} className="btn-secondary">
             Desfazer alterações
           </button>
         )}

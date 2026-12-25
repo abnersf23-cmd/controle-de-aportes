@@ -13,8 +13,10 @@ export const LONG_TERM_IR = 15;
 export function portfolioNet({ buckets = [], records = [], extras = [], withdrawals = [], stocks = [], quotes = {} }, asOf = new Date()) {
   const items = [];
   for (const b of buckets) {
-    if (b.kind === 'stocks') continue;
-    if (b.rate_type === 'fed' || isAccount(b)) {
+    // A conta corrente não entra: é o dinheiro das contas a pagar, não investimento (igual ao
+    // "Investido" do menu).
+    if (b.kind === 'stocks' || isAccount(b)) continue;
+    if (b.rate_type === 'fed') {
       const bal = bucketBalance(b, records, extras, withdrawals, asOf);
       items.push({ b, gross: bal.balance, net: bal.balance, tax: 0 });
       continue;
