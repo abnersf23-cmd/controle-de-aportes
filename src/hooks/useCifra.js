@@ -65,6 +65,14 @@ export default function useCifraFacts(data) {
       projected: acc.projected || 0,
       bills: acc.bills || [],
       incomes: acc.incomes || [],
+      income: acc.plan || null,
+      // Depósito manual deste mês com o valor do salário: pode ser o salário lançado à mão.
+      manualSalary: (() => {
+        const net = (acc.incomes || []).find(i => i.kind === 'salario')?.amount;
+        if (!net) return null;
+        const r = (acc.statement || []).find(x => x.kind === 'deposito' && String(x.date || '').startsWith(month) && Math.abs(Number(x.amount) - net) < 0.01);
+        return r ? { date: r.date, amount: Number(r.amount) } : null;
+      })(),
       keepPct: assistant.settings.keepPct,
       keepMin: assistant.settings.keepMin,
       accountPct: Number(acc.account?.percentage) || 0,
