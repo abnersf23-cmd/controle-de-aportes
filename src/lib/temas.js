@@ -1,7 +1,7 @@
 // Datas comemorativas: quando cada tema aparece, a roupa da Cifra, a decoração do topo e a frase.
 // Aprovado pelo Abner em 26/12/2026 (prévia "Nova Cifra"). Tudo calculado aqui, sem internet.
 //
-// Prioridade quando duas datas caem juntas: seu aniversário > aniversário do app >
+// Prioridade quando duas datas caem juntas: seu aniversário > aniversário da Cifra >
 // datas de poucos dias > datas de mês inteiro (Natal e Festa Junina).
 
 const D = (y, m, d) => new Date(y, m - 1, d);
@@ -227,8 +227,8 @@ export const NIVER = {
 };
 export const APP_NIVER = {
   id: 'app',
-  nome: 'Aniversário do app',
-  quando: 'No dia em que o app faz anos e nos 2 dias seguintes',
+  nome: 'Aniversário da Cifra',
+  quando: 'No dia em que a Cifra faz anos e nos 2 dias seguintes',
   cor: '#10b981',
   deco: 'confete',
   cores: ['#10b981', '#fbbf24', '#60a5fa'],
@@ -270,8 +270,8 @@ export function activeTheme(date, opts = {}) {
       return {
         ...APP_NIVER,
         anos: years,
-        titulo: `${years} ${years === 1 ? 'ano' : 'anos'} juntos`,
-        frase: `Faz ${years} ${years === 1 ? 'ano' : 'anos'} que a gente cuida do seu dinheiro juntos! Quer ver quanto o patrimônio cresceu desde o começo?`
+        titulo: `A Cifra faz ${years} ${years === 1 ? 'ano' : 'anos'}!`,
+        frase: `Hoje é o aniversário da Cifra: ${years} ${years === 1 ? 'ano' : 'anos'} cuidando do seu dinheiro com você! Quer ver quanto o patrimônio cresceu desde o começo?`
       };
   }
   const on = TEMAS.filter(t => !t.opcional || (t.id === 'halloween' && opts.halloween));

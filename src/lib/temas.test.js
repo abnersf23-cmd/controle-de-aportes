@@ -49,11 +49,13 @@ describe('qual tema vale no dia', () => {
     const t = activeTheme(D(2027, 3, 15), { aniversario: '03-15', nome: 'Ana' });
     expect(t.titulo).toBe('Feliz aniversário, Ana!');
   });
-  it('aniversário do app conta os anos e não aparece no próprio dia da instalação', () => {
+  it('aniversário da Cifra conta os anos e não aparece no próprio dia em que ela chegou', () => {
     expect(at(2026, 12, 26, { instalado: '2026-12-26' })).toBe('natal');
     const t = activeTheme(D(2027, 12, 27), { instalado: '2026-12-26' });
     expect(t.id).toBe('app');
     expect(t.anos).toBe(1);
+    expect(t.nome).toBe('Aniversário da Cifra');
+    expect(t.titulo).toBe('A Cifra faz 1 ano!');
     expect(at(2027, 12, 29, { instalado: '2026-12-26' })).toBe('anonovo');
   });
 });

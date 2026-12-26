@@ -109,7 +109,7 @@ export function CifraProvider({ facts, tab, goTo, children }) {
     [busy, facts, settings, tab, goTo] // eslint-disable-line react-hooks/exhaustive-deps
   );
 
-  // Data da primeira vez que o app abriu com a Cifra nova: vira o "aniversário do app".
+  // Data da primeira vez que o app abriu com a Cifra nova: vira o "aniversário da Cifra".
   useEffect(() => {
     if (instalado && !instalado.em) saveInstalado({ em: todayKey() });
   }, [instalado]); // eslint-disable-line react-hooks/exhaustive-deps

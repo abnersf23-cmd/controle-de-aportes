@@ -9,7 +9,7 @@ import { APP_NIVER, NIVER, TEMAS, nextOccurrence } from '@/lib/temas';
 const fmtDay = d => d.toLocaleDateString('pt-BR', { day: '2-digit', month: '2-digit', year: 'numeric' });
 function when(t) {
   if (t.id === 'niver') return 'Data em Configurações > Perfil';
-  if (t.id === 'app') return 'Data da primeira vez que o app abriu com a Cifra nova';
+  if (t.id === 'app') return 'Dia em que a Cifra nova chegou no seu app';
   const n = nextOccurrence(t, new Date());
   if (!n) return '';
   return n.agora ? `Agora, até ${fmtDay(n.fim)}` : `${fmtDay(n.inicio)} a ${fmtDay(n.fim)}`;
@@ -62,7 +62,7 @@ function Temas() {
         ))}
       </ul>
       <p className="text-xs text-faint">
-        Se duas datas caírem juntas, vale a mais especial: seu aniversário, depois o do app, depois as datas de poucos dias e por último as de mês inteiro
+        Se duas datas caírem juntas, vale a mais especial: seu aniversário, depois o da Cifra, depois as datas de poucos dias e por último as de mês inteiro
         (Natal e Festa Junina).
       </p>
     </section>
