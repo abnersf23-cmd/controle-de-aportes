@@ -2,6 +2,7 @@ import { useRef, useState } from 'react';
 import { Download, FolderSync, HardDrive, Lock, ShieldCheck, Upload } from 'lucide-react';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { Notice, PageHeader } from '@/components/ui/Bits';
+import AppUpdateCard from '@/components/AppUpdateCard';
 import Modal from '@/components/ui/Modal';
 import { useAction } from '@/components/ui/Toast';
 import { useConfirm } from '@/components/ui/Confirm';
@@ -208,6 +209,7 @@ export default function Backup() {
           Último backup: {new Date(lastBackup).toLocaleString('pt-BR')}.
         </Notice>
       )}
+      <AppUpdateCard />
       <div className="grid gap-4 md:grid-cols-2">
         <section className="card space-y-3 p-5">
           <h2 className="flex items-center gap-2 font-bold">

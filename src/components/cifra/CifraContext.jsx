@@ -12,6 +12,7 @@ import { aiContext, badges, parseIntent, respond, watchList } from '@/lib/cifra'
 import { CIFRA_DEFAULTS, CIFRA_KEY, addUsage, canUseAI } from '@/lib/cifraUsage';
 import { usd } from '@/lib/finance';
 import { askAI } from '@/services/cifraAI';
+import { checkUpdate, updateStatus } from '@/services/appUpdate';
 
 const Ctx = createContext(null);
 const newId = () => Math.random().toString(36).slice(2);
@@ -39,7 +40,19 @@ export function CifraProvider({ facts, tab, goTo, children }) {
       push({ role: 'user', text: q });
       showStrip();
       const intent = parseIntent(q, facts);
-      const local = respond(intent, facts);
+      // Versão do app: lê a situação do atualizador (e procura de novo, se não achou nada ainda).
+      let update = null;
+      if (intent.type === 'versao' || intent.type === 'versao-atualizar') {
+        update = await updateStatus();
+        if (update.desktop && !['ready', 'downloading', 'dev'].includes(update.status)) {
+          try {
+            update = { desktop: true, ...(await checkUpdate()) };
+          } catch {
+            /* responde com o que já tem */
+          }
+        }
+      }
+      const local = respond(intent, update ? { ...facts, update } : facts);
       if (local) {
         push({
           role: 'cifra',

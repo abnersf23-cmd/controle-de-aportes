@@ -231,3 +231,19 @@ describe('Cifra e o dia do salário (sem IA)', () => {
     expect(respond({ type: 'vale-dia', day: 20 }, f).action).toMatchObject({ kind: 'vale-dia', valeDay: 20 });
   });
 });
+
+describe('Cifra e a versão do app (sem IA)', () => {
+  it('entende as perguntas e o pedido de atualizar', () => {
+    expect(parseIntent('tem versão nova?').type).toBe('versao');
+    expect(parseIntent('qual a versão do app?').type).toBe('versao');
+    expect(parseIntent('atualiza o app').type).toBe('versao-atualizar');
+    expect(parseIntent('atualiza a cotação da selic').type).not.toMatch(/^versao/);
+  });
+  it('responde pela situação do atualizador e só instala com Confirmar', () => {
+    expect(respond({ type: 'versao' }, { update: { desktop: true, status: 'none', current: '1.1.24' } }).text).toContain('mais nova (1.1.24)');
+    expect(respond({ type: 'versao' }, { update: { desktop: true, status: 'downloading', version: '1.1.25', progress: 40 } }).text).toContain('40%');
+    const ready = respond({ type: 'versao-atualizar' }, { update: { desktop: true, status: 'ready', version: '1.1.25', current: '1.1.24' } });
+    expect(ready.action).toMatchObject({ kind: 'atualizar' });
+    expect(respond({ type: 'versao' }, { update: { desktop: false } }).action).toBeUndefined();
+  });
+});
