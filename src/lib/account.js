@@ -20,8 +20,10 @@ export const suggestAccount = (buckets = []) => buckets.find(b => b.kind !== 'st
 
 // ---------- Plano de renda (o salário digitado uma vez) ----------
 export const INCOME_KEY = 'renda';
-export const INCOME_DEFAULTS = { net: 0, hasVale: false, vale: 0, valeDay: 15, payRule: 'fim_mes', skipped: [] };
-export const PAY_RULES = { fim_mes: 'Fim do mês (dia 30)', quinto_dia_util: '5º dia útil' };
+// payDates: data do salário trocada só num mês ({ '2026-12': '2026-12-28' }), para mês atípico
+// ou para a resposta que você deu à Cifra num mês duvidoso.
+export const INCOME_DEFAULTS = { net: 0, hasVale: false, vale: 0, valeDay: 15, payRule: 'fim_mes', payDates: {}, skipped: [] };
+export const PAY_RULES = { ultimo_dia: 'Último dia do mês', fim_mes: 'Fim do mês (dia 30)', quinto_dia_util: '5º dia útil' };
 
 const pad = n => String(n).padStart(2, '0');
 const lastDay = month => {
@@ -31,8 +33,10 @@ const lastDay = month => {
 
 // Dia do pagamento no mês. "Fim do mês" = dia 30 (ou o último dia, em fevereiro).
 // "5º dia útil" conta segunda a sexta, sem feriados nacionais.
+// "Último dia do mês": ver lastDayPay.
 export function payDate(month, rule = 'fim_mes') {
   const [y, m] = month.split('-').map(Number);
+  if (rule === 'ultimo_dia') return lastDayPay(month).date;
   if (rule === 'quinto_dia_util') {
     let count = 0;
     for (let d = 1; d <= lastDay(month); d++) {
@@ -42,6 +46,43 @@ export function payDate(month, rule = 'fim_mes') {
   // Fim do mês: dia 30 (ou o último dia, em fevereiro).
   return onBusinessDayBefore(month, Math.min(30, lastDay(month)));
 }
+// "Último dia do mês" (salário por portabilidade): cai no último dia. Se o último dia for
+// segunda, sábado ou domingo, cai na sexta antes, nunca na segunda.
+// Casos duvidosos (essa sexta é feriado, o último dia é feriado, ou é 31/12, que não tem
+// expediente bancário): `doubt: true`. A data proposta é o dia útil anterior, e a Cifra
+// pergunta antes de lançar.
+const PAY_STEP_BACK = { 1: 3, 6: 1, 0: 2 }; // segunda, sábado, domingo → dias até a sexta
+const bankDay = d => isBusinessDay(d) && !(d.getMonth() === 11 && d.getDate() === 31);
+const dayBefore = d => new Date(d.getFullYear(), d.getMonth(), d.getDate() - 1);
+const prevBankDay = d => {
+  let x = d;
+  while (!bankDay(x)) x = dayBefore(x);
+  return x;
+};
+const keyOfDate = d => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+export function lastDayPay(month) {
+  const [y, m] = month.split('-').map(Number);
+  const last = new Date(y, m, 0);
+  const back = PAY_STEP_BACK[last.getDay()];
+  if (back == null && bankDay(last)) return { date: keyOfDate(last), doubt: false, last: keyOfDate(last) };
+  if (back != null) {
+    const fri = new Date(y, m - 1, last.getDate() - back);
+    if (bankDay(fri)) return { date: keyOfDate(fri), doubt: false, last: keyOfDate(last) };
+    return { date: keyOfDate(prevBankDay(fri)), doubt: true, reason: 'sexta-feriado', last: keyOfDate(last), friday: keyOfDate(fri) };
+  }
+  const reason = last.getMonth() === 11 && last.getDate() === 31 ? 'sem-banco' : 'feriado';
+  return { date: keyOfDate(prevBankDay(last)), doubt: true, reason, last: keyOfDate(last) };
+}
+
+// Data do salário num mês: a trocada só naquele mês, se houver; senão a regra.
+export function salaryDate(month, plan = INCOME_DEFAULTS) {
+  const fixed = plan?.payDates?.[month];
+  if (fixed && fixed.slice(0, 7) === month) return { date: fixed, doubt: false, fixed: true };
+  const rule = plan?.payRule || 'fim_mes';
+  if (rule === 'ultimo_dia') return { ...lastDayPay(month), fixed: false };
+  return { date: payDate(month, rule), doubt: false, fixed: false };
+}
+
 // Vale: o dia combinado (15, se não disser). Mesma regra do salário.
 export const valeDate = (month, day = 15) => onBusinessDayBefore(month, Math.min(Math.max(1, Number(day) || 15), lastDay(month)));
 
@@ -65,7 +106,10 @@ export function scheduledIncomes(month, plan = INCOME_DEFAULTS, record = null) {
     if (amount > 0) out.push({ key: `vale-${month}`, kind: 'vale', label: 'Vale (adiantamento)', date: valeDate(month, p.valeDay), amount: round(amount) });
   }
   const net = override(record?.income_30) ?? (Number(p.net) || 0);
-  if (net > 0) out.push({ key: `salario-${month}`, kind: 'salario', label: 'Salário líquido', date: payDate(month, p.payRule), amount: round(net) });
+  if (net > 0) {
+    const sd = salaryDate(month, p);
+    out.push({ key: `salario-${month}`, kind: 'salario', label: 'Salário líquido', date: sd.date, amount: round(net), doubt: !!sd.doubt, fixed: !!sd.fixed });
+  }
   return out;
 }
 
@@ -88,22 +132,36 @@ const monthsBetween = (from, to) => {
 // foi ativada) e hoje, que ainda não existem. E as que existem com valor diferente do esperado
 // (você corrigiu o mês depois que o salário já tinha entrado).
 // `existing`: entradas da conta com origin.key. `skipped`: chaves que você apagou de propósito.
+// Se a data do salário mudou (você trocou a regra ou a data só daquele mês), o mesmo
+// lançamento muda de data: nunca vira dois. Se a data nova ainda não chegou, ele sai (`remove`)
+// e volta sozinho no dia certo.
 export function pendingCredits({ plan, since, today, expenses = [], existing = [] }) {
-  if (!since || !today || since > today) return { create: [], update: [] };
+  if (!since || !today || since > today) return { create: [], update: [], remove: [] };
   const byKey = new Map(existing.filter(e => e.origin?.key).map(e => [e.origin.key, e]));
   const skipped = new Set(plan?.skipped || []);
   const create = [],
-    update = [];
+    update = [],
+    remove = [];
   for (const month of monthsBetween(since.slice(0, 7), today.slice(0, 7))) {
     const record = expenses.find(r => r.month === month);
     for (const s of scheduledIncomes(month, plan, record)) {
-      if (s.date < since || s.date > today || skipped.has(s.key)) continue;
+      if (skipped.has(s.key)) continue;
       const found = byKey.get(s.key);
+      if (s.date < since) continue;
+      if (s.date > today) {
+        if (found && month === today.slice(0, 7)) remove.push({ id: found.id, date: found.date });
+        continue;
+      }
       if (!found) create.push(s);
-      else if (Math.abs(Number(found.amount) - s.amount) >= 0.005) update.push({ id: found.id, amount: s.amount });
+      else {
+        const amountChanged = Math.abs(Number(found.amount) - s.amount) >= 0.005;
+        // Só o mês atual muda de data: meses passados já aconteceram e ficam como estão.
+        const dateChanged = month === today.slice(0, 7) && found.date && found.date !== s.date;
+        if (amountChanged || dateChanged) update.push({ id: found.id, amount: s.amount, ...(dateChanged ? { date: s.date, oldDate: found.date } : {}) });
+      }
     }
   }
-  return { create, update };
+  return { create, update, remove };
 }
 
 // ---------- Contas da planilha ----------
@@ -138,7 +196,7 @@ export function halfDue(item, half, { month, plan = INCOME_DEFAULTS } = {}) {
   const own = due <= 15 ? 15 : 30;
   if (own === half) return due;
   if (!month) return half === 15 ? 15 : 30;
-  const date = half === 15 ? valeDate(month, plan.valeDay) : payDate(month, plan.payRule);
+  const date = half === 15 ? valeDate(month, plan.valeDay) : salaryDate(month, plan).date;
   return Number(date.slice(8));
 }
 

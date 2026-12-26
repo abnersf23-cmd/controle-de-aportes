@@ -19,7 +19,9 @@ import {
   INCOME_DEFAULTS,
   halfDue,
   loosePairs,
-  STATEMENT_TYPES
+  STATEMENT_TYPES,
+  lastDayPay,
+  salaryDate
 } from './account';
 
 const plan = { net: 2100, hasVale: true, vale: 1400, valeDay: 15, payRule: 'fim_mes' };
@@ -275,5 +277,52 @@ describe('revisar: resgate em duas partes e aporte antigo', () => {
     expect(after.transferTo).toBe('investimento');
     expect(after.maybeTransfer).toBe(false);
     expect(STATEMENT_TYPES.gastos(after)).toBe(false);
+  });
+});
+
+describe('salário no último dia do mês (portabilidade)', () => {
+  it('cai no último dia, e segunda, sábado ou domingo viram a sexta antes', () => {
+    expect(lastDayPay('2026-11')).toMatchObject({ date: '2026-11-27', doubt: false }); // 30/11 segunda → sexta 27
+    expect(lastDayPay('2027-01')).toMatchObject({ date: '2027-01-29', doubt: false }); // 31/01 domingo
+    expect(lastDayPay('2027-02')).toMatchObject({ date: '2027-02-26', doubt: false }); // 28/02 domingo
+    expect(lastDayPay('2027-03')).toMatchObject({ date: '2027-03-31', doubt: false }); // quarta
+    expect(lastDayPay('2027-05')).toMatchObject({ date: '2027-05-28', doubt: false }); // 31/05 segunda
+    expect(lastDayPay('2027-07')).toMatchObject({ date: '2027-07-30', doubt: false }); // 31/07 sábado
+  });
+  it('marca dúvida em 31/12 (sem banco), último dia feriado ou sexta feriado', () => {
+    expect(lastDayPay('2027-12')).toMatchObject({ date: '2027-12-30', doubt: true, reason: 'sem-banco' });
+    expect(lastDayPay('2026-12')).toMatchObject({ date: '2026-12-30', doubt: true, reason: 'sem-banco' });
+    // 29/02/2028 é terça de Carnaval (e 28 é segunda de Carnaval) → proposta sexta 25.
+    expect(lastDayPay('2028-02')).toMatchObject({ date: '2028-02-25', doubt: true, reason: 'feriado' });
+    // 31/03/2059 é segunda e a sexta 28/03 é Sexta-feira Santa → proposta quinta 27, nunca a segunda.
+    expect(lastDayPay('2059-03')).toMatchObject({ date: '2059-03-27', doubt: true, reason: 'sexta-feriado', friday: '2059-03-28' });
+  });
+  it('data trocada só num mês manda naquele mês e não mexe nos outros', () => {
+    const plan = { ...INCOME_DEFAULTS, net: 666.9, payRule: 'ultimo_dia', payDates: { '2026-12': '2026-12-28' } };
+    expect(salaryDate('2026-12', plan)).toMatchObject({ date: '2026-12-28', fixed: true, doubt: false });
+    expect(salaryDate('2027-01', plan)).toMatchObject({ date: '2027-01-29', fixed: false });
+    expect(scheduledIncomes('2026-12', plan)[0]).toMatchObject({ key: 'salario-2026-12', date: '2026-12-28', fixed: true });
+    expect(payDate('2027-05', 'ultimo_dia')).toBe('2027-05-28');
+  });
+  it('mudar a data move o mesmo lançamento, sem duplicar', () => {
+    const plan = { ...INCOME_DEFAULTS, net: 666.9, payRule: 'ultimo_dia', payDates: { '2026-12': '2026-12-28' } };
+    const existing = [{ id: 's1', amount: 666.9, date: '2026-12-30', origin: { key: 'salario-2026-12' } }];
+    const r = pendingCredits({ plan, since: '2026-12-07', today: '2026-12-31', existing });
+    expect(r.create).toEqual([]);
+    expect(r.update).toEqual([{ id: 's1', amount: 666.9, date: '2026-12-28', oldDate: '2026-12-30' }]);
+  });
+  it('se a data nova ainda não chegou, o lançamento sai e volta no dia certo', () => {
+    const plan = { ...INCOME_DEFAULTS, net: 666.9, payRule: 'ultimo_dia', payDates: { '2026-12': '2026-12-30' } };
+    const existing = [{ id: 's1', amount: 666.9, date: '2026-12-28', origin: { key: 'salario-2026-12' } }];
+    const r = pendingCredits({ plan, since: '2026-12-07', today: '2026-12-28', existing });
+    expect(r.remove).toEqual([{ id: 's1', date: '2026-12-28' }]);
+    expect(r.create).toEqual([]);
+  });
+  it('meses passados não mudam de data', () => {
+    const plan = { ...INCOME_DEFAULTS, net: 666.9, payRule: 'ultimo_dia' };
+    const existing = [{ id: 'n', amount: 666.9, date: '2026-11-30', origin: { key: 'salario-2026-11' } }];
+    const r = pendingCredits({ plan, since: '2026-11-01', today: '2026-12-26', existing });
+    expect(r.update).toEqual([]);
+    expect(r.remove).toEqual([]);
   });
 });

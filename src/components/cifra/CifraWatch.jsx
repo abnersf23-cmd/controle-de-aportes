@@ -21,7 +21,7 @@ export default function CifraWatch() {
           {c.watch.map(i => (
             <li key={i.text}>
               <button
-                onClick={() => c.goTo(i.goTo)}
+                onClick={() => (i.say ? c.send(i.say) : c.goTo(i.goTo))}
                 className="flex min-h-[30px] w-full items-start gap-2 rounded-md px-1 py-1 text-left text-xs text-muted transition hover:text-ink"
               >
                 <span className={`mt-1.5 h-1.5 w-1.5 shrink-0 rounded-full ${DOT[i.tone]}`} />

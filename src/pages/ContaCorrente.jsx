@@ -12,7 +12,17 @@ import { useAction } from '@/components/ui/Toast';
 import useAccount from '@/hooks/useAccount';
 import useSubTab from '@/hooks/useSubTab';
 import { db, newId, stamp } from '@/db/database';
-import { adjustBalance, linkResgate, manualDeposit, markAsTransfer, markReviewed, saveIncomePlan, syncCredits, unlinkResgate } from '@/db/account';
+import {
+  adjustBalance,
+  linkResgate,
+  manualDeposit,
+  markAsTransfer,
+  markReviewed,
+  saveIncomePlan,
+  setSalaryDate,
+  syncCredits,
+  unlinkResgate
+} from '@/db/account';
 import { brl, dateLabel, DAY_COUNTS, dayCount, effectiveRate, monthLabel, pct } from '@/lib/finance';
 import { dailyBalance, filterStatement, idleLots, paginate } from '@/lib/account';
 import { addMonths, today as todayKey } from '@/lib/dates';
@@ -481,7 +491,12 @@ function Salary({ acc }) {
           Você digita uma vez. O app lança sozinho todo mês, na data certa (se o app estiver fechado, lança ao abrir).
         </span>
       </div>
-      <IncomeForm key={JSON.stringify(acc.plan)} plan={acc.plan} onSave={f => run(() => saveIncomePlan(f), 'Salário salvo.')} />
+      <IncomeForm
+        key={JSON.stringify(acc.plan)}
+        plan={acc.plan}
+        onSave={f => run(() => saveIncomePlan(f), 'Salário salvo.')}
+        onSaveDate={(m, d) => run(() => setSalaryDate(m, d), d ? 'Data do salário trocada só neste mês.' : 'Salário voltou para a regra.')}
+      />
       <div className="flex flex-col gap-2">
         <span className="text-[13px] text-muted">Entradas programadas · {monthLabel(acc.month)}</span>
         {!acc.incomes.length && <p className="text-sm text-faint">Nenhuma ainda. Preencha o salário acima.</p>}
@@ -489,6 +504,8 @@ function Salary({ acc }) {
           <div key={i.key} className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-line px-3.5 py-3 hover:bg-muted/10">
             <span className="font-medium">
               {i.label} · {dateLabel(i.date).slice(0, 5)}
+              {i.fixed && <span className="text-xs font-normal text-warn"> · data só deste mês</span>}
+              {i.doubt && !i.fixed && <span className="text-xs font-normal text-muted"> · a Cifra vai confirmar a data</span>}
             </span>
             {received.has(i.key) ? (
               <span className={pill('bg-accent/10 text-accent')}>Lançado</span>

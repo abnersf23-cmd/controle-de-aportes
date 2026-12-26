@@ -1,7 +1,7 @@
 // Ações que a Cifra faz depois do Confirmar. Cada uma usa as mesmas funções das telas
 // e devolve `undo`, que desfaz exatamente o que foi feito.
 import { db } from '@/db/database';
-import { deleteMovement, payBill, quickExpense, unpayBill } from '@/db/account';
+import { deleteMovement, patchIncomePlan, payBill, quickExpense, restoreIncomePlan, setSalaryDate, unpayBill } from '@/db/account';
 import { PLAN_DEFAULTS } from '@/lib/plan';
 
 const setPaidFlag = async (month, itemId, half, value) => {
@@ -50,6 +50,18 @@ export async function runCifraAction(action, { bills = [], month } = {}) {
       message: 'Divisão do plano atualizada.',
       undo: () => Promise.all(Object.entries(prev).map(([id, pct]) => db.buckets.update(id, { percentage: pct })))
     };
+  }
+  if (action.kind === 'salario-data') {
+    const before = await setSalaryDate(action.month, action.date || null);
+    return { message: action.date ? 'Data do salário trocada só neste mês.' : 'Salário voltou para a regra neste mês.', undo: () => restoreIncomePlan(before) };
+  }
+  if (action.kind === 'salario-regra') {
+    const before = await patchIncomePlan({ payRule: action.payRule });
+    return { message: 'Regra do salário atualizada.', undo: () => restoreIncomePlan(before) };
+  }
+  if (action.kind === 'vale-dia') {
+    const before = await patchIncomePlan({ valeDay: action.valeDay });
+    return { message: `O vale agora cai no dia ${action.valeDay}.`, undo: () => restoreIncomePlan(before) };
   }
   throw new Error('Ação desconhecida.');
 }

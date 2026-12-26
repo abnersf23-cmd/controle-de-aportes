@@ -82,7 +82,7 @@ describe('parseIntent', () => {
   it('pergunta aberta vai para a IA', () => {
     expect(parseIntent('vale a pena antecipar a parcela do santander?', facts).type).toBe('ia');
     expect(parseIntent('quanto sobra se eu cancelar a netflix?', facts).type).toBe('ia');
-    expect(parseIntent('quando recebo o salário?', facts).type).toBe('entradas');
+    expect(parseIntent('quando recebo o salário?', facts).type).toBe('salario-quando');
   });
 });
 
@@ -163,5 +163,71 @@ describe('selos dos cards e explicações', () => {
     const r = respond(parseIntent('por que FIIs e Ações está acima do plano?', facts), facts);
     expect(r.glow).toBe('f');
     expect(r.text).toMatch(/49,8% da carteira/);
+  });
+});
+
+describe('Cifra e o dia do salário (sem IA)', () => {
+  const income = { net: 666.9, hasVale: true, vale: 1203, valeDay: 15, payRule: 'ultimo_dia', payDates: {}, skipped: [] };
+  const f = {
+    hasAccount: true,
+    month: '2026-12',
+    today: '2026-12-26',
+    income,
+    incomes: [{ kind: 'salario', key: 'salario-2026-12', date: '2026-12-30', amount: 666.9, doubt: true }]
+  };
+
+  it('entende o pedido do jeito que o Abner escreveu', () => {
+    expect(parseIntent('não é para entrar dia 30 somente dia 28', f)).toMatchObject({ type: 'salario-data', month: '2026-12', day: 28 });
+    expect(parseIntent('este mês o salário cai dia 28', f)).toMatchObject({ type: 'salario-data', day: 28 });
+    expect(parseIntent('este mês caiu sábado', f)).toMatchObject({ type: 'salario-data', weekday: 6 });
+    expect(parseIntent('em janeiro o salário cai dia 29', f)).toMatchObject({ type: 'salario-data', month: '2027-01', day: 29 });
+    expect(parseIntent('meu salário cai sempre dia 28', f)).toMatchObject({ type: 'salario-sempre', day: 28 });
+    expect(parseIntent('meu salário cai no último dia do mês', f)).toEqual({ type: 'salario-regra', payRule: 'ultimo_dia' });
+    expect(parseIntent('salário no 5º dia útil', f)).toEqual({ type: 'salario-regra', payRule: 'quinto_dia_util' });
+    expect(parseIntent('quando cai meu salário?', f)).toEqual({ type: 'salario-quando' });
+    expect(parseIntent('o vale cai dia 20', f)).toEqual({ type: 'vale-dia', day: 20 });
+  });
+
+  it('não confunde com outras frases', () => {
+    expect(parseIntent('quanto sobra no fim do mês?', f).type).toBe('previsto');
+    expect(parseIntent('gastei 28 no uber', f).type).toBe('gasto');
+    expect(parseIntent('quando cai o vale?', f).type).toBe('entradas');
+  });
+
+  it('troca só este mês, com Confirmar, sem contar em dobro', () => {
+    const r = respond(parseIntent('não é para entrar dia 30 somente dia 28', f), f);
+    expect(r.action).toMatchObject({ kind: 'salario-data', month: '2026-12', date: '2026-12-28' });
+    expect(r.text).toContain('segunda 28/12');
+    expect(r.action.details.join(' ')).toContain('não conta duas vezes');
+  });
+
+  it('avisa se já tem um depósito manual com o valor do salário', () => {
+    const r = respond(parseIntent('este mês o salário cai dia 28', f), { ...f, manualSalary: { date: '2026-12-20', amount: 666.9 } });
+    expect(r.action.details.join(' ')).toContain('depósito manual');
+  });
+
+  it('no mês duvidoso pergunta e propõe a data da regra', () => {
+    const r = respond({ type: 'salario-quando' }, f);
+    expect(r.text).toContain('31/12');
+    expect(watchList(f).some(w => w.say)).toBe(false); // 4 dias antes: ainda não pergunta
+    const g = { ...f, today: '2026-12-27' };
+    expect(r.action).toMatchObject({ kind: 'salario-data', date: '2026-12-30' });
+    expect(watchList(g)[0]).toMatchObject({ say: 'quando cai meu salário?' });
+    // Depois de responder (data fixa), não pergunta mais.
+    expect(watchList({ ...g, incomes: [{ ...f.incomes[0], fixed: true }] }).some(w => w.say)).toBe(false);
+  });
+
+  it('mês sem dúvida só responde a data', () => {
+    const g = { ...f, month: '2027-05', today: '2027-05-20', incomes: [{ kind: 'salario', date: '2027-05-28', amount: 666.9 }] };
+    const r = respond({ type: 'salario-quando' }, g);
+    expect(r.action).toBeUndefined();
+    expect(r.text).toContain('sexta 28/05');
+  });
+
+  it('muda a regra e o dia do vale com Confirmar', () => {
+    const r = respond({ type: 'salario-regra', payRule: 'quinto_dia_util' }, f);
+    expect(r.action).toMatchObject({ kind: 'salario-regra', payRule: 'quinto_dia_util' });
+    expect(respond({ type: 'salario-regra', payRule: 'ultimo_dia' }, f).action).toBeUndefined();
+    expect(respond({ type: 'vale-dia', day: 20 }, f).action).toMatchObject({ kind: 'vale-dia', valeDay: 20 });
   });
 });

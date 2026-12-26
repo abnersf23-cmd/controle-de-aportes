@@ -3,7 +3,7 @@
 // em `withdrawals`, com bucket_id = conta e origin.key única (ver lib/account.js).
 import { db, newId, stamp } from './database';
 import { invalidateSnapshots } from './snapshots';
-import { ACCOUNT_KIND, INCOME_DEFAULTS, INCOME_KEY, halfValue, paidSoFar, pendingCredits, billKey } from '@/lib/account';
+import { ACCOUNT_KIND, INCOME_DEFAULTS, INCOME_KEY, PAY_RULES, halfValue, paidSoFar, pendingCredits, billKey } from '@/lib/account';
 import { round } from '@/lib/finance';
 import { today as todayKey } from '@/lib/dates';
 
@@ -20,11 +20,41 @@ export async function saveIncomePlan(plan) {
     hasVale: !!plan.hasVale,
     vale: round(Number(plan.vale) || 0),
     valeDay: Math.min(31, Math.max(1, Math.floor(Number(plan.valeDay) || 15))),
-    payRule: plan.payRule === 'quinto_dia_util' ? 'quinto_dia_util' : 'fim_mes'
+    payRule: PAY_RULES[plan.payRule] ? plan.payRule : 'fim_mes',
+    payDates: current.payDates || {}
   };
   if (next.net < 0 || next.vale < 0) throw new Error('Os valores não podem ser negativos.');
   await db.settings.put({ key: INCOME_KEY, value: next });
   await syncCredits();
+}
+
+// Troca o dia de uma coisa do plano sem mexer no resto (usado pela Cifra). Devolve o plano
+// anterior, para o Desfazer.
+export async function patchIncomePlan(changes) {
+  const before = await getIncomePlan();
+  const next = { ...before, ...changes };
+  if (changes.payRule && !PAY_RULES[changes.payRule]) throw new Error('Regra de pagamento desconhecida.');
+  if (changes.valeDay != null) next.valeDay = Math.min(31, Math.max(1, Math.floor(Number(changes.valeDay) || 15)));
+  await db.settings.put({ key: INCOME_KEY, value: next });
+  await syncCredits();
+  return before;
+}
+export async function restoreIncomePlan(plan) {
+  await db.settings.put({ key: INCOME_KEY, value: plan });
+  await syncCredits();
+}
+
+// Data do salário só num mês (mês atípico, ou a resposta a uma pergunta da Cifra).
+// `date` vazio volta para a regra. O lançamento daquele mês muda de data, não duplica.
+export async function setSalaryDate(month, date) {
+  if (date && date.slice(0, 7) !== month) throw new Error('A data precisa ser do próprio mês.');
+  const before = await getIncomePlan();
+  const payDates = { ...(before.payDates || {}) };
+  if (date) payDates[month] = date;
+  else delete payDates[month];
+  await db.settings.put({ key: INCOME_KEY, value: { ...before, payDates } });
+  await syncCredits();
+  return before;
 }
 
 // Liga a conta corrente num bucket (normalmente o Caixa). O histórico dele continua igual:
@@ -66,8 +96,9 @@ async function syncCreditsNow(today) {
       .where('month')
       .between(months[0], months[months.length - 1], true, true)
       .toArray()) || [];
-  const { create, update } = pendingCredits({ plan, since: account.account_since, today, expenses, existing });
+  const { create, update, remove = [] } = pendingCredits({ plan, since: account.account_since, today, expenses, existing });
   await db.transaction('rw', db.extras, async () => {
+    for (const r of remove) await db.extras.delete(r.id);
     // Confere de novo dentro da transação: uma chave que já existe nunca é gravada duas vezes.
     const keys = new Set((await accountRows('extras', account.id)).map(e => e.origin?.key).filter(Boolean));
     for (const c of create) {
@@ -84,14 +115,14 @@ async function syncCreditsNow(today) {
         origin: { kind: c.kind, key: c.key }
       });
     }
-    for (const u of update) await db.extras.update(u.id, { amount: u.amount });
+    for (const u of update) await db.extras.update(u.id, u.date ? { amount: u.amount, date: u.date } : { amount: u.amount });
   });
-  const first = [...create, ...update]
+  const first = [...create, ...update.flatMap(u => [{ date: u.date }, { date: u.oldDate }]), ...remove]
     .map(x => x.date)
     .filter(Boolean)
     .sort()[0];
-  if (create.length || update.length) await invalidateSnapshots(first || today);
-  return create.length + update.length;
+  if (create.length || update.length || remove.length) await invalidateSnapshots(first || today);
+  return create.length + update.length + remove.length;
 }
 
 // ---------- Movimentos com origem ----------

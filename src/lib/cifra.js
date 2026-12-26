@@ -8,6 +8,7 @@
 // O que não for reconhecido vira { type: 'ia' }: só aí, e se a IA estiver ligada, a
 // pergunta vai para a IA (ver services/cifraAI.js).
 import { aporteCapacity, simulateAporte } from './aporte';
+import { PAY_RULES, salaryDate } from './account';
 import { brl, pct as pctLabel, rebalanceForEdit, round } from './finance';
 import { nameKey } from './text';
 
@@ -94,6 +95,11 @@ export function parseIntent(input, facts = {}) {
     if (target) return { type: 'abrir', tab: target[0] };
   }
 
+  // Dia do salário e do vale: "meu salário cai dia 28", "não é pra entrar dia 30, só dia 28",
+  // "este mês caiu sábado", "salário no último dia do mês", "o vale cai dia 20".
+  const sal = parseSalary(t, facts);
+  if (sal) return sal;
+
   const changeVerb =
     /\b(muda|mudar|mude|coloca|colocar|coloque|deixa|deixar|deixe|passa|passar|passe|altera|alterar|altere|ajusta|ajustar|ajuste|poe|por|bota|botar)\b/.test(t);
   // % de um bucket no plano: "muda o tesouro para 40%".
@@ -175,6 +181,186 @@ export function parseIntent(input, facts = {}) {
   return { type: 'ia' };
 }
 
+// ---------- Salário ----------
+const MONTH_WORDS = ['janeiro', 'fevereiro', 'marco', 'abril', 'maio', 'junho', 'julho', 'agosto', 'setembro', 'outubro', 'novembro', 'dezembro'];
+const WEEK_WORDS = ['domingo', 'segunda', 'terca', 'quarta', 'quinta', 'sexta', 'sabado'];
+const pad2 = n => String(n).padStart(2, '0');
+const lastOfMonth = month => {
+  const [y, m] = month.split('-').map(Number);
+  return new Date(y, m, 0).getDate();
+};
+const weekdayOf = date => {
+  const [y, m, d] = date.split('-').map(Number);
+  return new Date(y, m - 1, d).getDay();
+};
+const addMonths = (month, n) => {
+  const [y, m] = month.split('-').map(Number);
+  const d = new Date(y, m - 1 + n, 1);
+  return `${d.getFullYear()}-${pad2(d.getMonth() + 1)}`;
+};
+
+// Lê pedidos sobre a data do salário ou do vale. null = não é sobre isso.
+// `t` já vem sem acento e em minúsculas (nameKey).
+export function parseSalary(t, facts = {}) {
+  const salaryWord = /\b(salario|pagamento)\b/.test(t);
+  const valeWord = /\b(vale|adiantamento)\b/.test(t);
+  const moveWord = /\b(cai|caiu|cair|entra|entrou|entrar|vem|veio|chega|chegou|depositam|depositaram)\b/.test(t);
+  const days = [...t.matchAll(/\bdia (\d{1,2})\b/g)].map(m => Number(m[1])).filter(n => n >= 1 && n <= 31);
+  const weekday = WEEK_WORDS.findIndex(w => new RegExp(`\\b${w}\\b`).test(t));
+  const question = /\b(quando|que dia|qual dia|qual a data|que data)\b/.test(t) && !days.length && weekday < 0;
+  if (!salaryWord && !valeWord && !(moveWord && (days.length || weekday >= 0))) return null;
+  if (valeWord && !salaryWord) {
+    if (days.length) return { type: 'vale-dia', day: days[days.length - 1] };
+    return null; // "quando cai o vale?" fica com a resposta de entradas
+  }
+  if (question && salaryWord) return { type: 'salario-quando' };
+  if (salaryWord && /\bultimo dia\b/.test(t) && !days.length) return { type: 'salario-regra', payRule: 'ultimo_dia' };
+  if (salaryWord && /(\b5 ?[oº°]? ?dia util|\bquinto dia util)/.test(t)) return { type: 'salario-regra', payRule: 'quinto_dia_util' };
+  if (salaryWord && /\b(fim|final) do mes\b/.test(t) && !days.length && weekday < 0 && moveWord) return { type: 'salario-regra', payRule: 'fim_mes' };
+  if (!days.length && weekday < 0) return null;
+  // Mês citado ("em janeiro cai dia 29"); sem mês, é o mês atual.
+  const current = facts.month || '';
+  const mi = MONTH_WORDS.findIndex(w => new RegExp(`\\b${w}\\b`).test(t));
+  let month = current;
+  if (mi >= 0 && current) {
+    const y = Number(current.slice(0, 4));
+    month = `${mi + 1 < Number(current.slice(5, 7)) ? y + 1 : y}-${pad2(mi + 1)}`;
+  }
+  const always = /\b(sempre|todo mes|todos os meses|todo santo mes)\b/.test(t);
+  // "não é dia 30, só dia 28": vale o último dia citado.
+  const day = days.length ? days[days.length - 1] : null;
+  return { type: always ? 'salario-sempre' : 'salario-data', month, day, weekday: day ? null : weekday };
+}
+
+// A data pedida dentro do mês: o dia citado, ou o último <dia da semana> do mês.
+function salaryTarget(intent) {
+  if (!intent.month) return null;
+  const last = lastOfMonth(intent.month);
+  if (intent.day) return intent.day > last ? null : `${intent.month}-${pad2(intent.day)}`;
+  for (let d = last; d >= last - 6; d--) if (weekdayOf(`${intent.month}-${pad2(d)}`) === intent.weekday) return `${intent.month}-${pad2(d)}`;
+  return null;
+}
+const WEEK_LABEL = ['domingo', 'segunda', 'terça', 'quarta', 'quinta', 'sexta', 'sábado'];
+const fullDay = date => `${WEEK_LABEL[weekdayOf(date)]} ${dayLabel(date)}`;
+const ruleLabel = rule =>
+  rule === 'ultimo_dia' ? 'último dia do mês (segunda, sábado ou domingo viram a sexta antes)' : (PAY_RULES[rule] || PAY_RULES.fim_mes).toLowerCase();
+const nextMonths = (plan, month, n = 3) =>
+  Array.from({ length: n }, (_, i) => {
+    const m = addMonths(month, i + 1);
+    const sd = salaryDate(m, plan);
+    return `${dayLabel(sd.date)}${sd.doubt ? ' (eu pergunto)' : ''}`;
+  }).join(', ');
+const doubtWhy = sd =>
+  sd.reason === 'sexta-feriado'
+    ? `o mês termina ${fullDay(sd.last)} e a sexta ${dayLabel(sd.friday)} é feriado`
+    : sd.reason === 'sem-banco'
+      ? `o mês termina em 31/12, que não tem expediente bancário`
+      : `o último dia (${fullDay(sd.last)}) é feriado`;
+
+function salaryAnswer(intent, f) {
+  const plan = f.income;
+  if (!plan) return { text: 'Ainda estou carregando o seu salário. Tente de novo em um instante.', mood: 'calma' };
+  if (!(Number(plan.net) > 0) && intent.type !== 'vale-dia')
+    return { text: 'Preencha primeiro o salário em Conta corrente > Salário. Depois eu cuido da data.', mood: 'calma', goTo: 'conta' };
+  const month = f.month;
+  const undoNote = 'É o mesmo lançamento do mês: muda de data, não conta duas vezes.';
+  const manual = f.manualSalary
+    ? [
+        `Atenção: tem um depósito manual de ${brl(f.manualSalary.amount)} em ${dayLabel(f.manualSalary.date)}. Se ele foi o salário, apague no Extrato para não contar duas vezes.`
+      ]
+    : [];
+  switch (intent.type) {
+    case 'salario-quando': {
+      const sd = salaryDate(month, plan);
+      const net = (f.incomes || []).find(i => i.kind === 'salario')?.amount ?? plan.net;
+      const head = `Seu salário (${brl(net)}) de ${monthName(month, false)} cai ${fullDay(sd.date)}${sd.fixed ? ', data trocada só este mês' : ''}. Regra: ${ruleLabel(plan.payRule)}. Próximos: ${nextMonths(plan, month)}.`;
+      if (!sd.doubt) return { text: head, mood: 'calma' };
+      return {
+        text: `Este mês tenho dúvida: ${doubtWhy(sd)}. Pela regra entra ${fullDay(sd.date)}. Confirmo essa data? Se foi outro dia, diga, por exemplo, "este mês caiu dia ${Number(sd.date.slice(8)) - 1}".`,
+        mood: 'alerta',
+        action: {
+          kind: 'salario-data',
+          label: `Salário de ${monthName(month, false)}: ${fullDay(sd.date)}`,
+          details: [undoNote, ...manual],
+          month,
+          date: sd.date
+        }
+      };
+    }
+    case 'salario-regra': {
+      if (plan.payRule === intent.payRule)
+        return { text: `Já está assim: ${ruleLabel(intent.payRule)}. Este mês: ${fullDay(salaryDate(month, plan).date)}.`, mood: 'calma' };
+      const next = { ...plan, payRule: intent.payRule };
+      const sd = salaryDate(month, next);
+      return {
+        text: `Mudo a regra do salário para ${ruleLabel(intent.payRule)}?`,
+        mood: 'alerta',
+        action: {
+          kind: 'salario-regra',
+          label: `Salário: ${PAY_RULES[intent.payRule]}`,
+          details: [
+            `Este mês: ${fullDay(sd.date)}${sd.fixed ? ' (data trocada só este mês, continua)' : ''}.`,
+            `Próximos: ${nextMonths(next, month)}.`,
+            intent.payRule === 'ultimo_dia'
+              ? 'Sexta feriado, último dia feriado ou 31/12: eu pergunto antes de lançar.'
+              : 'Fim de semana ou feriado: entra no dia útil anterior.',
+            undoNote,
+            ...manual
+          ],
+          payRule: intent.payRule
+        }
+      };
+    }
+    case 'salario-data':
+    case 'salario-sempre': {
+      const target = salaryTarget(intent);
+      if (!target) return { text: `${monthName(intent.month)} não tem esse dia. Diga outro, por exemplo "este mês caiu dia 28".`, mood: 'calma' };
+      const now = salaryDate(intent.month, plan);
+      const rule = salaryDate(intent.month, { ...plan, payDates: {} });
+      const lead =
+        intent.type === 'salario-sempre'
+          ? `Dia fixo todo mês eu não tenho: as regras são último dia do mês, fim do mês (dia 30) ou 5º dia útil. Posso trocar só ${monthName(intent.month, false)}. `
+          : '';
+      if (now.date === target) return { text: `${lead}Já está assim: o salário de ${monthName(intent.month, false)} cai ${fullDay(target)}.`, mood: 'calma' };
+      const back = target === rule.date;
+      return {
+        text: `${lead}Mudo só o salário de ${monthName(intent.month, false)} para ${fullDay(target)}? A regra dos outros meses continua igual.`,
+        mood: 'alerta',
+        action: {
+          kind: 'salario-data',
+          label: `Só ${monthName(intent.month, false)}: salário em ${fullDay(target)}`,
+          details: [
+            `Sai de ${dayLabel(now.date)} e passa para ${dayLabel(target)}. ${undoNote}`,
+            `Depois segue a regra: ${nextMonths(plan, intent.month, 2)}.`,
+            ...(intent.month === month ? manual : [])
+          ],
+          month: intent.month,
+          date: back ? null : target
+        }
+      };
+    }
+    case 'vale-dia': {
+      if (!plan.hasVale) return { text: 'Você não marcou que recebe vale. Ligue em Conta corrente > Salário.', mood: 'calma', goTo: 'conta' };
+      if (Number(plan.valeDay) === intent.day) return { text: `O vale já cai no dia ${intent.day}.`, mood: 'calma' };
+      return {
+        text: `Mudo o dia do vale de ${plan.valeDay || 15} para ${intent.day}?`,
+        mood: 'alerta',
+        action: {
+          kind: 'vale-dia',
+          label: `Vale: todo dia ${intent.day}`,
+          details: [
+            'Fim de semana ou feriado: entra no dia útil anterior.',
+            'Se o vale deste mês já entrou, ele muda para a data nova; se a data nova ainda não chegou, entra nela.'
+          ],
+          valeDay: intent.day
+        }
+      };
+    }
+    default:
+      return null;
+  }
+}
+
 const MONTHS = ['janeiro', 'fevereiro', 'março', 'abril', 'maio', 'junho', 'julho', 'agosto', 'setembro', 'outubro', 'novembro', 'dezembro'];
 const monthName = (month, cap = true) => {
   const n = MONTHS[Number(String(month || '').slice(5, 7)) - 1] || 'o mês';
@@ -194,7 +380,7 @@ export function planSplit(buckets = [], monthly = 0, percentages = null) {
 const splitText = rows => rows.map(r => `${r.name} ${pctLabel(r.percentage)} = ${brl(r.amount)}${r.stays ? ' (fica na conta)' : ''}`).join(' · ');
 
 export const HELP_TEXT =
-  'Posso responder na hora, sem IA: saldo, quanto sobra no fim do mês, o que vence, quanto dá para aportar, "e se eu aportar 300?", como estão os aportes, patrimônio, onde você mais gasta, quanto fica líquido se resgatar, ganho real acima da inflação, "quando chego em 10 mil?" e se a caixinha bate com o banco. Também faço, sempre pedindo Confirmar antes: "gastei 20 no uber", "paguei a internet", "muda o plano para 600" e "muda o Tesouro para 40%". Para abrir uma tela: "abre gastos".';
+  'Posso responder na hora, sem IA: saldo, quanto sobra no fim do mês, o que vence, quanto dá para aportar, "e se eu aportar 300?", como estão os aportes, patrimônio, onde você mais gasta, quanto fica líquido se resgatar, ganho real acima da inflação, "quando chego em 10 mil?" e se a caixinha bate com o banco. Também faço, sempre pedindo Confirmar antes: "gastei 20 no uber", "paguei a internet", "muda o plano para 600", "muda o Tesouro para 40%", "meu salário cai no último dia do mês", "este mês o salário cai dia 28" e "o vale cai dia 20". Para abrir uma tela: "abre gastos".';
 
 // Monta a resposta pronta. Devolve { text, mood, action?, goTo? }.
 // `action` é uma proposta: { kind, label, details[], ...dados }; só grava no Confirmar.
@@ -202,6 +388,15 @@ export function respond(intent, f = {}) {
   const needsAccount = !f.hasAccount && ['saldo', 'previsto', 'capacidade', 'simular', 'gasto', 'pagar', 'entradas'].includes(intent.type);
   if (needsAccount)
     return { text: 'Para isso eu preciso da conta corrente ativa. Ative em Conta corrente e eu passo a acompanhar o saldo.', mood: 'alerta', goTo: 'conta' };
+  if (['salario-quando', 'salario-regra', 'salario-data', 'salario-sempre', 'vale-dia'].includes(intent.type)) {
+    if (!f.hasAccount)
+      return {
+        text: 'Para isso eu preciso da conta corrente ativa. Ative em Conta corrente e eu passo a acompanhar o salário.',
+        mood: 'alerta',
+        goTo: 'conta'
+      };
+    return salaryAnswer(intent, f);
+  }
   switch (intent.type) {
     case 'vazio':
       return { text: 'Pode perguntar ou pedir. Ex.: "quanto sobra no fim do mês?"', mood: 'calma' };
@@ -429,6 +624,8 @@ export function watchList(f = {}) {
   if (today.length) out.push({ tone: 'warn', text: `Vence hoje: ${today.map(b => `${b.name} ${brl(b.left)}`).join(', ')}`, goTo: 'gastos' });
   if (soon.length) out.push({ tone: 'info', text: `Próximos dias: ${soon.map(billLabel).join(', ')}`, goTo: 'gastos' });
   if (f.hasAccount && f.projected < 0) out.push({ tone: 'warn', text: `${monthName(f.month)} fecha negativo`, goTo: 'conta' });
+  const doubt = salaryDoubt(f);
+  if (doubt) out.unshift({ tone: 'warn', text: `Salário de ${monthName(f.month, false)}: confirma a data?`, goTo: 'conta', say: 'quando cai meu salário?' });
   const missing = (f.plan?.rows || []).filter(r => r.planned > 0 && r.actual < r.planned - 0.004);
   if (missing.length)
     out.push({
@@ -439,6 +636,17 @@ export function watchList(f = {}) {
   const above = (f.buckets || []).filter(b => b.kind !== 'account' && Number(b.percentage) > 0 && b.share != null && b.share - b.percentage >= 15);
   if (above.length) out.push({ tone: 'warn', text: `${above.map(b => b.name).join(', ')} acima do plano`, goTo: 'investimentos' });
   return out.slice(0, 4);
+}
+
+// Mês duvidoso (regra "último dia"): a Cifra pergunta a partir de 3 dias antes da data.
+export function salaryDoubt(f = {}) {
+  if (!f.hasAccount || !f.income || !f.today || !f.month) return null;
+  const sal = (f.incomes || []).find(i => i.kind === 'salario');
+  if (!sal?.doubt || sal.fixed) return null;
+  const [y, m, d] = sal.date.split('-').map(Number);
+  const [ty, tm, td] = f.today.split('-').map(Number);
+  const days = Math.round((new Date(y, m - 1, d) - new Date(ty, tm - 1, td)) / 86400000);
+  return days <= 3 && days >= -3 ? sal : null;
 }
 
 // Uma linha no topo de cada tela. null = tela sem dica.

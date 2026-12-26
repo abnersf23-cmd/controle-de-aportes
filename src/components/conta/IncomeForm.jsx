@@ -1,11 +1,63 @@
 import { useState } from 'react';
 import { Field } from '@/components/ui/Bits';
-import { PAY_RULES, payDate } from '@/lib/account';
+import { PAY_RULES, payDate, salaryDate } from '@/lib/account';
 import { brl } from '@/lib/finance';
 import { monthKey } from '@/lib/dates';
 
 // O salário, digitado uma vez. O app lança sozinho todo mês na data certa.
-export default function IncomeForm({ plan, onSave }) {
+const WEEK = ['domingo', 'segunda', 'terça', 'quarta', 'quinta', 'sexta', 'sábado'];
+const dayLabel = date => {
+  const [y, m, d] = date.split('-').map(Number);
+  return `${WEEK[new Date(y, m - 1, d).getDay()]} ${String(d).padStart(2, '0')}/${String(m).padStart(2, '0')}`;
+};
+const RULE_HINT = {
+  ultimo_dia:
+    'Cai no último dia do mês. Se ele for segunda, sábado ou domingo, cai na sexta antes (nunca na segunda). Se essa sexta ou o último dia for feriado, a Cifra pergunta antes; sem resposta, entra no dia útil anterior.',
+  fim_mes: 'Dia 30 (ou o último dia em fevereiro). Em fim de semana ou feriado, entra no dia útil anterior.',
+  quinto_dia_util: 'Conta segunda a sexta, sem feriados nacionais.'
+};
+
+// Data do salário só num mês (13º, empresa adiantou, mês atípico). Não muda a regra.
+function MonthDate({ plan, month, onSaveDate }) {
+  const fixed = plan.payDates?.[month] || '';
+  const rule = salaryDate(month, { ...plan, payDates: {} });
+  const [date, setDate] = useState(fixed || rule.date);
+  return (
+    <fieldset className="rounded-xl border border-line p-3">
+      <legend className="label px-1">Só este mês (mês atípico)</legend>
+      <p className="text-xs text-muted">
+        Pela regra, o salário deste mês cai {dayLabel(rule.date)}
+        {rule.doubt ? ' (a Cifra vai te perguntar)' : ''}.{fixed ? ` Você trocou para ${dayLabel(fixed)}.` : ''}
+      </p>
+      <div className="mt-2 flex flex-wrap items-center gap-2">
+        <input
+          type="date"
+          aria-label="Data do salário só este mês"
+          min={`${month}-01`}
+          max={`${month}-31`}
+          value={date}
+          onChange={e => setDate(e.target.value)}
+          className="field w-auto"
+        />
+        <button
+          type="button"
+          className="btn-secondary"
+          disabled={!date || date === (fixed || rule.date)}
+          onClick={() => onSaveDate(month, date === rule.date ? null : date)}
+        >
+          Usar esta data
+        </button>
+        {fixed && (
+          <button type="button" className="btn-ghost" onClick={() => onSaveDate(month, null)}>
+            Voltar à regra
+          </button>
+        )}
+      </div>
+    </fieldset>
+  );
+}
+
+export default function IncomeForm({ plan, onSave, onSaveDate }) {
   const [form, setForm] = useState({
     net: plan.net || '',
     hasVale: !!plan.hasVale,
@@ -62,7 +114,9 @@ export default function IncomeForm({ plan, onSave }) {
             </button>
           ))}
         </div>
+        <p className="mt-1.5 text-xs text-muted">{RULE_HINT[form.payRule]}</p>
       </fieldset>
+      {onSaveDate && <MonthDate plan={plan} month={month} onSaveDate={onSaveDate} />}
       <div className="flex items-center justify-between gap-3">
         <p className="text-xs text-muted">
           Por mês: {brl((Number(form.net) || 0) + (form.hasVale ? Number(form.vale) || 0 : 0))}. Mês diferente (13º, hora extra)? Corrija só aquele mês abaixo.
