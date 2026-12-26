@@ -1,6 +1,73 @@
 import { Fragment, useEffect, useState } from 'react';
-import { Moon, Sparkles, Sun, ZoomIn } from 'lucide-react';
+import { Ban, Moon, PartyPopper, PiggyBank, Sparkles, Sun, ZoomIn } from 'lucide-react';
 import { PageHeader } from '@/components/ui/Bits';
+import Cifra from '@/components/cifra/Cifra';
+import { TEMAS_DEFAULTS, TEMAS_KEY, useCifra } from '@/components/cifra/CifraContext';
+import useSetting from '@/hooks/useSetting';
+import { APP_NIVER, NIVER, TEMAS, nextOccurrence } from '@/lib/temas';
+
+const fmtDay = d => d.toLocaleDateString('pt-BR', { day: '2-digit', month: '2-digit', year: 'numeric' });
+function when(t) {
+  if (t.id === 'niver') return 'Data em Configurações > Perfil';
+  if (t.id === 'app') return 'Dia em que a Cifra nova chegou no seu app';
+  const n = nextOccurrence(t, new Date());
+  if (!n) return '';
+  return n.agora ? `Agora, até ${fmtDay(n.fim)}` : `${fmtDay(n.inicio)} a ${fmtDay(n.fim)}`;
+}
+
+// Temas comemorativos: liga para o app inteiro, só para a roupa da Cifra, ou desliga.
+// Fica em db.settings (entra no backup).
+function Temas() {
+  const c = useCifra();
+  const [temas, save] = useSetting(TEMAS_KEY, TEMAS_DEFAULTS);
+  if (!temas) return null;
+  const pick = (value, Icon, title, text) => (
+    <button
+      type="button"
+      onClick={() => save({ modo: value })}
+      aria-pressed={temas.modo === value}
+      className={`card no-lift flex items-start gap-3 p-4 text-left transition ${temas.modo === value ? 'border-accent ring-2 ring-accent/30' : 'hover:border-faint'}`}
+    >
+      <Icon size={20} className="mt-0.5 shrink-0 text-accent" />
+      <span>
+        <strong className="block">{title}</strong>
+        <span className="text-sm text-muted">{text}</span>
+      </span>
+    </button>
+  );
+  const list = [NIVER, APP_NIVER, ...TEMAS];
+  return (
+    <section className="space-y-2">
+      <h2 className="text-sm font-bold uppercase tracking-wider text-muted">Datas comemorativas</h2>
+      <div className="grid gap-3 sm:grid-cols-3">
+        {pick('app', PartyPopper, 'App inteiro', 'Decoração no topo, frase do dia no Início e roupa da Cifra.')}
+        {pick('cifra', PiggyBank, 'Só a Cifra', 'Só a roupa do porquinho muda. O resto fica igual.')}
+        {pick('off', Ban, 'Desligado', 'Sem temas: a Cifra fica sempre igual.')}
+      </div>
+      <label className="flex min-h-[44px] items-center gap-3 text-sm">
+        <input type="checkbox" id="temas-halloween" checked={!!temas.halloween} onChange={e => save({ halloween: e.target.checked })} className="h-4 w-4" />
+        Mostrar também o Halloween (29/10 a 31/10)
+      </label>
+      {c?.theme && temas.modo !== 'off' && <p className="text-sm text-muted">Hoje está valendo: {c.theme.nome}.</p>}
+      <ul className="card no-lift divide-y divide-line rounded-[20px]">
+        {list.map(t => (
+          <li key={t.id} className={`flex items-center gap-3 px-4 py-2.5 ${t.id === 'halloween' && !temas.halloween ? 'opacity-50' : ''}`}>
+            <Cifra size={44} mood="calma" look={{ outfit: t.id, years: 1 }} />
+            <div className="min-w-0 flex-1">
+              <p className="font-semibold">{t.nome}</p>
+              <p className="text-xs text-muted">{t.quando}</p>
+            </div>
+            <p className="hidden text-right text-xs text-muted sm:block">{when(t)}</p>
+          </li>
+        ))}
+      </ul>
+      <p className="text-xs text-faint">
+        Se duas datas caírem juntas, vale a mais especial: seu aniversário, depois o da Cifra, depois as datas de poucos dias e por último as de mês inteiro
+        (Natal e Festa Junina).
+      </p>
+    </section>
+  );
+}
 
 const read = (key, fallback) => {
   try {
@@ -78,7 +145,7 @@ export default function Aparencia() {
   );
   return (
     <div className="space-y-5">
-      <PageHeader title="Aparência" subtitle="Tema, animações e tamanho da tela deste computador." />
+      <PageHeader title="Aparência" subtitle="Tema, animações, tamanho da tela e as datas comemorativas." />
       <section className="space-y-2">
         <h2 className="text-sm font-bold uppercase tracking-wider text-muted">Tamanho da tela</h2>
         {isDesktop() ? (
@@ -110,6 +177,7 @@ export default function Aparencia() {
           {option(motion, setMotion, false, Sparkles, 'Desligadas', 'Tudo parado: mais rápido em computador lento.')}
         </div>
       </section>
+      <Temas />
     </div>
   );
 }

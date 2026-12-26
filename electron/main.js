@@ -24,7 +24,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { ask, friendlyError, isValidKey } from './cifraAI.js';
 import { resolveProxyUrl } from './proxyRoutes.js';
-import { initUpdater, updateRoute } from './updater.js';
+import { checkOnFocus, initUpdater, updateRoute } from './updater.js';
 import { ALLOWED_PERMISSIONS, CSP } from './security.js';
 import { DEFAULT_ZOOM, clampZoom, parseZoomFile, stepZoom } from './zoom.js';
 
@@ -301,6 +301,7 @@ function createWindow() {
   // Atenção: nesse modo o IndexedDB é outro (a origem muda), então os dados não são os mesmos.
   const devUrl = !app.isPackaged && process.env.ELECTRON_DEV_URL;
   mainWindow.loadURL(devUrl || `${ORIGIN}/`);
+  mainWindow.on('focus', checkOnFocus); // voltou para o app: procura versão nova (no máximo a cada 10 min)
 }
 
 // Só uma janela do app por vez: abrir de novo traz a janela existente para frente.

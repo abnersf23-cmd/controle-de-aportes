@@ -95,6 +95,10 @@ export function parseIntent(input, facts = {}) {
     if (target) return { type: 'abrir', tab: target[0] };
   }
 
+  // Versão do app: "tem versão nova?", "atualiza o app", "qual a versão do app?".
+  if (/\b(versao|atualizacao|atualizar|atualiza|atualize|update)\b/.test(t) && !/\b(saldo|cotac|taxa|selic|cdi|ipca)/.test(t))
+    return { type: /\b(atualiza|atualizar|atualize|instala|instalar)\b/.test(t) && !/\?$/.test(text) ? 'versao-atualizar' : 'versao' };
+
   // Dia do salário e do vale: "meu salário cai dia 28", "não é pra entrar dia 30, só dia 28",
   // "este mês caiu sábado", "salário no último dia do mês", "o vale cai dia 20".
   const sal = parseSalary(t, facts);
@@ -179,6 +183,35 @@ export function parseIntent(input, facts = {}) {
   if (/(salario|quando (eu )?recebo|proxima entrada|quando (cai|entra) o vale)/.test(t)) return { type: 'entradas' };
 
   return { type: 'ia' };
+}
+
+// ---------- Versão do app ----------
+// `u`: situação do atualizador (services/appUpdate). O hook da Cifra procura de novo antes
+// de responder, então "nenhuma versão nova" é de agora.
+function versionAnswer(intent, u) {
+  if (!u?.desktop) return { text: 'Atualização automática só existe no app instalado no computador.', mood: 'calma' };
+  if (u.status === 'ready')
+    return {
+      text: `Tem a versão ${u.version} pronta (você está na ${u.current}). Faço o backup completo e atualizo? O app fecha e abre de novo sozinho.`,
+      mood: 'alerta',
+      action: {
+        kind: 'atualizar',
+        label: `Atualizar para a versão ${u.version}`,
+        details: ['Antes de instalar, grava um backup completo dos seus dados.', 'O app fecha, atualiza e abre de novo.']
+      }
+    };
+  if (u.status === 'downloading')
+    return {
+      text: `Achei a versão ${u.version} e estou baixando (${u.progress || 0}%). Quando terminar, aparece o botão "Fazer backup e atualizar" no topo.`,
+      mood: 'pensando'
+    };
+  if (u.status === 'checking') return { text: 'Estou procurando agora. Pergunte de novo em alguns segundos.', mood: 'pensando' };
+  if (u.status === 'error')
+    return { text: 'Não consegui falar com o GitHub agora (sem internet?). Seus dados estão bem. Tente de novo daqui a pouco.', mood: 'alerta' };
+  return {
+    text: `Você já está na versão mais nova (${u.current}). Procuro de novo sozinha ao abrir o app, a cada hora e quando você volta para a janela.`,
+    mood: 'feliz'
+  };
 }
 
 // ---------- Salário ----------
@@ -380,7 +413,7 @@ export function planSplit(buckets = [], monthly = 0, percentages = null) {
 const splitText = rows => rows.map(r => `${r.name} ${pctLabel(r.percentage)} = ${brl(r.amount)}${r.stays ? ' (fica na conta)' : ''}`).join(' · ');
 
 export const HELP_TEXT =
-  'Posso responder na hora, sem IA: saldo, quanto sobra no fim do mês, o que vence, quanto dá para aportar, "e se eu aportar 300?", como estão os aportes, patrimônio, onde você mais gasta, quanto fica líquido se resgatar, ganho real acima da inflação, "quando chego em 10 mil?" e se a caixinha bate com o banco. Também faço, sempre pedindo Confirmar antes: "gastei 20 no uber", "paguei a internet", "muda o plano para 600", "muda o Tesouro para 40%", "meu salário cai no último dia do mês", "este mês o salário cai dia 28" e "o vale cai dia 20". Para abrir uma tela: "abre gastos".';
+  'Posso responder na hora, sem IA: saldo, quanto sobra no fim do mês, o que vence, quanto dá para aportar, "e se eu aportar 300?", como estão os aportes, patrimônio, onde você mais gasta, quanto fica líquido se resgatar, ganho real acima da inflação, "quando chego em 10 mil?" e se a caixinha bate com o banco. Também faço, sempre pedindo Confirmar antes: "gastei 20 no uber", "paguei a internet", "muda o plano para 600", "muda o Tesouro para 40%", "meu salário cai no último dia do mês", "este mês o salário cai dia 28" e "o vale cai dia 20". Também digo se tem versão nova do app ("tem versão nova?") e atualizo com backup antes ("atualiza o app"). Para abrir uma tela: "abre gastos".';
 
 // Monta a resposta pronta. Devolve { text, mood, action?, goTo? }.
 // `action` é uma proposta: { kind, label, details[], ...dados }; só grava no Confirmar.
@@ -388,6 +421,7 @@ export function respond(intent, f = {}) {
   const needsAccount = !f.hasAccount && ['saldo', 'previsto', 'capacidade', 'simular', 'gasto', 'pagar', 'entradas'].includes(intent.type);
   if (needsAccount)
     return { text: 'Para isso eu preciso da conta corrente ativa. Ative em Conta corrente e eu passo a acompanhar o saldo.', mood: 'alerta', goTo: 'conta' };
+  if (intent.type === 'versao' || intent.type === 'versao-atualizar') return versionAnswer(intent, f.update);
   if (['salario-quando', 'salario-regra', 'salario-data', 'salario-sempre', 'vale-dia'].includes(intent.type)) {
     if (!f.hasAccount)
       return {

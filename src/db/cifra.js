@@ -3,6 +3,7 @@
 import { db } from '@/db/database';
 import { deleteMovement, patchIncomePlan, payBill, quickExpense, restoreIncomePlan, setSalaryDate, unpayBill } from '@/db/account';
 import { PLAN_DEFAULTS } from '@/lib/plan';
+import { backupAndInstall } from '@/services/appUpdate';
 
 const setPaidFlag = async (month, itemId, half, value) => {
   const rec = await db.expenses.where('month').equals(month).first();
@@ -50,6 +51,10 @@ export async function runCifraAction(action, { bills = [], month } = {}) {
       message: 'Divisão do plano atualizada.',
       undo: () => Promise.all(Object.entries(prev).map(([id, pct]) => db.buckets.update(id, { percentage: pct })))
     };
+  }
+  if (action.kind === 'atualizar') {
+    await backupAndInstall();
+    return { message: 'Backup gravado. O app vai fechar, atualizar e abrir de novo.', undo: null };
   }
   if (action.kind === 'salario-data') {
     const before = await setSalaryDate(action.month, action.date || null);

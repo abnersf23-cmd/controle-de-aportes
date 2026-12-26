@@ -24,6 +24,7 @@ import { invalidateSnapshots } from '@/db/snapshots';
 import { creditAccount, debitAccount, deleteMovement, removeByKey, restoreMovement } from '@/db/account';
 import { aporteKey, isAccount } from '@/lib/account';
 import { fetchQuotes } from '@/services/quotes';
+import { cifraEvent } from '@/lib/cifraEvents';
 
 const byDateDesc = (a, b) => String(b.date).localeCompare(String(a.date));
 // Movimentos da conta corrente apagados junto com um aporte/saque, guardados para o "Desfazer".
@@ -193,6 +194,7 @@ export default function useFinanceData() {
         note: `Aporte em ${bucket.name}`,
         replace: true
       });
+    cifraEvent('aporte');
   };
   const unmark = async bucketId => {
     const current = await db.records.where('month').equals(monthKey()).first();
@@ -221,6 +223,7 @@ export default function useFinanceData() {
       await db.buckets.update(bucket.id, { last_dollar_rate: Number(data.dollar_rate) });
     }
     await db.extras.add(payload);
+    cifraEvent('aporte');
     await invalidateSnapshots(payload.date);
     // `fromAccount`: o dinheiro saiu da conta corrente (padrão quando ela está ativa).
     if (data.fromAccount && !isAccount(bucket))
