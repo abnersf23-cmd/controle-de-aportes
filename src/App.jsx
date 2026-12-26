@@ -21,7 +21,8 @@ import {
   TrendingUp,
   Wallet,
   PieChart,
-  PiggyBank
+  PiggyBank,
+  UserRound
 } from 'lucide-react';
 import { db } from '@/db/database';
 import useFinanceData from '@/hooks/useFinanceData';
@@ -60,6 +61,8 @@ import CifraDock from '@/components/cifra/CifraDock';
 import CifraStrip from '@/components/cifra/CifraStrip';
 import { CifraProvider, useCifra } from '@/components/cifra/CifraContext';
 import CifraWatch from '@/components/cifra/CifraWatch';
+import ThemeDeco from '@/components/cifra/ThemeDeco';
+import Perfil from '@/pages/Perfil';
 import CifraConfig from '@/pages/CifraConfig';
 import useCifraFacts from '@/hooks/useCifra';
 
@@ -82,7 +85,8 @@ const PAGES = [
   { id: 'gerenciar', label: 'Ativos', icon: Settings2, Component: Gerenciar, keywords: 'gerenciar buckets taxas percentuais' },
   { id: 'plano', label: 'Plano de aporte', icon: PieChart, Component: PlanoAporte, keywords: 'divisão percentuais aporte mensal valor' },
   { id: 'backup', label: 'Backup', icon: Database, Component: Backup, keywords: 'exportar importar senha' },
-  { id: 'aparencia', label: 'Aparência', icon: Palette, Component: Aparencia, keywords: 'tema claro escuro animações' },
+  { id: 'aparencia', label: 'Aparência', icon: Palette, Component: Aparencia, keywords: 'tema claro escuro animações datas comemorativas natal festa' },
+  { id: 'perfil', label: 'Perfil', icon: UserRound, Component: Perfil, keywords: 'nome aniversário perfil' },
   { id: 'cifra', label: 'Cifra', icon: Bot, Component: CifraConfig, keywords: 'assistente ia inteligência artificial chave api teto agente cfo' },
   // #bucket/<id> é a página de um bucket (abre pela seção Investimentos).
   { id: 'bucket', label: 'Bucket', icon: Wallet, Component: Bucket }
@@ -115,8 +119,8 @@ const CONFIG = {
   label: 'Configurações',
   icon: Settings,
   go: 'gerenciar',
-  has: t => ['gerenciar', 'plano', 'backup', 'aparencia', 'cifra'].includes(t),
-  tabs: ['gerenciar', 'plano', 'backup', 'aparencia', 'cifra']
+  has: t => ['gerenciar', 'plano', 'backup', 'aparencia', 'perfil', 'cifra'].includes(t),
+  tabs: ['gerenciar', 'plano', 'backup', 'aparencia', 'perfil', 'cifra']
 };
 const MOBILE = SECTIONS;
 
@@ -349,6 +353,7 @@ export default function App() {
         </header>
 
         <main className="mx-auto max-w-6xl px-4 pb-44 pt-6 sm:px-6 lg:pb-28 lg:pt-8">
+          <ThemeDeco />
           <div className="print:hidden">
             <UpdateBanner />
           </div>

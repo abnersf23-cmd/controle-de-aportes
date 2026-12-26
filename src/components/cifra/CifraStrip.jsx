@@ -74,9 +74,11 @@ export default function CifraStrip() {
   if (!c?.facts || c.settings?.faixa === false) return null;
   const { facts, tab, last, question, busy } = c;
   const tip = pageTip(tab, facts);
+  // Data comemorativa: a frase do dia aparece no Início, antes da dica de sempre.
+  const party = c.theme && c.themeMode !== 'off' && tab === 'inicio' ? c.theme : null;
   const showing = busy || last;
-  if (!showing && !tip) return null;
-  const mood = busy ? 'pensando' : showing ? last.mood || 'calma' : tip.mood;
+  if (!showing && !tip && !party) return null;
+  const mood = busy ? 'pensando' : showing ? last.mood || 'calma' : party && !(tip && tip.mood === 'alerta') ? party.mood : tip?.mood || 'calma';
   const m = showing ? last : null;
 
   return (
@@ -84,8 +86,9 @@ export default function CifraStrip() {
       ref={c.stripRef}
       aria-label="Cifra nesta tela"
       className={`rise flex flex-wrap items-center gap-4 rounded-[18px] border px-[18px] py-3.5 transition-colors print:hidden ${TONE[mood] || TONE.calma}`}
+      style={party && !m && !busy && c.themeMode === 'app' ? { borderColor: `${party.cor}88`, background: `${party.cor}14` } : undefined}
     >
-      <Cifra size={56} mood={mood} />
+      <Cifra size={64} mood={mood} />
       <div className="min-w-[240px] flex-1 space-y-1.5" aria-live="polite">
         {busy ? (
           <>
@@ -130,7 +133,17 @@ export default function CifraStrip() {
             )}
           </>
         ) : (
-          <p className="whitespace-pre-line text-[15px] font-semibold leading-relaxed">{tip.text}</p>
+          <>
+            {party && (
+              <p className="text-[15px] font-semibold leading-relaxed">
+                <span className="mr-2 inline-block rounded-full px-2.5 py-0.5 text-[12px] font-bold" style={{ background: `${party.cor}33` }}>
+                  {party.titulo}
+                </span>
+                {party.frase}
+              </p>
+            )}
+            {tip && <p className={`whitespace-pre-line font-semibold leading-relaxed ${party ? 'text-[13.5px] text-muted' : 'text-[15px]'}`}>{tip.text}</p>}
+          </>
         )}
       </div>
       <div className="flex flex-wrap items-center gap-2">

@@ -5,7 +5,7 @@
 // 1. A frase passa primeiro pelo leitor local (lib/cifra.js): resposta pronta, custo zero.
 // 2. Ação que grava: mostra o que vai mudar e só grava no Confirmar; depois oferece Desfazer.
 // 3. Só o que não tem resposta pronta vai para a IA, se ela estiver ligada e dentro do teto.
-import { createContext, useCallback, useContext, useMemo, useRef, useState } from 'react';
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import useSetting from '@/hooks/useSetting';
 import { runCifraAction } from '@/db/cifra';
 import { aiContext, badges, parseIntent, respond, watchList } from '@/lib/cifra';
@@ -13,12 +13,27 @@ import { CIFRA_DEFAULTS, CIFRA_KEY, addUsage, canUseAI } from '@/lib/cifraUsage'
 import { usd } from '@/lib/finance';
 import { askAI } from '@/services/cifraAI';
 import { checkUpdate, updateStatus } from '@/services/appUpdate';
+import { onCifraEvent } from '@/lib/cifraEvents';
+import { climate, fatFor } from '@/lib/cifraLook';
+import { activeTheme } from '@/lib/temas';
+import { today as todayKey } from '@/lib/dates';
+
+// Depois de quanto tempo sem mexer no app a Cifra cochila (acorda no primeiro clique ou tecla).
+const SLEEP_AFTER_MS = 3 * 60 * 1000;
+export const PERFIL_KEY = 'perfil';
+export const TEMAS_KEY = 'temas';
+export const TEMAS_DEFAULTS = { modo: 'app', halloween: false };
 
 const Ctx = createContext(null);
 const newId = () => Math.random().toString(36).slice(2);
 
 export function CifraProvider({ facts, tab, goTo, children }) {
   const [settings, saveSettings] = useSetting(CIFRA_KEY, CIFRA_DEFAULTS);
+  const [perfil] = useSetting(PERFIL_KEY, { nome: '', aniversario: '' });
+  const [temas] = useSetting(TEMAS_KEY, TEMAS_DEFAULTS);
+  const [instalado, saveInstalado] = useSetting('instalado', { em: '' });
+  const [event, setEvent] = useState(null);
+  const [sleeping, setSleeping] = useState(false);
   const [msgs, setMsgs] = useState([]);
   const [busy, setBusy] = useState(false);
   // Lugares marcados para a faixa (abaixo do título). Só o primeiro mostra a faixa.
@@ -94,6 +109,57 @@ export function CifraProvider({ facts, tab, goTo, children }) {
     [busy, facts, settings, tab, goTo] // eslint-disable-line react-hooks/exhaustive-deps
   );
 
+  // Data da primeira vez que o app abriu com a Cifra nova: vira o "aniversário do app".
+  useEffect(() => {
+    if (instalado && !instalado.em) saveInstalado({ em: todayKey() });
+  }, [instalado]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // Aporte, gasto, meta: a Cifra reage por uns 2,6 s e volta ao normal.
+  useEffect(() => {
+    let timer;
+    const off = onCifraEvent(e => {
+      clearTimeout(timer);
+      setEvent(e);
+      setSleeping(false);
+      timer = setTimeout(() => setEvent(null), 2700);
+    });
+    return () => {
+      off();
+      clearTimeout(timer);
+    };
+  }, []);
+
+  // Passou de uma meta (10 mil, 25 mil...): comemora uma vez. Na primeira leitura só guarda o nível.
+  const level = useRef(null);
+  const invested = facts?.invested;
+  useEffect(() => {
+    if (invested == null) return;
+    const now = fatFor(invested);
+    if (level.current != null && now > level.current) {
+      setEvent({ type: 'meta', id: Date.now() });
+      setTimeout(() => setEvent(null), 4000);
+    }
+    level.current = now;
+  }, [invested]);
+
+  // Cochilo: sem clique, tecla ou movimento por alguns minutos.
+  useEffect(() => {
+    let lastMove = Date.now();
+    const wake = () => {
+      lastMove = Date.now();
+      setSleeping(s => (s ? false : s));
+    };
+    const evs = ['pointerdown', 'keydown', 'pointermove', 'wheel'];
+    evs.forEach(e => window.addEventListener(e, wake, { passive: true }));
+    const iv = setInterval(() => {
+      if (Date.now() - lastMove > SLEEP_AFTER_MS && !document.hidden) setSleeping(true);
+    }, 20000);
+    return () => {
+      evs.forEach(e => window.removeEventListener(e, wake));
+      clearInterval(iv);
+    };
+  }, []);
+
   const confirm = async m => {
     patch(m.id, { state: 'running' });
     try {
@@ -131,11 +197,30 @@ export function CifraProvider({ facts, tab, goTo, children }) {
           : watch.length
             ? `de olho em ${watch.length} ${watch.length === 1 ? 'coisa' : 'coisas'}`
             : 'tudo em dia';
+    const mode = temas?.modo || 'app';
+    const theme =
+      mode === 'off' || !perfil || !instalado
+        ? null
+        : activeTheme(new Date(), { aniversario: perfil.aniversario, nome: perfil.nome, instalado: instalado.em, halloween: temas?.halloween });
+    const look = {
+      outfit: theme?.id || null,
+      years: theme?.anos || 1,
+      fat: facts ? fatFor(facts.invested) : 1,
+      event,
+      sleeping: sleeping && !busy && !pending,
+      looking: Boolean(!busy && last?.glow),
+      climate: climate(facts),
+      pending: Boolean(pending)
+    };
     return {
       facts,
       tab,
       goTo,
       settings,
+      perfil,
+      theme,
+      themeMode: mode,
+      look,
       msgs,
       busy,
       last,
@@ -155,7 +240,7 @@ export function CifraProvider({ facts, tab, goTo, children }) {
       addSlot: id => setSlots(list => [...list, id]),
       removeSlot: id => setSlots(list => list.filter(x => x !== id))
     };
-  }, [facts, tab, goTo, settings, msgs, busy, send, slots]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [facts, tab, goTo, settings, msgs, busy, send, slots, perfil, temas, instalado, event, sleeping]); // eslint-disable-line react-hooks/exhaustive-deps
 
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
 }

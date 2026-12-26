@@ -274,35 +274,374 @@ input[type='number'] {
   }
 }
 
-/* Cifra: flutua de leve e, pensando, gira a bolinha da antena. Tudo para com "menos movimento". */
-@keyframes cifraFloat {
+/* Cifra (porquinho): animações das reações. Tudo para com "menos movimento" (.no-motion acima
+   e a opção do sistema). O desenho fica em src/lib/cifraArt.js. */
+.cf .cf-eye,
+.cf .cf-body,
+.cf .cf-badge,
+.cf .cf-arm,
+.cf .cf-dot,
+.cf .cf-confetti,
+.cf .cf-spin,
+.cf .cf-spin-slow,
+.cf .cf-toss,
+.cf .cf-toss-high,
+.cf .cf-coin-in,
+.cf .cf-coin-out,
+.cf .cf-zz,
+.cf .cf-drop,
+.cf .cf-heart,
+.cf .cf-prop,
+.cf .cf-shadow {
+  /* Só nas partes animadas: nas outras, o transform="rotate(...)" do desenho continua valendo. */
+  transform-box: fill-box;
+}
+.cf .cf-eye {
+  transform-origin: center;
+  animation: cfBlink 5s infinite;
+}
+.cf .cf-body {
+  transform-origin: 50% 100%;
+}
+.cf[data-m='feliz'] .cf-body,
+.cf[data-m='olhando'] .cf-body {
+  animation: cfSway 4s ease-in-out infinite;
+}
+.cf.cf-calm .cf-body,
+.cf[data-m='dormindo'] .cf-body {
+  animation: cfBreathe 3.5s ease-in-out infinite;
+}
+.cf[data-m='pensando'] .cf-body {
+  animation: cfTilt 3s ease-in-out infinite;
+}
+.cf[data-m='alerta'] .cf-body,
+.cf[data-m='ai'] .cf-body {
+  animation: cfShake 0.45s ease-in-out 3;
+}
+.cf[data-m='comemorando'] .cf-body,
+.cf.cf-hopping .cf-body {
+  animation: cfHop 0.85s ease-in-out infinite;
+}
+.cf.cf-fill .cf-body {
+  animation: cfFill 2.6s 1;
+}
+.cf.cf-ouch .cf-body {
+  animation: cfOuch 2.6s 1;
+}
+.cf .cf-badge {
+  transform-origin: center;
+  animation: cfPulse 1s ease-in-out infinite;
+}
+.cf .cf-arm.l {
+  transform-origin: 100% 100%;
+  animation: cfWaveL 0.8s ease-in-out infinite;
+}
+.cf .cf-arm.r {
+  transform-origin: 0% 100%;
+  animation: cfWaveR 0.8s ease-in-out infinite;
+}
+.cf .cf-dot {
+  animation: cfDot 1.4s infinite;
+}
+.cf .cf-dot:nth-child(2) {
+  animation-delay: 0.2s;
+}
+.cf .cf-dot:nth-child(3) {
+  animation-delay: 0.4s;
+}
+.cf .cf-confetti {
+  animation: cfFall 1.6s linear infinite;
+}
+.cf .cf-spin,
+.cf .cf-spin-slow {
+  transform-origin: center;
+  animation: cfCoin 0.9s linear infinite;
+}
+.cf .cf-spin-slow {
+  animation-duration: 2.2s;
+}
+.cf .cf-toss {
+  animation: cfToss 1.4s ease-in-out infinite;
+}
+.cf .cf-toss-high {
+  animation: cfTossHigh 1s ease-in-out infinite;
+}
+.cf .cf-coin-in {
+  animation: cfCoinIn 2.6s ease-in-out 1 forwards;
+}
+.cf .cf-coin-out {
+  animation: cfCoinOut 2.6s ease-out 1 forwards;
+}
+.cf .cf-zz {
+  animation: cfZz 2.4s ease-out infinite;
+}
+.cf .cf-drop {
+  animation: cfDrop 1.8s ease-in infinite;
+}
+.cf .cf-heart {
+  animation: cfHeart 2.4s ease-out infinite;
+}
+.cf .cf-prop {
+  transform-origin: center;
+  animation: cfProp 0.35s linear infinite;
+}
+.cf-twinkle {
+  animation: cfTwinkle 1.6s ease-in-out infinite;
+}
+@keyframes cfBlink {
+  0%,
+  92%,
+  100% {
+    transform: scaleY(1);
+  }
+  95% {
+    transform: scaleY(0.1);
+  }
+}
+@keyframes cfSway {
+  0%,
+  100% {
+    transform: rotate(-3deg);
+  }
+  50% {
+    transform: rotate(3deg);
+  }
+}
+@keyframes cfBreathe {
+  0%,
+  100% {
+    transform: scale(1);
+  }
+  50% {
+    transform: scale(1.03, 0.98);
+  }
+}
+@keyframes cfTilt {
+  0%,
+  100% {
+    transform: rotate(0);
+  }
+  50% {
+    transform: rotate(-7deg);
+  }
+}
+@keyframes cfShake {
+  0%,
+  100% {
+    transform: translateX(0);
+  }
+  25% {
+    transform: translateX(-6px);
+  }
+  75% {
+    transform: translateX(6px);
+  }
+}
+@keyframes cfHop {
   0%,
   100% {
     transform: translateY(0);
   }
   50% {
-    transform: translateY(-3px);
+    transform: translateY(-10px);
   }
 }
-@keyframes cifraSpin {
-  to {
-    transform: rotate(360deg);
+@keyframes cfFill {
+  0%,
+  62%,
+  100% {
+    transform: scale(1);
+  }
+  72% {
+    transform: scale(1.07, 1.04);
   }
 }
-.cifra-float {
-  animation: cifraFloat 3.2s ease-in-out infinite;
+@keyframes cfOuch {
+  0%,
+  100% {
+    transform: translateY(0);
+  }
+  20% {
+    transform: translateY(4px) scale(1.03, 0.96);
+  }
 }
-.cifra-spin {
-  transform-origin: 50px 52px;
-  animation: cifraSpin 1.4s linear infinite;
+@keyframes cfPulse {
+  0%,
+  100% {
+    transform: scale(1);
+  }
+  50% {
+    transform: scale(1.18);
+  }
 }
-.no-motion .cifra-float,
-.no-motion .cifra-spin {
-  animation: none;
+@keyframes cfWaveL {
+  0%,
+  100% {
+    transform: rotate(0);
+  }
+  50% {
+    transform: rotate(-14deg);
+  }
+}
+@keyframes cfWaveR {
+  0%,
+  100% {
+    transform: rotate(0);
+  }
+  50% {
+    transform: rotate(14deg);
+  }
+}
+@keyframes cfDot {
+  0%,
+  100% {
+    opacity: 0.25;
+  }
+  40% {
+    opacity: 1;
+  }
+}
+@keyframes cfFall {
+  0% {
+    transform: translateY(-10px) rotate(0);
+    opacity: 0;
+  }
+  15% {
+    opacity: 1;
+  }
+  100% {
+    transform: translateY(70px) rotate(220deg);
+    opacity: 0;
+  }
+}
+@keyframes cfCoin {
+  0%,
+  100% {
+    transform: scaleX(1);
+  }
+  50% {
+    transform: scaleX(0.08);
+  }
+}
+@keyframes cfToss {
+  0%,
+  100% {
+    transform: translateY(0);
+  }
+  45% {
+    transform: translateY(-24px);
+  }
+}
+@keyframes cfTossHigh {
+  0%,
+  100% {
+    transform: translateY(0);
+  }
+  45% {
+    transform: translateY(-34px);
+  }
+}
+@keyframes cfCoinIn {
+  0% {
+    transform: translate(55px, 30px);
+    opacity: 1;
+  }
+  45% {
+    transform: translate(0, -4px);
+    opacity: 1;
+  }
+  62%,
+  100% {
+    transform: translate(0, 16px);
+    opacity: 0;
+  }
+}
+@keyframes cfCoinOut {
+  0% {
+    transform: translate(0, 16px);
+    opacity: 0;
+  }
+  15% {
+    opacity: 1;
+  }
+  50% {
+    transform: translate(28px, -26px);
+  }
+  100% {
+    transform: translate(56px, 44px);
+    opacity: 0;
+  }
+}
+@keyframes cfZz {
+  0% {
+    opacity: 0;
+    transform: translate(0, 6px);
+  }
+  30% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+    transform: translate(8px, -12px);
+  }
+}
+@keyframes cfDrop {
+  0% {
+    transform: translateY(0);
+    opacity: 0;
+  }
+  20% {
+    opacity: 1;
+  }
+  100% {
+    transform: translateY(22px);
+    opacity: 0;
+  }
+}
+@keyframes cfHeart {
+  0% {
+    transform: translateY(8px);
+    opacity: 0;
+  }
+  30% {
+    opacity: 1;
+  }
+  100% {
+    transform: translateY(-18px);
+    opacity: 0;
+  }
+}
+@keyframes cfProp {
+  0%,
+  100% {
+    transform: scaleX(1);
+  }
+  50% {
+    transform: scaleX(0.15);
+  }
+}
+@keyframes cfTwinkle {
+  0%,
+  100% {
+    opacity: 1;
+  }
+  50% {
+    opacity: 0.25;
+  }
 }
 @media (prefers-reduced-motion: reduce) {
-  .cifra-float,
-  .cifra-spin {
-    animation: none;
+  .cf *,
+  .cf,
+  .cf-twinkle {
+    animation: none !important;
   }
+  /* Sem movimento, a moeda do aporte/gasto não fica parada no meio do caminho. */
+  .cf .cf-coin-in,
+  .cf .cf-coin-out {
+    opacity: 0;
+  }
+}
+.no-motion .cf .cf-coin-in,
+.no-motion .cf .cf-coin-out {
+  opacity: 0;
 }

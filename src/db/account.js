@@ -6,6 +6,7 @@ import { invalidateSnapshots } from './snapshots';
 import { ACCOUNT_KIND, INCOME_DEFAULTS, INCOME_KEY, PAY_RULES, halfValue, paidSoFar, pendingCredits, billKey } from '@/lib/account';
 import { round } from '@/lib/finance';
 import { today as todayKey } from '@/lib/dates';
+import { cifraEvent } from '@/lib/cifraEvents';
 
 export const getAccount = () => db.buckets.where('kind').equals(ACCOUNT_KIND).first();
 
@@ -159,6 +160,8 @@ export async function debitAccount({ key, amount, date = todayKey(), type = 'gas
   };
   await db.withdrawals.add(row);
   await invalidateSnapshots(date);
+  // A Cifra reage: aporte faz a moeda entrar na fenda; o resto (conta, gasto) faz a moeda sair.
+  cifraEvent(type === 'aporte' ? 'aporte' : 'gasto');
   return row;
 }
 // Entrada na conta (resgate de investimento, venda de ativo).
