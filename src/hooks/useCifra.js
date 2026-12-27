@@ -158,6 +158,7 @@ export default function useCifraFacts(data) {
       categories: totalsByCategory(items, learnedCategories(assistant.records)),
       net: { gross: port.gross, net: port.net, tax: port.tax, items: netItems },
       ipca12m,
+      cdi: Number(rates.cdi?.value) || 0,
       goals: goalPanel,
       goalsPlus: goalsPanel({ ...goalArgs, monthly: monthly + GOALS_STEP }),
       goalsPlusStep: GOALS_STEP,

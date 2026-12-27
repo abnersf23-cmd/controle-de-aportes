@@ -66,10 +66,54 @@ test('Cifra: pergunta aberta usa a IA só quando ligada e soma o gasto', async (
 
   await pedir(page, 'vale a pena antecipar uma parcela?');
   await expect(conversa(page).getByText('Depende dos juros da parcela.')).toBeVisible();
-  await expect(conversa(page).getByText(/respondido com IA/)).toBeVisible();
+  await expect(conversa(page).getByText(/análise com IA/)).toBeVisible();
   await expect(page.getByText('Perguntas com IA').locator('..')).toContainText('1');
 
   // Pergunta comum continua sem IA.
   await pedir(page, 'quanto vale meu patrimônio?');
   await expect(conversa(page).getByText(/Investido hoje/)).toBeVisible();
+});
+
+test('Cifra: triagem decide o que é grátis e o que vai para a IA', async ({ page }) => {
+  await startFresh(page);
+  let chamadas = 0;
+  await page.route('**/__cifra/status', route => route.fulfill({ json: { hasKey: true, source: 'salva', canSave: true } }));
+  await page.route('**/__cifra/perguntar', async route => {
+    chamadas++;
+    const body = route.request().postDataJSON();
+    expect(body.esforco).toBe('alto');
+    expect(body.focus).toContain('contas_do_mes');
+    await route.fulfill({
+      json: {
+        text: 'Com juros de 3% ao mês, antecipar compensa.',
+        usage: { input: 2000, cached: 1500, output: 400, usd: 0.02 },
+        rounds: 2,
+        tools: ['antecipar_ou_investir']
+      }
+    });
+  });
+  await goTo(page, 'cifra');
+  await page.getByRole('switch', { name: 'Usar IA' }).click();
+  await expect(page.getByRole('switch', { name: 'Usar IA' })).toHaveAttribute('aria-checked', 'true');
+
+  // Calculadora: conta com os números da frase, sem IA.
+  await pedir(page, 'quanto rende 1000 em 12 meses a 1%?');
+  await expect(conversa(page).getByText(/vira R\$\s?1\.126,83/)).toBeVisible();
+  await expect(conversa(page).getByText('calculadora do app · grátis')).toBeVisible();
+
+  // Pergunta curta com erro: "Você quis dizer?", e a sugestão responde sem IA.
+  await pedir(page, 'saldoo da contaa');
+  await expect(conversa(page).getByText(/É alguma destas/)).toBeVisible();
+  await expect(conversa(page).getByRole('button', { name: 'Perguntar à IA' })).toBeVisible();
+  await conversa(page).getByRole('button', { name: 'Saldo da conta' }).click();
+  await expect(conversa(page).getByText('resposta do app · grátis')).toBeVisible();
+
+  // Análise: vai para a IA com esforço alto; repetir a mesma pergunta não gasta de novo.
+  await pedir(page, 'vale a pena antecipar as parcelas do consignado?');
+  await expect(conversa(page).getByText('Com juros de 3% ao mês, antecipar compensa.')).toBeVisible();
+  await expect(conversa(page).getByText(/análise com IA/)).toBeVisible();
+  await pedir(page, 'vale a pena antecipar as parcelas do consignado?');
+  await expect(conversa(page).getByText('resposta repetida · grátis')).toBeVisible();
+  expect(chamadas).toBe(1);
+  await expect(page.getByText('Resolvidas sem IA').locator('..')).toContainText('3');
 });

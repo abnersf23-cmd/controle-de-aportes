@@ -9,7 +9,7 @@ export const CIFRA_DEFAULTS = { ia: false, tetoUsd: 4, faixa: true, balao: 'aber
 // Folga para não estourar o teto com a próxima pergunta (uma pergunta grande custa ~US$ 0,10).
 export const NEXT_QUESTION_USD = 0.15;
 
-export const monthUsage = (settings, month) => ({ n: 0, usd: 0, input: 0, output: 0, ...(settings?.uso?.[month] || {}) });
+export const monthUsage = (settings, month) => ({ n: 0, usd: 0, input: 0, output: 0, gratis: 0, ...(settings?.uso?.[month] || {}) });
 
 // Pode chamar a IA agora? Devolve { ok, reason }.
 export function canUseAI(settings, month) {
@@ -24,12 +24,22 @@ export function canUseAI(settings, month) {
 export function addUsage(settings, month, usage = {}) {
   const cur = monthUsage(settings, month);
   const next = {
+    ...cur,
     n: cur.n + 1,
     usd: Math.round((cur.usd + Math.max(0, Number(usage.usd) || 0)) * 10000) / 10000,
     input: cur.input + (Number(usage.input) || 0),
     output: cur.output + (Number(usage.output) || 0)
   };
   const uso = { ...(settings?.uso || {}), [month]: next };
+  const keep = Object.keys(uso).sort().slice(-12);
+  return Object.fromEntries(keep.map(k => [k, uso[k]]));
+}
+
+// Conta uma pergunta resolvida sem IA (resposta pronta, calculadora ou repetida). Só para mostrar
+// em Configurações > Cifra quanto a triagem economizou.
+export function addFree(settings, month) {
+  const cur = monthUsage(settings, month);
+  const uso = { ...(settings?.uso || {}), [month]: { ...cur, gratis: cur.gratis + 1 } };
   const keep = Object.keys(uso).sort().slice(-12);
   return Object.fromEntries(keep.map(k => [k, uso[k]]));
 }
