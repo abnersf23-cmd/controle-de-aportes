@@ -8,6 +8,8 @@ import StockTradeForm from '@/components/forms/StockTradeForm';
 import StockForm from '@/components/forms/StockForm';
 import { dividendYield } from '@/lib/stocks';
 import Pager from '@/components/ui/Pager';
+import ProventosCalendar from '@/components/proventos/ProventosCalendar';
+import PassiveGoalCard from '@/components/proventos/PassiveGoalCard';
 import { paginate } from '@/lib/account';
 import {
   brl,
@@ -319,12 +321,19 @@ export default function Acoes({ data }) {
         </div>
       )}
 
+      {stocks.length > 0 && (
+        <div className="grid gap-5 xl:grid-cols-[minmax(0,1.6fr)_minmax(0,1fr)]">
+          <ProventosCalendar stocks={stocks} quotes={quotes} />
+          <PassiveGoalCard data={data} />
+        </div>
+      )}
+
       {perMonth.some(m => m.value > 0) && <DividendBars months={perMonth} />}
 
       {stocks.length > 0 && (
         <section className="card p-5">
-          <h3 className="font-bold">Calendário de dividendos</h3>
-          <p className="text-sm text-muted">Meses em que cada ativo costuma pagar proventos.</p>
+          <h3 className="font-bold">Meses de pagamento de cada ativo</h3>
+          <p className="text-sm text-muted">Meses em que cada ativo costuma pagar proventos (você marca ao editar o ativo).</p>
           <div className="mt-3 overflow-x-auto">
             <table className="w-full min-w-[640px] text-sm">
               <thead>

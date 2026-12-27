@@ -3,6 +3,7 @@ import { Download, FolderSync, HardDrive, Lock, ShieldCheck, Upload } from 'luci
 import { useLiveQuery } from 'dexie-react-hooks';
 import { Notice, PageHeader } from '@/components/ui/Bits';
 import AppUpdateCard from '@/components/AppUpdateCard';
+import CloudBackupCard from '@/components/CloudBackupCard';
 import Modal from '@/components/ui/Modal';
 import { useAction } from '@/components/ui/Toast';
 import { useConfirm } from '@/components/ui/Confirm';
@@ -269,6 +270,7 @@ export default function Backup() {
         </section>
       </div>
       <AutoBackupCard />
+      <CloudBackupCard />
       <Modal open={!!locked} title="Backup protegido" subtitle="Digite a senha usada ao criar o arquivo" onClose={() => setLocked(null)}>
         <form onSubmit={onUnlock} className="space-y-3">
           <input

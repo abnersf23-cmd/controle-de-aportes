@@ -1,0 +1,149 @@
+// Calendário de proventos e meta "renda passiva cobre X". Funções puras.
+//
+// De onde vêm os números: a cotação do Yahoo traz, para cada FII/ação, a lista de proventos
+// por cota ({ date, amount }) com a DATA-COM (quem tinha a cota nesse dia recebe).
+// - Recebido: cotas que você tinha na data-com × valor por cota (igual à tela FIIs e Ações).
+// - Previsto: cotas de HOJE × o que o ativo pagou no mesmo mês do ano passado. Se ele não pagou
+//   naquele mês mas o mês está marcado no "Calendário de dividendos" do ativo, usa a média dos
+//   proventos dos últimos 12 meses. É estimativa: o valor muda todo mês.
+// - Mês do pagamento: FII paga no mês seguinte à data-com (regra do mercado para FIIs mensais).
+//   Ação fica no mês da data-com, porque cada empresa paga num prazo diferente.
+// Valores brutos (JCP de ações tem 15% de IR na fonte; rendimento de FII é isento para pessoa física).
+import { round, stockInvested, stockQuantity, toDate } from './finance';
+
+const pad = n => String(n).padStart(2, '0');
+const keyOf = d => `${d.getFullYear()}-${pad(d.getMonth() + 1)}`;
+const shift = (month, n) => {
+  const [y, m] = month.split('-').map(Number);
+  return keyOf(new Date(y, m - 1 + n, 1));
+};
+const signed = c => (c.kind === 'sell' ? -1 : 1) * (Number(c.quantity) || 0);
+const heldOn = (stock, date) =>
+  Math.max(
+    0,
+    (stock.contributions || []).filter(c => c.quantity && toDate(c.date) <= toDate(date)).reduce((s, c) => s + signed(c), 0)
+  );
+// Mês em que o dinheiro cai, a partir da data-com.
+export const payMonth = (stock, exDate) => shift(String(exDate).slice(0, 7), stock.type === 'fii' ? 1 : 0);
+
+// Proventos por cota dos últimos 12 meses (data-com), do mais antigo ao mais novo.
+function lastYearEvents(quote, now) {
+  const end = toDate(now);
+  const start = new Date(end.getFullYear() - 1, end.getMonth(), end.getDate());
+  return (quote?.dividends || []).filter(ev => {
+    const d = toDate(ev.date);
+    return d > start && d <= end && Number(ev.amount) > 0;
+  });
+}
+
+// Renda passiva de hoje: média por mês dos proventos dos últimos 12 meses com as cotas de hoje.
+export function passiveIncome(stocks = [], quotes = {}, now = new Date()) {
+  const items = stocks
+    .map(st => {
+      const qty = stockQuantity(st);
+      const evs = lastYearEvents(quotes[st.ticker], now);
+      const perShare = evs.reduce((s, ev) => s + Number(ev.amount), 0);
+      return { ticker: st.ticker, name: st.name, color: st.color, type: st.type, qty, perShare12m: perShare, monthly: round((qty * perShare) / 12) };
+    })
+    .filter(x => x.qty > 0);
+  const monthly = round(items.reduce((s, x) => s + x.monthly, 0));
+  const cost = round(stocks.reduce((s, st) => s + (stockQuantity(st) > 0 ? stockInvested(st) : 0), 0));
+  return { monthly, yearly: round(monthly * 12), cost, yieldMonthly: cost > 0 ? monthly / cost : 0, items };
+}
+
+// Calendário: os últimos `back` meses (recebido) e os próximos `ahead` meses (previsto), por mês de pagamento.
+// Devolve [{ month, total, received, expected, items: [{ ticker, value, status: 'recebido'|'previsto', basis }] }].
+export function proventosCalendar(stocks = [], quotes = {}, { now = new Date(), back = 3, ahead = 12 } = {}) {
+  const current = keyOf(toDate(now));
+  const months = Array.from({ length: back + ahead }, (_, i) => shift(current, i - back));
+  const byMonth = Object.fromEntries(months.map(m => [m, []]));
+  for (const st of stocks) {
+    const evs = (quotes[st.ticker]?.dividends || []).filter(ev => Number(ev.amount) > 0);
+    // Recebidos (ou já garantidos: data-com passou e você tinha a cota).
+    const paidMonths = new Set();
+    for (const ev of evs) {
+      if (toDate(ev.date) > toDate(now)) continue;
+      const m = payMonth(st, ev.date);
+      paidMonths.add(m);
+      if (!byMonth[m]) continue;
+      const value = round(heldOn(st, ev.date) * Number(ev.amount));
+      if (value > 0)
+        byMonth[m].push({
+          ticker: st.ticker,
+          color: st.color,
+          value,
+          status: m < current ? 'recebido' : 'garantido',
+          basis: `data-com ${String(ev.date).slice(8, 10)}/${String(ev.date).slice(5, 7)}`
+        });
+    }
+    // Previstos: meses de pagamento que ainda não têm data-com conhecida.
+    const qty = stockQuantity(st);
+    if (qty <= 0) continue;
+    const year = lastYearEvents(quotes[st.ticker], now);
+    const avg = year.length ? year.reduce((s, ev) => s + Number(ev.amount), 0) / year.length : 0;
+    const marked = new Set((st.dividend_months || []).map(Number));
+    for (const m of months) {
+      if (m < current || paidMonths.has(m)) continue;
+      const exMonth = shift(m, st.type === 'fii' ? -1 : 0);
+      const sameLastYear = year.filter(ev => String(ev.date).slice(5, 7) === exMonth.slice(5, 7));
+      let perShare = 0,
+        basis = '';
+      if (sameLastYear.length) {
+        perShare = sameLastYear.reduce((s, ev) => s + Number(ev.amount), 0);
+        basis = 'igual ao mesmo mês do ano passado';
+      } else if (marked.has(Number(exMonth.slice(5, 7))) && avg > 0) {
+        perShare = avg;
+        basis = 'média dos últimos 12 meses';
+      }
+      const value = round(qty * perShare);
+      if (value > 0) byMonth[m].push({ ticker: st.ticker, color: st.color, value, status: 'previsto', basis });
+    }
+  }
+  return months.map(month => {
+    const items = byMonth[month].sort((a, b) => b.value - a.value);
+    const received = round(items.filter(i => i.status !== 'previsto').reduce((s, i) => s + i.value, 0));
+    const expected = round(items.filter(i => i.status === 'previsto').reduce((s, i) => s + i.value, 0));
+    return { month, past: month < current, current: month === current, total: round(received + expected), received, expected, items };
+  });
+}
+
+// Meta "renda passiva cobre X". `income`: renda passiva por mês hoje; `cost`: quanto você pagou
+// pelas cotas; `monthlyIn`: quanto do plano de aporte vai para FIIs e ações por mês.
+// Conta: rendimento por mês sobre o que você pagou (yield on cost) = income ÷ cost.
+// Para cobrir X falta investir (X − income) ÷ yield. A data supõe que você reinveste os proventos
+// e segue o plano, com o mesmo yield de hoje (estimativa, não promessa).
+export function passiveGoal({ income = 0, cost = 0, target = 0, monthlyIn = 0, now = new Date(), maxMonths = 600 }) {
+  const t = Number(target) || 0;
+  const inc = Number(income) || 0;
+  if (!(t > 0)) return null;
+  const covered = Math.min(100, round((inc / t) * 100));
+  const y = cost > 0 ? inc / cost : 0;
+  if (inc >= t) return { target: t, income: inc, covered: 100, reached: true, missingIncome: 0, extraNeeded: 0, months: 0, date: null, yieldMonthly: y };
+  const missingIncome = round(t - inc);
+  const extraNeeded = y > 0 ? round(missingIncome / y) : null;
+  let months = null;
+  if (y > 0 && (monthlyIn > 0 || inc > 0)) {
+    let capital = cost,
+      cur = inc;
+    for (let n = 1; n <= maxMonths; n++) {
+      capital += (Number(monthlyIn) || 0) + cur;
+      cur = capital * y;
+      if (cur >= t) {
+        months = n;
+        break;
+      }
+    }
+  }
+  const base = toDate(now);
+  return {
+    target: t,
+    income: inc,
+    covered,
+    reached: false,
+    missingIncome,
+    extraNeeded,
+    yieldMonthly: y,
+    months,
+    date: months == null ? null : new Date(base.getFullYear(), base.getMonth() + months, 1)
+  };
+}

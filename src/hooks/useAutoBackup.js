@@ -3,6 +3,7 @@ import { liveQuery } from 'dexie';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { db, TABLES } from '@/db/database';
 import { backupIfPossible, chooseFolder, folderStatus } from '@/services/autoBackup';
+import { cloudBackupIfPossible } from '@/services/cloudBackup';
 import { useToast } from '@/components/ui/Toast';
 
 // Observa o banco: quando qualquer dado muda, espera 5 s sem novas mudanças
@@ -20,10 +21,14 @@ export default function useAutoBackup(enabled) {
           return;
         }
         clearTimeout(timer.current);
-        timer.current = setTimeout(() => backupIfPossible().catch(() => {}), 5000);
+        timer.current = setTimeout(() => {
+          backupIfPossible().catch(() => {});
+          cloudBackupIfPossible().catch(() => {});
+        }, 5000);
       }
     });
     backupIfPossible().catch(() => {}); // um backup ao abrir o app
+    cloudBackupIfPossible().catch(() => {}); // e um na pasta do Google Drive (com senha)
     return () => {
       sub.unsubscribe();
       clearTimeout(timer.current);

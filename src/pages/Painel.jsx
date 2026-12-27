@@ -14,6 +14,8 @@ import useAssistant from '@/hooks/useAssistant';
 import useMarketRates from '@/hooks/useMarketRates';
 import RatesNotice from '@/components/cards/RatesNotice';
 import BudgetAlert from '@/components/cards/BudgetAlert';
+import ReserveThermometer from '@/components/cards/ReserveThermometer';
+import { reserveSummary } from '@/lib/reserve';
 import { db } from '@/db/database';
 import { monthKey } from '@/lib/dates';
 import { PLAN_DEFAULTS, contributionPlan } from '@/lib/plan';
@@ -72,6 +74,17 @@ export default function Painel({ data, goTo }) {
 
   const st = contributionPlan(buckets, { records, extras, stocks }, month, plan?.monthly || 0);
   const goal = nextMilestone(totalInvested);
+  const reserve = assistant.loading
+    ? null
+    : reserveSummary({
+        buckets,
+        records,
+        extras,
+        withdrawals,
+        settings: assistant.settings,
+        average: assistant.bills.average,
+        contribution: assistant.suggestion.contribution
+      });
   const next = MILESTONE_TARGETS.filter(t => t > (goal?.target || Infinity));
 
   return (
@@ -203,24 +216,31 @@ export default function Painel({ data, goTo }) {
         </div>
       </div>
 
-      {/* Meta */}
-      {goal && (
-        <section className="card rise flex flex-col gap-2.5 px-5 py-4">
-          <div className="flex flex-wrap items-baseline justify-between gap-2">
-            <span className="text-[15px] font-bold">Rumo aos {brl(goal.target).replace(',00', '')}</span>
-            <span className="num text-[13px] text-muted">
-              {brl(totalInvested)} de {brl(goal.target)} · faltam {brl(goal.missing)}
-            </span>
+      {/* Meta | termômetro da reserva */}
+      <div className="flex flex-wrap gap-4">
+        {goal && (
+          <section className="card rise flex min-w-0 flex-[2_1_420px] flex-col gap-2.5 px-5 py-4">
+            <div className="flex flex-wrap items-baseline justify-between gap-2">
+              <span className="text-[15px] font-bold">Rumo aos {brl(goal.target).replace(',00', '')}</span>
+              <span className="num text-[13px] text-muted">
+                {brl(totalInvested)} de {brl(goal.target)} · faltam {brl(goal.missing)}
+              </span>
+            </div>
+            <div className="h-2.5 overflow-hidden rounded-full bg-muted/10">
+              <div className="h-full rounded-full bg-gradient-to-r from-emerald-700 to-emerald-400" style={{ width: `${goal.progress}%` }} />
+            </div>
+            <div className="flex justify-between text-xs text-faint">
+              <span>{pctLabel(goal.progress)} da meta</span>
+              {next.length > 0 && <span>Próximas: {next.map(t => (t >= 1e6 ? 'R$ 1 milhão' : `R$ ${t / 1000} mil`)).join(' · ')}</span>}
+            </div>
+          </section>
+        )}
+        {reserve && (
+          <div className="flex min-w-0 flex-[1_1_300px] flex-col">
+            <ReserveThermometer summary={reserve} onOpen={() => goTo('carteira')} />
           </div>
-          <div className="h-2.5 overflow-hidden rounded-full bg-muted/10">
-            <div className="h-full rounded-full bg-gradient-to-r from-emerald-700 to-emerald-400" style={{ width: `${goal.progress}%` }} />
-          </div>
-          <div className="flex justify-between text-xs text-faint">
-            <span>{pctLabel(goal.progress)} da meta</span>
-            {next.length > 0 && <span>Próximas: {next.map(t => (t >= 1e6 ? 'R$ 1 milhão' : `R$ ${t / 1000} mil`)).join(' · ')}</span>}
-          </div>
-        </section>
-      )}
+        )}
+      </div>
 
       {/* Buckets */}
       <div className="flex flex-wrap items-baseline justify-between gap-2">

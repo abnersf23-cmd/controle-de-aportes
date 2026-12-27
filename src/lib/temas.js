@@ -41,6 +41,7 @@ export const lastFriday = (y, month) => {
 export const TEMAS = [
   {
     id: 'anonovo',
+    acao: ['Revisar metas do ano', 'revisar minhas metas para o ano novo'],
     nome: 'Ano Novo',
     quando: 'De 27/12 a 02/01',
     per: y => [D(y, 12, 27), D(y + 1, 1, 2)],
@@ -53,6 +54,7 @@ export const TEMAS = [
   },
   {
     id: 'carnaval',
+    acao: ['Quanto posso gastar?', 'quanto posso gastar no carnaval?'],
     nome: 'Carnaval',
     quando: 'Da sexta antes até a Quarta-feira de Cinzas',
     per: y => {
@@ -68,6 +70,7 @@ export const TEMAS = [
   },
   {
     id: 'pascoa',
+    acao: ['Quanto sobra?', 'quanto sobra no fim do mês?'],
     nome: 'Páscoa',
     quando: 'Semana Santa, até o domingo de Páscoa',
     per: y => {
@@ -83,6 +86,7 @@ export const TEMAS = [
   },
   {
     id: 'trabalho',
+    acao: ['Quanto rendeu no mês?', 'quanto meus investimentos renderam neste mês?'],
     nome: 'Dia do Trabalhador',
     quando: 'De 29/04 a 01/05',
     per: y => [D(y, 4, 29), D(y, 5, 1)],
@@ -95,6 +99,7 @@ export const TEMAS = [
   },
   {
     id: 'maes',
+    acao: ['Quanto dá para o presente?', 'quanto posso gastar no presente do dia das mães?'],
     nome: 'Dia das Mães',
     quando: 'Na semana até o 2º domingo de maio',
     per: y => {
@@ -106,10 +111,11 @@ export const TEMAS = [
     cores: ['#f472b6', '#fda4af'],
     mood: 'feliz',
     titulo: 'Feliz Dia das Mães!',
-    frase: 'O presente já está no orçamento? Posso lançar como gasto planejado.'
+    frase: 'Quanto dá para gastar no presente sem mexer no aporte? Eu faço a conta com o previsto do mês.'
   },
   {
     id: 'namorados',
+    acao: ['Quanto dá para gastar?', 'quanto posso gastar no dia dos namorados?'],
     nome: 'Dia dos Namorados',
     quando: 'De 10/06 a 12/06 (passa na frente da Festa Junina)',
     per: y => [D(y, 6, 10), D(y, 6, 12)],
@@ -118,10 +124,11 @@ export const TEMAS = [
     cores: ['#fb7185', '#f43f5e', '#fda4af'],
     mood: 'feliz',
     titulo: 'Feliz Dia dos Namorados!',
-    frase: 'Jantar a dois? Eu lanço em Comer fora e mostro quanto ainda cabe no mês.'
+    frase: 'Jantar a dois? Eu mostro quanto cabe no mês e, depois, lanço em Comer fora.'
   },
   {
     id: 'junina',
+    acao: ['Quanto posso gastar?', 'quanto posso gastar na festa junina?'],
     nome: 'Festa Junina',
     quando: 'Junho inteiro',
     per: y => [D(y, 6, 1), D(y, 6, 30)],
@@ -135,6 +142,7 @@ export const TEMAS = [
   },
   {
     id: 'pais',
+    acao: ['Quanto dá para o presente?', 'quanto posso gastar no presente do dia dos pais?'],
     nome: 'Dia dos Pais',
     quando: 'Na semana até o 2º domingo de agosto',
     per: y => {
@@ -146,10 +154,11 @@ export const TEMAS = [
     cores: ['#60a5fa', '#1d4ed8', '#93c5fd'],
     mood: 'feliz',
     titulo: 'Feliz Dia dos Pais!',
-    frase: 'O presente do Dia dos Pais já tem valor? Eu guardo como gasto planejado.'
+    frase: 'Quanto dá para gastar no presente do Dia dos Pais sem mexer no aporte? Eu faço a conta.'
   },
   {
     id: 'independencia',
+    acao: ['Quanto falta para a meta?', 'quando chego na próxima meta?'],
     nome: 'Independência',
     quando: 'De 05/09 a 07/09',
     per: y => [D(y, 9, 5), D(y, 9, 7)],
@@ -162,6 +171,7 @@ export const TEMAS = [
   },
   {
     id: 'criancas',
+    acao: ['Ver meu crescimento', 'quanto meu patrimônio cresceu?'],
     nome: 'Dia das Crianças',
     quando: 'De 10/10 a 12/10',
     per: y => [D(y, 10, 10), D(y, 10, 12)],
@@ -174,6 +184,7 @@ export const TEMAS = [
   },
   {
     id: 'halloween',
+    acao: ['O que vence?', 'o que vence?'],
     nome: 'Halloween',
     quando: 'De 29/10 a 31/10 (opcional, vem desligado)',
     per: y => [D(y, 10, 29), D(y, 10, 31)],
@@ -187,6 +198,7 @@ export const TEMAS = [
   },
   {
     id: 'black',
+    acao: ['Dá para comprar?', 'quanto posso gastar na black friday?'],
     nome: 'Black Friday',
     quando: 'Da segunda até a sexta da Black Friday (última sexta de novembro)',
     per: y => {
@@ -202,6 +214,7 @@ export const TEMAS = [
   },
   {
     id: 'natal',
+    acao: ['Quanto dá para presentes?', 'quanto posso gastar com presentes de natal?'],
     nome: 'Natal',
     quando: 'De 01/12 a 26/12',
     per: y => [D(y, 12, 1), D(y, 12, 26)],
@@ -223,7 +236,8 @@ export const NIVER = {
   deco: 'baloes',
   cores: ['#a78bfa', '#f472b6', '#fbbf24', '#34d399'],
   mood: 'comemorando',
-  titulo: 'Feliz aniversário!'
+  titulo: 'Feliz aniversário!',
+  acao: ['Quanto dá para um aporte extra?', 'quanto dá para aportar?']
 };
 export const APP_NIVER = {
   id: 'app',
@@ -232,7 +246,8 @@ export const APP_NIVER = {
   cor: '#10b981',
   deco: 'confete',
   cores: ['#10b981', '#fbbf24', '#60a5fa'],
-  mood: 'comemorando'
+  mood: 'comemorando',
+  acao: ['Ver quanto cresceu', 'quanto meu patrimônio cresceu desde o começo?']
 };
 
 const within = (d, [a, b]) => d >= a && d <= b;

@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { Pencil, ShieldCheck } from 'lucide-react';
 import { Segmented } from '@/components/ui/Bits';
 import { reserveStatus } from '@/lib/assistant';
+import { reserveLevel } from '@/lib/cifraExtras';
 import { brl, bucketCategory } from '@/lib/finance';
 
 // Por padrão, contam como reserva os buckets das categorias Cofrinhos e Caixa.
@@ -17,6 +18,8 @@ export default function ReserveCard({ assistant, balances }) {
   // Quanto do aporte sugerido vai para os buckets da reserva, pelos percentuais deles.
   const monthlyIn = (suggestion.contribution * chosen.reduce((s, x) => s + (Number(x.b.percentage) || 0), 0)) / 100;
   const st = reserveStatus(balance, bills.average, settings.reserveMonths, monthlyIn);
+  const lv = reserveLevel(st.covered, settings.reserveMonths);
+  const BAR = { bad: 'bg-bad', warn: 'bg-amber-500', info: 'bg-info', good: 'bg-good' }[lv.tone];
   const toggle = id => saveSettings({ reserveBuckets: ids.includes(id) ? ids.filter(x => x !== id) : [...ids, id] });
 
   return (
@@ -28,7 +31,10 @@ export default function ReserveCard({ assistant, balances }) {
           </div>
           <div>
             <h2 className="font-bold">Reserva de emergência</h2>
-            <p className="text-sm text-muted">Meta: {settings.reserveMonths} meses de gastos</p>
+            <p className="text-sm text-muted">
+              Meta: {settings.reserveMonths} meses de gastos
+              {bills.average > 0 && <span className="ml-2 rounded-full bg-surface2 px-2 py-0.5 text-[11px] font-bold">Termômetro: {lv.label}</span>}
+            </p>
           </div>
         </div>
         <button onClick={() => setEditing(e => !e)} className="btn-ghost" aria-label="Ajustar a reserva" aria-expanded={editing}>
@@ -80,7 +86,7 @@ export default function ReserveCard({ assistant, balances }) {
           </div>
           <div>
             <div className="h-3 overflow-hidden rounded-full bg-surface2">
-              <div className="bar-fill h-full rounded-full bg-info" style={{ width: `${st.progress}%` }} />
+              <div className={`bar-fill h-full rounded-full ${BAR}`} style={{ width: `${st.progress}%` }} />
             </div>
             <div className="mt-1 flex justify-between text-xs text-muted">
               <span>

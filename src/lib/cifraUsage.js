@@ -2,7 +2,10 @@
 // a chave da API NÃO fica aqui: ela mora cifrada no processo principal do app desktop).
 export const CIFRA_KEY = 'cifra';
 // tetoUsd: o mesmo limite que o Abner pôs no painel da Anthropic (US$ 4/mês).
-export const CIFRA_DEFAULTS = { ia: false, tetoUsd: 4, faixa: true, uso: {} };
+// balao: 'aberto' (a dica aparece inteira) ou 'discreto' (a Cifra só mostra um sinal quando tem
+// algo novo; você clica para ler). ocultas/vistas: por tela, a "assinatura" da dica que você
+// ocultou ou já leu (lib/cifraBalao.js).
+export const CIFRA_DEFAULTS = { ia: false, tetoUsd: 4, faixa: true, balao: 'aberto', ocultas: {}, vistas: {}, uso: {} };
 // Folga para não estourar o teto com a próxima pergunta (uma pergunta grande custa ~US$ 0,10).
 export const NEXT_QUESTION_USD = 0.15;
 

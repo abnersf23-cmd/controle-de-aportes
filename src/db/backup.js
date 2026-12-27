@@ -8,7 +8,7 @@ export const BACKUP_FORMAT = 'controle-aportes-backup';
 // Configurações que só valem neste navegador e não entram no backup:
 // a pasta do backup automático (uma autorização do navegador, não dá para salvar em arquivo),
 // as datas dos últimos backups e o "já passei pela tela de boas-vindas".
-const LOCAL_SETTINGS = ['backupDir', 'lastBackup', 'lastAutoBackup', 'backupSnooze', 'onboarded'];
+const LOCAL_SETTINGS = ['backupDir', 'lastBackup', 'lastAutoBackup', 'backupSnooze', 'onboarded', 'cloudBackupDir', 'lastCloudBackup'];
 const portable = rows => rows.filter(s => s && typeof s.key === 'string' && !LOCAL_SETTINGS.includes(s.key));
 
 // Versão 2: o backup também leva as configurações (assistente, orçamento, plano de aportes,
