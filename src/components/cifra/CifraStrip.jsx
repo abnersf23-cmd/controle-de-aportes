@@ -2,7 +2,7 @@
 // Sem conversa: uma dica calculada pelo app e atalhos. Com conversa: a pergunta, a resposta,
 // os passos e, se for uma ação, Confirmar / Cancelar e depois Desfazer, tudo aqui mesmo.
 import { useEffect, useState } from 'react';
-import { EyeOff, Settings2, Sparkles, Undo2, X } from 'lucide-react';
+import { Calculator, EyeOff, Repeat2, Settings2, Sparkles, Undo2, X, Zap } from 'lucide-react';
 import Cifra from './Cifra';
 import { useCifra } from './CifraContext';
 import { pageTip } from '@/lib/cifra';
@@ -70,6 +70,30 @@ export function CifraHere() {
   return c?.slots?.[0] === id ? <CifraStrip /> : null;
 }
 
+// Etiqueta de onde veio a resposta: grátis (app) ou IA (com o custo).
+const FONTES = {
+  pronta: [Zap, 'resposta do app · grátis'],
+  calculo: [Calculator, 'calculadora do app · grátis'],
+  repetida: [Repeat2, 'resposta repetida · grátis']
+};
+export function Fonte({ m }) {
+  if (m?.fonte === 'ia' || (m?.ai != null && !m?.fonte)) {
+    return (
+      <p className="flex items-center gap-1 text-[11px] text-faint">
+        <Sparkles size={11} /> {m.esforco === 'alto' ? 'análise com IA' : 'respondido com IA'} · {usd(m.ai || 0)}
+      </p>
+    );
+  }
+  const f = FONTES[m?.fonte];
+  if (!f) return null;
+  const [Icon, label] = f;
+  return (
+    <p className="flex items-center gap-1 text-[11px] text-faint">
+      <Icon size={11} /> {label}
+    </p>
+  );
+}
+
 export default function CifraStrip() {
   const c = useCifra();
   // Assinatura da dica que você abriu clicando no sinal (só nesta visita).
@@ -135,7 +159,7 @@ export default function CifraStrip() {
           <>
             {question && <p className="text-xs text-muted">Você: {msgsLastUser(c)}</p>}
             <p className="flex items-center gap-2 text-[15px] font-semibold">
-              <Sparkles size={15} className="text-violet-500" /> Pensando com a IA…
+              <Sparkles size={15} className="text-violet-500" /> {busy === 'alto' ? 'Analisando com a IA…' : 'Pensando com a IA…'}
             </p>
           </>
         ) : m ? (
@@ -167,11 +191,30 @@ export default function CifraStrip() {
             {m.result && (
               <p className={`text-[13px] font-medium ${m.state === 'error' ? 'text-bad' : m.state === 'done' ? 'text-accent' : 'text-muted'}`}>{m.result}</p>
             )}
-            {m.ai != null && (
-              <p className="flex items-center gap-1 text-[11px] text-faint">
-                <Sparkles size={11} /> respondido com IA · {usd(m.ai)}
+            {m.sugestoes && (
+              <div className="flex flex-wrap gap-2 pt-0.5">
+                {m.sugestoes.map(([label, ask]) => (
+                  <button key={label} className="btn-secondary min-h-[34px] px-3 text-[13px]" onClick={() => c.send(ask)}>
+                    {label}
+                  </button>
+                ))}
+                {m.perguntaIA && (
+                  <button
+                    className="inline-flex min-h-[34px] items-center gap-1.5 rounded-xl border border-violet-500/40 px-3 text-[13px] font-semibold text-violet-500 hover:bg-violet-500/10"
+                    onClick={() => c.send(m.perguntaIA, { forceAI: true })}
+                    title="Manda a sua pergunta como está para a IA (usa tokens)"
+                  >
+                    <Sparkles size={13} /> Perguntar à IA
+                  </button>
+                )}
+              </div>
+            )}
+            {m.aviso && (
+              <p className="rounded-xl border border-amber-500/40 bg-amber-500/[0.08] px-3 py-2 text-[13px] font-medium text-amber-600 dark:text-amber-400">
+                {m.aviso}
               </p>
             )}
+            <Fonte m={m} />
           </>
         ) : (
           <>

@@ -24,5 +24,8 @@ export async function aiStatus() {
 }
 export const saveKey = key => call('chave', { method: 'POST', body: JSON.stringify({ key }) });
 export const removeKey = () => call('chave', { method: 'POST', body: JSON.stringify({ key: '' }) });
-// Devolve { text, model, usage: { input, output, usd } }.
-export const askAI = ({ question, context, history }) => call('perguntar', { method: 'POST', body: JSON.stringify({ question, context, history }) });
+// focus: seções do resumo que vão já no pedido (o resto a IA busca se precisar).
+// esforco: 'medio' | 'alto' (decidido pela triagem). maxUsd: quanto ainda cabe no teto do mês.
+// Devolve { text, model, usage: { input, cached, output, usd }, rounds, tools }.
+export const askAI = ({ question, context, focus, history, esforco, maxUsd }) =>
+  call('perguntar', { method: 'POST', body: JSON.stringify({ question, context, focus, history, esforco, maxUsd }) });

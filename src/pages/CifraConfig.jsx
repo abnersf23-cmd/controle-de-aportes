@@ -115,6 +115,7 @@ export default function CifraConfig() {
       <section className="card rise space-y-4 rounded-[20px] px-[22px] py-5">
         <p className="font-semibold">Gasto da IA · {monthLabel(month)}</p>
         <div className="grid gap-3.5 [grid-template-columns:repeat(auto-fit,minmax(min(100%,170px),1fr))]">
+          <Stat label="Resolvidas sem IA" value={String(used.gratis)} hint="resposta pronta ou calculadora · grátis" />
           <Stat label="Perguntas com IA" value={String(used.n)} />
           <Stat
             label="Gasto estimado"
@@ -131,6 +132,11 @@ export default function CifraConfig() {
             </button>
           </div>
         </Field>
+        <p className="text-xs text-muted">
+          Como a Cifra decide: primeiro tenta a calculadora e as respostas prontas do app (grátis). Pergunta curta ou confusa vira "Você quis dizer?" com opções
+          prontas; só gasta se você clicar em Perguntar à IA. A IA entra só em perguntas de análise ou dúvidas livres, recebe só a parte do resumo que importa e
+          pede as contas ao código do app. Mesma pergunta com os mesmos números reaproveita a resposta.
+        </p>
         <p className="text-xs text-faint">
           O gasto é uma estimativa feita com os tokens que a Anthropic informa em cada resposta (modelo Claude Opus 5.6). O valor oficial está no painel da
           Anthropic.

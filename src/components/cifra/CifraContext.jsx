@@ -2,14 +2,18 @@
 // ela está mexendo (brilho roxo). A faixa do topo, a barra de baixo, os selos dos cards
 // e o card do menu leem daqui.
 //
-// 1. A frase passa primeiro pelo leitor local (lib/cifra.js): resposta pronta, custo zero.
-// 2. Ação que grava: mostra o que vai mudar e só grava no Confirmar; depois oferece Desfazer.
-// 3. Só o que não tem resposta pronta vai para a IA, se ela estiver ligada e dentro do teto.
+// Triagem (lib/cifraTriagem.js), do mais barato para o mais caro:
+// 1. Calculadora e glossário: conta com os números da frase ou termo conhecido. Grátis.
+// 2. Leitor local (lib/cifra.js): resposta pronta. Grátis. Ação que grava só grava no Confirmar.
+// 3. Pergunta curta/confusa: "Você quis dizer?" com perguntas prontas + botão "Perguntar à IA".
+// 4. IA (se ligada e dentro do teto), com esforço médio ou alto conforme a pergunta. A mesma
+//    pergunta com os mesmos números no mesmo dia reaproveita a resposta, sem gastar.
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import useSetting from '@/hooks/useSetting';
 import { runCifraAction } from '@/db/cifra';
 import { aiContext, badges, parseIntent, respond, watchList } from '@/lib/cifra';
-import { CIFRA_DEFAULTS, CIFRA_KEY, addUsage, canUseAI } from '@/lib/cifraUsage';
+import { CIFRA_DEFAULTS, CIFRA_KEY, addFree, addUsage, canUseAI, monthUsage, tetoNotice } from '@/lib/cifraUsage';
+import { answerKey, calcAnswer, focusSections, parseCalc, parseGlossary, pedeAnalise, triage } from '@/lib/cifraTriagem';
 import { usd } from '@/lib/finance';
 import { askAI } from '@/services/cifraAI';
 import { checkUpdate, updateStatus } from '@/services/appUpdate';
@@ -25,6 +29,9 @@ export const TEMAS_KEY = 'temas';
 export const TEMAS_DEFAULTS = { modo: 'app', halloween: false };
 
 const Ctx = createContext(null);
+// Respostas da IA desta sessão (mesma pergunta + mesmos números = mesma resposta, sem gastar).
+const memo = new Map();
+const MEMO_MAX = 30;
 const newId = () => Math.random().toString(36).slice(2);
 
 export function CifraProvider({ facts, tab, goTo, children }) {
@@ -48,58 +55,128 @@ export function CifraProvider({ facts, tab, goTo, children }) {
   const patch = (id, p) => setMsgs(list => list.map(m => (m.id === id ? { ...m, ...p } : m)));
   const showStrip = () => setTimeout(() => stripRef.current?.scrollIntoView?.({ block: 'nearest', behavior: 'smooth' }), 30);
 
+  // Configurações mais novas, mesmo antes do banco devolver a gravação (duas perguntas seguidas
+  // não podem somar o gasto em cima de um valor velho).
+  const settingsRef = useRef(settings);
+  if (settings && settings !== settingsRef.lastSeen) {
+    // O banco pode devolver uma leitura de antes da última gravação: o gasto nunca volta para trás.
+    const mine = settingsRef.current?.uso || {};
+    const uso = { ...(settings.uso || {}) };
+    for (const [m, u] of Object.entries(mine)) if ((u?.n || 0) + (u?.gratis || 0) > (uso[m]?.n || 0) + (uso[m]?.gratis || 0)) uso[m] = u;
+    settingsRef.current = { ...settings, uso };
+    settingsRef.lastSeen = settings;
+  }
+  const saveUso = uso => {
+    settingsRef.current = { ...settingsRef.current, uso };
+    return saveSettings({ uso });
+  };
+  const countFree = () => saveUso(addFree(settingsRef.current, facts.month)).catch(() => {});
+
+  // opts.forceAI: o botão "Perguntar à IA" do "Você quis dizer?" pula a triagem.
   const send = useCallback(
-    async raw => {
+    async (raw, opts = {}) => {
       const q = String(raw || '').trim();
       if (!q || busy || !facts || !settings) return;
-      push({ role: 'user', text: q });
-      showStrip();
-      const intent = parseIntent(q, facts);
-      // Versão do app: lê a situação do atualizador (e procura de novo, se não achou nada ainda).
-      let update = null;
-      if (intent.type === 'versao' || intent.type === 'versao-atualizar') {
-        update = await updateStatus();
-        if (update.desktop && !['ready', 'downloading', 'dev'].includes(update.status)) {
-          try {
-            update = { desktop: true, ...(await checkUpdate()) };
-          } catch {
-            /* responde com o que já tem */
+      if (!opts.forceAI) {
+        push({ role: 'user', text: q });
+        showStrip();
+        // Nível 1: calculadora (frase com todos os números) e glossário.
+        const calc = parseCalc(q, facts) || parseGlossary(q);
+        if (calc) {
+          const a = calc.type === 'glossario' ? { text: calc.text, mood: 'calma' } : calcAnswer(calc, facts);
+          push({ role: 'cifra', text: a.text, mood: a.mood, fonte: 'calculo' });
+          countFree();
+          return;
+        }
+        const intent = parseIntent(q, facts);
+        // Versão do app: lê a situação do atualizador (e procura de novo, se não achou nada ainda).
+        let update = null;
+        if (intent.type === 'versao' || intent.type === 'versao-atualizar') {
+          update = await updateStatus();
+          if (update.desktop && !['ready', 'downloading', 'dev'].includes(update.status)) {
+            try {
+              update = { desktop: true, ...(await checkUpdate()) };
+            } catch {
+              /* responde com o que já tem */
+            }
           }
         }
+        // Nível 2: resposta pronta (a não ser que a frase peça análise sobre aquele número).
+        const local = pedeAnalise(q, intent) ? null : respond(intent, update ? { ...facts, update } : facts);
+        if (local) {
+          push({
+            role: 'cifra',
+            text: local.text,
+            mood: local.mood,
+            action: local.action,
+            goTo: local.goTo,
+            glow: local.glow,
+            state: local.action ? 'pending' : null,
+            fonte: 'pronta'
+          });
+          if (intent.type === 'abrir') goTo(local.goTo);
+          countFree();
+          return;
+        }
       }
-      const local = respond(intent, update ? { ...facts, update } : facts);
-      if (local) {
+      // Nível 3: pergunta curta/confusa vira "Você quis dizer?" (só gasta se clicar em Perguntar à IA).
+      const tri = opts.forceAI ? { nivel: 'ia', esforco: opts.esforco || triage(q).esforco || 'medio' } : triage(q);
+      if (tri.nivel === 'sugestao') {
         push({
           role: 'cifra',
-          text: local.text,
-          mood: local.mood,
-          action: local.action,
-          goTo: local.goTo,
-          glow: local.glow,
-          state: local.action ? 'pending' : null
+          mood: 'pensando',
+          text: 'Não tenho certeza do que você quis dizer. É alguma destas?',
+          sugestoes: tri.sugestoes,
+          perguntaIA: q,
+          fonte: 'pronta'
         });
-        if (intent.type === 'abrir') goTo(local.goTo);
         return;
       }
-      const gate = canUseAI(settings, facts.month);
+      // Nível 4: IA.
+      const cur = settingsRef.current;
+      const gate = canUseAI(cur, facts.month);
       if (!gate.ok) {
         push({
           role: 'cifra',
           mood: 'alerta',
           text:
             gate.reason === 'teto'
-              ? `Essa precisaria da IA, mas o gasto deste mês chegou perto do teto de ${usd(settings.tetoUsd)}. Dá para aumentar o teto em Configurações > Cifra.`
-              : 'Essa eu não sei responder só com as contas do app. Para perguntas abertas, ligue a IA em Configurações > Cifra. Digite "ajuda" para ver o que faço sem IA.',
+              ? `Essa é uma pergunta difícil e precisa da IA, mas atingi o teto de ${usd(cur.tetoUsd)} deste mês. Não consigo mais responder perguntas difíceis até o mês virar (ou até você aumentar o teto em Configurações > Cifra). Continuo respondendo de graça as perguntas do app e as contas: digite "ajuda" para ver quais.`
+              : 'Essa precisa da IA (é uma pergunta de análise, não de conta pronta). Para usar, ligue a IA em Configurações > Cifra. Digite "ajuda" para ver o que faço sem IA.',
           goTo: 'cifra'
         });
         return;
       }
-      setBusy(true);
+      const context = aiContext(facts, tab);
+      const key = answerKey(q, context);
+      if (memo.has(key)) {
+        push({ role: 'cifra', text: memo.get(key), mood: 'calma', fonte: 'repetida' });
+        countFree();
+        return;
+      }
+      setBusy(tri.esforco === 'alto' ? 'alto' : 'medio');
       try {
-        const history = msgsRef.current.filter(m => !m.action && m.text).map(m => ({ role: m.role === 'user' ? 'user' : 'assistant', text: m.text }));
-        const res = await askAI({ question: q, context: aiContext(facts, tab), history });
-        push({ role: 'cifra', text: res.text, mood: 'calma', ai: res.usage?.usd ?? 0 });
-        await saveSettings({ uso: addUsage(settings, facts.month, res.usage) });
+        const history = msgsRef.current
+          .filter(m => !m.action && !m.sugestoes && m.fonte !== 'calculo' && m.text)
+          .map(m => ({ role: m.role === 'user' ? 'user' : 'assistant', text: m.text }));
+        const left = Number(cur.tetoUsd) > 0 ? Math.max(0.01, Number(cur.tetoUsd) - monthUsage(cur, facts.month).usd) : null;
+        const res = await askAI({ question: q, context, focus: focusSections(q), history, esforco: tri.esforco, maxUsd: left });
+        const before = settingsRef.current;
+        const uso = addUsage(before, facts.month, res.usage);
+        const aviso = tetoNotice(before, { ...before, uso }, facts.month);
+        push({
+          role: 'cifra',
+          text: res.text,
+          mood: aviso ? 'alerta' : 'calma',
+          ai: res.usage?.usd ?? 0,
+          fonte: 'ia',
+          esforco: tri.esforco,
+          aviso,
+          goTo: aviso ? 'cifra' : undefined
+        });
+        if (memo.size >= MEMO_MAX) memo.delete(memo.keys().next().value);
+        memo.set(key, res.text);
+        await saveUso(uso);
       } catch (e) {
         push({ role: 'cifra', text: e.message, mood: 'alerta' });
       } finally {
