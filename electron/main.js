@@ -18,11 +18,12 @@
 // só três destinos de internet são aceitos, a página tem uma CSP (electron/security.js)
 // e só recebe as permissões da lista. O executável também vem "travado" pelos fuses
 // (package.json > build > electronFuses).
-import { app, BrowserWindow, Menu, net, protocol, safeStorage, session, shell } from 'electron';
+import { app, BrowserWindow, dialog, Menu, net, protocol, safeStorage, session, shell } from 'electron';
 import { readFile, rm, stat, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { ask, friendlyError, isValidKey } from './cifraAI.js';
+import { MAX_BYTES, testFolder, writeBackupFile } from './cloudFolder.js';
 import { resolveProxyUrl } from './proxyRoutes.js';
 import { checkOnFocus, initUpdater, updateRoute } from './updater.js';
 import { ALLOWED_PERMISSIONS, CSP } from './security.js';
@@ -209,8 +210,60 @@ async function savedBackupPassword() {
     return null;
   }
 }
+// ---------- Pasta do backup na nuvem (gravada pelo Node, ver electron/cloudFolder.js) ----------
+// GET /__backup/pasta → { path, name } · POST /__backup/pasta → abre a janela do Windows, testa e guarda
+// DELETE /__backup/pasta → esquece a pasta · POST /__backup/arquivo { name, content } → grava (só criptografado)
+const backupDirFile = () => path.join(app.getPath('userData'), 'backup-pasta.json');
+async function savedBackupDir() {
+  try {
+    const { path: dir } = JSON.parse(await readFile(backupDirFile(), 'utf8'));
+    return typeof dir === 'string' && dir ? dir : null;
+  } catch {
+    return null;
+  }
+}
+const dirInfo = dir => ({ path: dir, name: dir ? path.basename(dir) || dir : null });
+async function folderRoute(request, url) {
+  if (url.pathname === '/__backup/pasta') {
+    if (request.method === 'GET') return json(200, dirInfo(await savedBackupDir()));
+    if (request.method === 'DELETE') {
+      await rm(backupDirFile(), { force: true });
+      return json(200, { ok: true });
+    }
+    if (request.method === 'POST') {
+      const res = await dialog.showOpenDialog(mainWindow, {
+        title: 'Escolha a pasta do Google Drive para o backup',
+        properties: ['openDirectory', 'createDirectory'],
+        defaultPath: (await savedBackupDir()) || undefined
+      });
+      if (res.canceled || !res.filePaths?.[0]) return json(200, { canceled: true });
+      const dir = res.filePaths[0];
+      await testFolder(dir); // só guarda a pasta se der para gravar nela de verdade
+      await writeFile(backupDirFile(), JSON.stringify({ path: dir }));
+      return json(200, dirInfo(dir));
+    }
+  }
+  if (url.pathname === '/__backup/arquivo' && request.method === 'POST') {
+    const dir = await savedBackupDir();
+    if (!dir) return json(400, { error: 'Escolha a pasta do Google Drive antes.' });
+    const raw = await request.text();
+    if (raw.length > MAX_BYTES + 1024) return json(400, { error: 'Backup grande demais.' });
+    const { name, content } = JSON.parse(raw || '{}');
+    await writeBackupFile(dir, name, content);
+    return json(200, { ok: true, at: new Date().toISOString() });
+  }
+  return json(404, { error: 'Rota desconhecida' });
+}
+
 async function backupRoute(request, url) {
   if (request.headers.get('x-cifra') !== '1') return json(403, { error: 'Proibido' });
+  if (url.pathname === '/__backup/pasta' || url.pathname === '/__backup/arquivo') {
+    try {
+      return await folderRoute(request, url);
+    } catch (e) {
+      return json(400, { error: String(e?.message || e) });
+    }
+  }
   if (url.pathname !== '/__backup/senha') return json(404, { error: 'Rota desconhecida' });
   try {
     if (request.method === 'GET') {
