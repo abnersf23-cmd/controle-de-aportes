@@ -56,13 +56,43 @@ async function readPassword() {
   }
 }
 
-export const getCloudFolder = async () => (await db.settings.get(KEY))?.value || null;
+// ---------- Onde gravar ----------
+// App desktop: a pasta é escolhida na janela do Windows e quem grava é o processo principal
+// (Node), porque a API de pastas do navegador recusa a unidade virtual do Google Drive (G:).
+// Navegador: continua com a API de pastas (showDirectoryPicker).
+let nativeCache = null;
+async function native() {
+  if (nativeCache !== null) return nativeCache;
+  try {
+    const res = await fetch('/__backup/pasta', { headers: { 'X-Cifra': '1' } });
+    nativeCache = res.ok && (res.headers.get('content-type') || '').includes('application/json');
+  } catch {
+    nativeCache = false;
+  }
+  return nativeCache;
+}
+const folderCall = async (path, options = {}) => {
+  const res = await fetch(path, { ...options, headers: { 'X-Cifra': '1', 'Content-Type': 'application/json', ...options.headers } });
+  const body = await res.json();
+  if (!res.ok) throw new Error(body?.error || 'Não consegui gravar o backup na pasta.');
+  return body;
+};
+
+// Pasta atual: { name } (ou o handle do navegador) — null se não escolheu.
+export async function getCloudFolder() {
+  if (await native()) {
+    const r = await folderCall('/__backup/pasta');
+    return r.path ? { name: r.name, path: r.path, native: true } : null;
+  }
+  return (await db.settings.get(KEY))?.value || null;
+}
 export const lastCloudBackup = async () => (await db.settings.get(LAST))?.value || null;
 
 // 'off' | 'granted' | 'prompt' | 'denied' (permissão da pasta, igual ao backup local).
 export async function cloudFolderStatus() {
   const dir = await getCloudFolder();
   if (!dir) return 'off';
+  if (dir.native) return 'granted';
   try {
     return await dir.queryPermission({ mode: 'readwrite' });
   } catch {
@@ -70,31 +100,56 @@ export async function cloudFolderStatus() {
   }
 }
 
+// Escolhe a pasta e grava o primeiro backup. Se a gravação falhar, a pasta NÃO fica salva.
+// Devolve o nome da pasta, ou null se você cancelou.
 export async function chooseCloudFolder() {
+  if (await native()) {
+    if (!(await readPassword())) throw new Error('Defina a senha do backup na nuvem antes.');
+    const r = await folderCall('/__backup/pasta', { method: 'POST' });
+    if (r.canceled) return null;
+    const dir = { name: r.name, path: r.path, native: true };
+    try {
+      await writeCloudBackup(dir);
+    } catch (e) {
+      await folderCall('/__backup/pasta', { method: 'DELETE' }).catch(() => {});
+      throw e;
+    }
+    await db.settings.delete(KEY); // sobra da versão que usava a API do navegador
+    return dir.name;
+  }
   const dir = await window.showDirectoryPicker({ id: 'backup-nuvem', mode: 'readwrite' });
-  await db.settings.put({ key: KEY, value: dir });
   await writeCloudBackup(dir);
+  await db.settings.put({ key: KEY, value: dir });
   return dir.name;
 }
 export async function reactivateCloud() {
   const dir = await getCloudFolder();
   if (!dir) return false;
+  if (dir.native) return true;
   const ok = (await dir.requestPermission({ mode: 'readwrite' })) === 'granted';
   if (ok) await writeCloudBackup(dir);
   return ok;
 }
-export const disableCloud = () => db.settings.bulkDelete([KEY, LAST]);
+export async function disableCloud() {
+  if (await native()) await folderCall('/__backup/pasta', { method: 'DELETE' });
+  await db.settings.bulkDelete([KEY, LAST]);
+}
 
 export async function writeCloudBackup(dir) {
   const password = await readPassword();
   if (!password) throw new Error('Defina a senha do backup na nuvem antes.');
-  const file = await encryptJson(await exportBackup(), password);
-  const handle = await dir.getFileHandle(`${PREFIX}${today()}${SUFFIX}`, { create: true });
-  const w = await handle.createWritable();
-  await w.write(JSON.stringify(file, null, 2));
-  await w.close();
+  const name = `${PREFIX}${today()}${SUFFIX}`;
+  const content = JSON.stringify(await encryptJson(await exportBackup(), password), null, 2);
+  if (dir?.native) {
+    await folderCall('/__backup/arquivo', { method: 'POST', body: JSON.stringify({ name, content }) });
+  } else {
+    const handle = await dir.getFileHandle(name, { create: true });
+    const w = await handle.createWritable();
+    await w.write(content);
+    await w.close();
+    await prune(dir);
+  }
   await db.settings.put({ key: LAST, value: new Date().toISOString() });
-  await prune(dir);
 }
 
 async function prune(dir) {

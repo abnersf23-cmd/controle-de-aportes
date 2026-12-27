@@ -149,7 +149,7 @@ function extras(m) {
   return '';
 }
 
-// Chapéu de festa (aniversários e Ano Novo).
+// Chapéu de festa (só nos aniversários: o seu e o da Cifra).
 const HAT = `<g transform="rotate(-16 60 26)"><path d="M45 30 L60 -10 L75 30Z" fill="#f472b6"/><path d="M50 17 L70 17 L72 23 L48 23Z" fill="#fde68a"/><path d="M54 5 L66 5 L67 9 L53 9Z" fill="#60a5fa"/><circle cx="60" cy="-11" r="5" fill="#fbbf24"/></g>`;
 const heart = (x, y, s, c, cls = '', delay = 0) =>
   `<g transform="translate(${x} ${y}) scale(${s})"><path class="${cls}" style="animation-delay:${delay}s" d="M0 3 C0 -2 -7 -2 -7 3 C-7 7 0 11 0 13 C0 11 7 7 7 3 C7 -2 0 -2 0 3Z" fill="${c}"/></g>`;
@@ -158,8 +158,9 @@ const heart = (x, y, s, c, cls = '', delay = 0) =>
 export const OUTFITS = {
   niver: { svg: HAT, hand: false },
   app: { svg: HAT, hand: false, ribbon: true },
+  // Ano Novo: cartola preta com faixa dourada e óculos dourados (sem o chapéu de festa, que é dos aniversários).
   anonovo: {
-    svg: `<g fill="none" stroke="#fbbf24" stroke-width="3.5"><circle cx="42" cy="54" r="11"/><circle cx="78" cy="54" r="11"/><path d="M53 53 Q60 49 67 53"/></g>${HAT}`,
+    svg: `<g fill="none" stroke="#fbbf24" stroke-width="3.5"><circle cx="42" cy="54" r="11"/><circle cx="78" cy="54" r="11"/><path d="M53 53 Q60 49 67 53"/></g><g transform="rotate(-10 60 24)"><ellipse cx="60" cy="27" rx="27" ry="5" fill="#111827"/><rect x="45" y="-6" width="30" height="32" rx="3" fill="#111827"/><rect x="45" y="17" width="30" height="6" fill="#fbbf24"/><ellipse cx="60" cy="-6" rx="15" ry="3" fill="#1f2937"/><path class="cf-twinkle" d="M84 -8 l2.5 6 6 2.5 -6 2.5 -2.5 6 -2.5 -6 -6 -2.5 6 -2.5Z" fill="#fde68a"/></g>`,
     hand: false
   },
   carnaval: {

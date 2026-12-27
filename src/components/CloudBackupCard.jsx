@@ -3,7 +3,7 @@
 import { useEffect, useState } from 'react';
 import { Cloud, KeyRound, ShieldCheck } from 'lucide-react';
 import { Notice } from '@/components/ui/Bits';
-import { useAction } from '@/components/ui/Toast';
+import { useAction, useToast } from '@/components/ui/Toast';
 import { MIN_PASSWORD } from '@/lib/crypto';
 import { autoBackupSupported } from '@/services/autoBackup';
 import {
@@ -20,6 +20,7 @@ import {
 
 export default function CloudBackupCard() {
   const run = useAction();
+  const toast = useToast();
   const [state, setState] = useState(null);
   const [tick, setTick] = useState(0);
   const [editing, setEditing] = useState(false);
@@ -28,7 +29,7 @@ export default function CloudBackupCard() {
     let alive = true;
     (async () => {
       const [status, dir, last, pass] = await Promise.all([cloudFolderStatus(), getCloudFolder(), lastCloudBackup(), passwordStatus()]);
-      if (alive) setState({ status, folder: dir?.name || null, last, pass });
+      if (alive) setState({ status, folder: dir?.path || dir?.name || null, last, pass });
     })();
     return () => {
       alive = false;
@@ -36,6 +37,15 @@ export default function CloudBackupCard() {
   }, [tick]);
   if (!autoBackupSupported() || !state) return null;
   const { status, folder, last, pass } = state;
+
+  // Escolher/trocar a pasta: se cancelar a janela não avisa nada; se a gravação falhar, a pasta não fica salva.
+  const pickFolder = done =>
+    run(async () => {
+      const name = await chooseCloudFolder();
+      if (!name) return;
+      refresh();
+      toast(done);
+    });
 
   const onPassword = async e => {
     e.preventDefault();
@@ -111,16 +121,7 @@ export default function CloudBackupCard() {
       )}
 
       {status === 'off' && (
-        <button
-          disabled={!pass.has}
-          className="btn-primary"
-          onClick={() =>
-            run(async () => {
-              await chooseCloudFolder();
-              refresh();
-            }, 'Backup na nuvem ativado. Primeiro arquivo protegido gravado.')
-          }
-        >
+        <button disabled={!pass.has} className="btn-primary" onClick={() => pickFolder('Backup na nuvem ativado. Primeiro arquivo protegido gravado.')}>
           Escolher a pasta do Google Drive…
         </button>
       )}
@@ -163,15 +164,7 @@ export default function CloudBackupCard() {
               Fazer backup agora
             </button>
           )}
-          <button
-            className="btn-secondary"
-            onClick={() =>
-              run(async () => {
-                await chooseCloudFolder();
-                refresh();
-              }, 'Pasta trocada.')
-            }
-          >
+          <button className="btn-secondary" onClick={() => pickFolder('Pasta trocada. Backup protegido gravado nela.')}>
             Trocar pasta
           </button>
           <button
