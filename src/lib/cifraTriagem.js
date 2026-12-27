@@ -317,6 +317,30 @@ export function suggest(input, n = 3) {
 const ANALISE =
   /(vale a pena|compensa|devo |deveria|estrategia|melhor (opcao|jeito|forma|investimento|lugar)|o que e melhor|qual (e )?melhor|compar|cenario|planej|organiz|antecip|quitar|quitacao|consignado|aposent|rebalanc|diversific|risco|trocar|vender|comprar (acoes|fii|cotas)|onde (eu )?(invisto|investir|coloco)|monta|montar|me ajuda a|o que voce acha|analis)/;
 
+// Respostas prontas que só informam um número. Se a frase pede análise ("como diversificar minha
+// carteira?", "vale a pena mexer no meu saldo?"), o número sozinho não responde: vai para a IA.
+const SO_INFORMA = [
+  'saldo',
+  'previsto',
+  'vencimentos',
+  'aportes',
+  'patrimonio',
+  'categorias',
+  'entradas',
+  'metas',
+  'liquido',
+  'real',
+  'capacidade',
+  'desbalanceio',
+  'reserva',
+  'proventos',
+  'renda-passiva',
+  'crescimento',
+  'resumo',
+  'rendimento'
+];
+export const pedeAnalise = (input, intent) => SO_INFORMA.includes(intent?.type) && ANALISE.test(nameKey(input));
+
 // Decide o nível de uma pergunta que o leitor de frases não reconheceu (intent.type === 'ia').
 // Devolve { nivel: 'sugestao' | 'ia', esforco?: 'medio' | 'alto', sugestoes? }.
 export function triage(input) {

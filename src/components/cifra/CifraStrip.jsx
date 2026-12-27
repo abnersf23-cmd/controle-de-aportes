@@ -209,6 +209,11 @@ export default function CifraStrip() {
                 )}
               </div>
             )}
+            {m.aviso && (
+              <p className="rounded-xl border border-amber-500/40 bg-amber-500/[0.08] px-3 py-2 text-[13px] font-medium text-amber-600 dark:text-amber-400">
+                {m.aviso}
+              </p>
+            )}
             <Fonte m={m} />
           </>
         ) : (

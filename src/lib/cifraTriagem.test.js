@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { amountsIn, answerKey, calcAnswer, focusSections, parseCalc, parseGlossary, parseRate, suggest, triage } from './cifraTriagem';
+import { amountsIn, answerKey, calcAnswer, focusSections, parseCalc, parseGlossary, parseRate, pedeAnalise, suggest, triage } from './cifraTriagem';
 import { parseIntent } from './cifra';
 import { nameKey } from './text';
 
@@ -52,6 +52,14 @@ describe('triagem da Cifra: quando usar a IA', () => {
   it('pergunta de análise vai para a IA com esforço alto', () => {
     expect(triage('vale a pena antecipar as parcelas do consignado?')).toEqual({ nivel: 'ia', esforco: 'alto' });
     expect(triage('qual a melhor estratégia para quitar minhas dívidas?').esforco).toBe('alto');
+  });
+  it('pergunta de análise sobre um número pronto vai para a IA', () => {
+    const q = 'como diversificar minha carteira com pouco dinheiro?';
+    expect(parseIntent(q, {}).type).toBe('patrimonio');
+    expect(pedeAnalise(q, parseIntent(q, {}))).toBe(true);
+    expect(triage(q)).toMatchObject({ nivel: 'ia', esforco: 'alto' });
+    expect(pedeAnalise('quanto tenho investido?', parseIntent('quanto tenho investido?', {}))).toBe(false);
+    expect(pedeAnalise('gastei 20 no uber', parseIntent('gastei 20 no uber', {}))).toBe(false);
   });
   it('dúvida livre mais longa vai com esforço médio', () => {
     expect(triage('me conta como funciona o rendimento de um título que paga juros semestrais')).toEqual({ nivel: 'ia', esforco: 'medio' });

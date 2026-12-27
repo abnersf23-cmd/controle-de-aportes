@@ -117,3 +117,21 @@ test('Cifra: triagem decide o que é grátis e o que vai para a IA', async ({ pa
   expect(chamadas).toBe(1);
   await expect(page.getByText('Resolvidas sem IA').locator('..')).toContainText('3');
 });
+
+test('Cifra: avisa ao chegar no teto da IA e segue com as grátis', async ({ page }) => {
+  await startFresh(page);
+  await page.route('**/__cifra/status', route => route.fulfill({ json: { hasKey: true, source: 'salva', canSave: true } }));
+  await page.route('**/__cifra/perguntar', route => route.fulfill({ json: { text: 'Resposta da análise.', usage: { input: 1000, output: 100, usd: 3.9 } } }));
+  await goTo(page, 'cifra');
+  await page.getByRole('switch', { name: 'Usar IA' }).click();
+  await expect(page.getByRole('switch', { name: 'Usar IA' })).toHaveAttribute('aria-checked', 'true');
+
+  await pedir(page, 'vale a pena antecipar as parcelas do consignado?');
+  await expect(conversa(page).getByText(/Atingi o teto de US\$ 4,00/)).toBeVisible();
+  // Próxima pergunta difícil: não chama a IA e explica.
+  await pedir(page, 'qual a melhor estratégia para quitar dívidas?');
+  await expect(conversa(page).getByText(/Não consigo mais responder perguntas difíceis/)).toBeVisible();
+  // As grátis continuam.
+  await pedir(page, 'quanto rende 1000 em 12 meses a 1%?');
+  await expect(conversa(page).getByText('calculadora do app · grátis')).toBeVisible();
+});

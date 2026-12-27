@@ -43,3 +43,21 @@ export function addFree(settings, month) {
   const keep = Object.keys(uso).sort().slice(-12);
   return Object.fromEntries(keep.map(k => [k, uso[k]]));
 }
+
+// Aviso do teto, mostrado junto da resposta da IA que cruzou a linha:
+// aos 80% (avisa antes) e quando a próxima pergunta difícil já não cabe (avisa que parou).
+export const TETO_ALERTA = 0.8;
+const fmtUsd = v => `US$ ${(Math.round((Number(v) || 0) * 100) / 100).toFixed(2).replace('.', ',')}`;
+export function tetoNotice(before, after, month) {
+  const teto = Number(after?.tetoUsd) || 0;
+  if (!(teto > 0)) return null;
+  const was = monthUsage(before, month).usd;
+  const now = monthUsage(after, month).usd;
+  const blockedBefore = was + NEXT_QUESTION_USD > teto;
+  const blockedNow = now + NEXT_QUESTION_USD > teto;
+  if (blockedNow && !blockedBefore)
+    return `Atingi o teto de ${fmtUsd(teto)} da IA deste mês (${fmtUsd(now)} usados). A partir de agora não consigo mais responder perguntas difíceis até o mês virar, a não ser que você aumente o teto em Configurações > Cifra. As perguntas do app e a calculadora continuam funcionando de graça.`;
+  if (now >= teto * TETO_ALERTA && was < teto * TETO_ALERTA)
+    return `Aviso: já usei ${fmtUsd(now)} dos ${fmtUsd(teto)} do teto da IA deste mês (${Math.round((now / teto) * 100)}%). Quando chegar no teto, eu paro as perguntas difíceis e sigo só com as grátis.`;
+  return null;
+}
