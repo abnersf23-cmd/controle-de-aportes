@@ -193,11 +193,54 @@ async function cifraRoute(request, url) {
   }
 }
 
+// ---------- Senha do backup na nuvem ----------
+// A senha do backup automático da pasta do Google Drive fica em backup-senha.bin, cifrada pelo
+// Windows (safeStorage), igual à chave da Cifra. O arquivo que vai para o Drive sai sempre
+// criptografado (AES-256) com ela; sem a senha o arquivo não abre.
+// GET /__backup/senha → { has, canSave } · GET /__backup/senha?ler=1 → { password }
+// POST /__backup/senha { password } (vazia apaga)
+const backupPassFile = () => path.join(app.getPath('userData'), 'backup-senha.bin');
+async function savedBackupPassword() {
+  const buf = await readFile(backupPassFile()).catch(() => null);
+  if (!buf || !safeStorage.isEncryptionAvailable()) return null;
+  try {
+    return safeStorage.decryptString(buf);
+  } catch {
+    return null;
+  }
+}
+async function backupRoute(request, url) {
+  if (request.headers.get('x-cifra') !== '1') return json(403, { error: 'Proibido' });
+  if (url.pathname !== '/__backup/senha') return json(404, { error: 'Rota desconhecida' });
+  try {
+    if (request.method === 'GET') {
+      const pass = await savedBackupPassword();
+      if (url.searchParams.get('ler') === '1') return json(200, { password: pass || null });
+      return json(200, { has: Boolean(pass), canSave: safeStorage.isEncryptionAvailable() });
+    }
+    if (request.method === 'POST') {
+      const { password } = await readJson(request);
+      if (!password) {
+        await rm(backupPassFile(), { force: true });
+        return json(200, { ok: true });
+      }
+      if (String(password).length < 8 || String(password).length > 200) return json(400, { error: 'A senha precisa ter de 8 a 200 caracteres.' });
+      if (!safeStorage.isEncryptionAvailable()) return json(500, { error: 'Este computador não permite guardar a senha cifrada.' });
+      await writeFile(backupPassFile(), safeStorage.encryptString(String(password)));
+      return json(200, { ok: true });
+    }
+    return json(405, { error: 'Método não permitido' });
+  } catch (e) {
+    return json(400, { error: String(e?.message || e) });
+  }
+}
+
 function handleAppProtocol(request) {
   const url = new URL(request.url);
   if (url.host !== HOST) return text(404, 'Não encontrado');
   if (url.pathname === '/__zoom') return zoomRoute(url);
   if (url.pathname.startsWith('/__cifra/')) return cifraRoute(request, url);
+  if (url.pathname.startsWith('/__backup/')) return backupRoute(request, url);
   if (url.pathname.startsWith('/__update/')) return updateRoute(request, url);
   if (url.pathname === '/api' || url.pathname.startsWith('/api/')) return proxy(request, url);
   return serveFile(url.pathname);

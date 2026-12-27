@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react';
-import { AlertTriangle, ArrowDownLeft, ArrowUpRight, HandCoins, Landmark, Receipt, Scale, Sprout, Trash2 } from 'lucide-react';
+import { AlertTriangle, ArrowDownLeft, ArrowUpRight, FileUp, HandCoins, Landmark, Receipt, Scale, Sprout, Trash2 } from 'lucide-react';
 import AccountActivation from '@/components/conta/AccountActivation';
 import IncomeForm from '@/components/conta/IncomeForm';
 import { DueList } from '@/components/conta/MonthCalendar';
@@ -7,8 +7,9 @@ import { Notice, PageHeader, Segmented } from '@/components/ui/Bits';
 import Modal from '@/components/ui/Modal';
 import Pager from '@/components/ui/Pager';
 import { AdjustForm, DepositForm } from '@/components/conta/BalanceForms';
+import ImportStatement from '@/components/conta/ImportStatement';
 import { useConfirm } from '@/components/ui/Confirm';
-import { useAction } from '@/components/ui/Toast';
+import { useAction, useToast } from '@/components/ui/Toast';
 import useAccount from '@/hooks/useAccount';
 import useSubTab from '@/hooks/useSubTab';
 import { db, newId, stamp } from '@/db/database';
@@ -47,11 +48,13 @@ const KIND = {
   saque: 'saque',
   entrada: 'entrada',
   deposito: 'depósito manual',
-  ajuste: 'ajuste de saldo'
+  ajuste: 'ajuste de saldo',
+  extrato: 'do extrato'
 };
 
 export default function ContaCorrente({ data, goTo }) {
   const acc = useAccount(data);
+  const toast = useToast();
   const run = useAction();
   const [modal, setModal] = useState(null); // 'deposito' | 'ajuste'
   const close = () => setModal(null);
@@ -89,7 +92,25 @@ export default function ContaCorrente({ data, goTo }) {
         <button onClick={() => setModal('ajuste')} className="btn-secondary min-h-[40px]">
           <Scale size={16} /> Ajustar saldo
         </button>
+        <button onClick={() => setModal('extrato')} className="btn-secondary min-h-[40px]">
+          <FileUp size={16} /> Importar extrato
+        </button>
       </div>
+      <Modal open={modal === 'extrato'} title="Importar extrato do banco" subtitle={acc.account.name} onClose={close} wide>
+        <ImportStatement
+          statement={acc.statement}
+          onCancel={close}
+          onDone={res => {
+            close();
+            toast(
+              `${res.added} ${res.added === 1 ? 'lançamento importado' : 'lançamentos importados'}${res.skipped ? ` (${res.skipped} já estavam no app)` : ''}.`,
+              {
+                action: { label: 'Desfazer', onClick: () => res.undo() }
+              }
+            );
+          }}
+        />
+      </Modal>
       <Modal open={modal === 'deposito'} title="Depósito manual" subtitle={acc.account.name} onClose={close}>
         <DepositForm
           onCancel={close}

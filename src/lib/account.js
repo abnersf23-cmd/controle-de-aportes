@@ -230,7 +230,8 @@ const ORIGIN_LABEL = {
   venda: 'Venda de ativo',
   resgate: 'Resgate de investimento',
   deposito: 'Depósito manual',
-  ajuste: 'Ajuste de saldo'
+  ajuste: 'Ajuste de saldo',
+  extrato: 'Importado do extrato'
 };
 
 // Entradas de outros buckets no mesmo dia e valor: é assim que um saque antigo do Caixa

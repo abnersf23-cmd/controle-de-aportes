@@ -333,3 +333,60 @@ export async function unlinkResgate(depositId, withdrawalId) {
   if (w?.was) await db.withdrawals.update(withdrawalId, { type: w.was.type, category: w.was.category, was: undefined });
 }
 const minDate = (a, b) => [a, b].filter(Boolean).sort()[0];
+
+// ---------- Importar extrato do banco ----------
+// `rows`: linhas já conferidas na tela (lib/extrato.js > reviewImport), só as marcadas.
+// Saída vira gasto (com a categoria escolhida) e entrada vira depósito. Cada linha tem uma chave
+// própria (importKey): importar o mesmo arquivo de novo não duplica nada.
+// Devolve { added, skipped, undo } — undo apaga exatamente o que foi gravado.
+export async function importStatement(rows = []) {
+  const account = await getAccount();
+  if (!account) throw new Error('Ative a conta corrente primeiro.');
+  const picked = rows.filter(r => r.pick && r.date && Number(r.amount));
+  if (!picked.length) throw new Error('Nenhuma linha marcada para importar.');
+  const ids = { extras: [], withdrawals: [] };
+  let skipped = 0;
+  await db.transaction('rw', db.extras, db.withdrawals, async () => {
+    const keys = new Set(
+      [...(await accountRows('extras', account.id)), ...(await accountRows('withdrawals', account.id))].map(r => r.origin?.key).filter(Boolean)
+    );
+    for (const r of picked) {
+      if (keys.has(r.key)) {
+        skipped++;
+        continue;
+      }
+      keys.add(r.key);
+      const base = {
+        id: newId(),
+        created_date: stamp(),
+        bucket_id: account.id,
+        bucket_name: account.name,
+        amount: round(Math.abs(Number(r.amount))),
+        date: r.date,
+        note:
+          String(r.note || '')
+            .trim()
+            .slice(0, 80) || (r.amount > 0 ? 'Entrada do extrato' : 'Saída do extrato'),
+        origin: { kind: 'extrato', key: r.key }
+      };
+      if (r.amount > 0) {
+        await db.extras.add({ ...base, category: 'Outro' });
+        ids.extras.push(base.id);
+      } else {
+        await db.withdrawals.add({ ...base, type: 'gasto', category: r.category || 'outros' });
+        ids.withdrawals.push(base.id);
+      }
+    }
+  });
+  const first = picked.map(r => r.date).sort()[0];
+  await invalidateSnapshots(first);
+  return {
+    added: ids.extras.length + ids.withdrawals.length,
+    skipped,
+    undo: async () => {
+      await db.extras.bulkDelete(ids.extras);
+      await db.withdrawals.bulkDelete(ids.withdrawals);
+      await invalidateSnapshots(first);
+    }
+  };
+}

@@ -217,6 +217,7 @@ export function CifraProvider({ facts, tab, goTo, children }) {
       tab,
       goTo,
       settings,
+      saveSettings,
       perfil,
       theme,
       themeMode: mode,

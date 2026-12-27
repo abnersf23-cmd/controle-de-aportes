@@ -2,10 +2,11 @@
 // Sem conversa: uma dica calculada pelo app e atalhos. Com conversa: a pergunta, a resposta,
 // os passos e, se for uma ação, Confirmar / Cancelar e depois Desfazer, tudo aqui mesmo.
 import { useEffect, useState } from 'react';
-import { Settings2, Sparkles, Undo2, X } from 'lucide-react';
+import { EyeOff, Settings2, Sparkles, Undo2, X } from 'lucide-react';
 import Cifra from './Cifra';
 import { useCifra } from './CifraContext';
 import { pageTip } from '@/lib/cifra';
+import { balloonState, tipSignature } from '@/lib/cifraBalao';
 import { usd } from '@/lib/finance';
 
 // Atalhos da faixa: [texto do botão, pergunta que vai para a Cifra].
@@ -71,6 +72,8 @@ export function CifraHere() {
 
 export default function CifraStrip() {
   const c = useCifra();
+  // Assinatura da dica que você abriu clicando no sinal (só nesta visita).
+  const [openSig, setOpenSig] = useState(null);
   if (!c?.facts || c.settings?.faixa === false) return null;
   const { facts, tab, last, question, busy } = c;
   const tip = pageTip(tab, facts);
@@ -80,6 +83,44 @@ export default function CifraStrip() {
   if (!showing && !tip && !party) return null;
   const mood = busy ? 'pensando' : showing ? last.mood || 'calma' : party && !(tip && tip.mood === 'alerta') ? party.mood : tip?.mood || 'calma';
   const m = showing ? last : null;
+
+  // Balão: conversa sempre aparece inteira; a dica da tela pode ficar oculta ou discreta.
+  const sig = tipSignature(tab, { party, tip });
+  const balao = c.settings?.balao || 'aberto';
+  const view =
+    m || busy ? 'inteira' : balloonState({ mode: balao, sig, hidden: c.settings?.ocultas?.[tab], seen: c.settings?.vistas?.[tab], open: openSig === sig });
+  const mark = patch => c.saveSettings?.(patch);
+  const openTip = () => {
+    setOpenSig(sig);
+    mark({ vistas: { ...(c.settings?.vistas || {}), [tab]: sig }, ocultas: { ...(c.settings?.ocultas || {}), [tab]: null } });
+  };
+  const hideTip = () => {
+    setOpenSig(null);
+    mark({ vistas: { ...(c.settings?.vistas || {}), [tab]: sig }, ocultas: { ...(c.settings?.ocultas || {}), [tab]: balao === 'aberto' ? sig : null } });
+  };
+
+  if (view !== 'inteira') {
+    const novo = view === 'sinal-novo';
+    return (
+      <section ref={c.stripRef} aria-label="Cifra nesta tela" className="rise flex items-center gap-3 print:hidden">
+        <button
+          type="button"
+          onClick={openTip}
+          className={`group flex items-center gap-2.5 rounded-full border py-1 pl-1 pr-4 text-left transition hover:-translate-y-0.5 ${novo ? 'border-amber-400/50 bg-amber-400/[0.08]' : 'border-line bg-surface/60'}`}
+          aria-label={novo ? 'A Cifra tem algo novo para dizer. Clique para ver.' : 'Mostrar a dica da Cifra'}
+        >
+          <span className="relative">
+            <Cifra size={40} mood={mood} />
+            {novo && <span className="absolute right-0 top-0 h-3 w-3 animate-pulse rounded-full bg-amber-400 ring-2 ring-[rgb(var(--bg))]" />}
+          </span>
+          <span className="text-[13px] font-semibold">
+            {novo ? (party ? `${party.titulo} Tenho algo para te dizer` : 'Tenho algo novo para te dizer') : 'Cifra'}
+            <span className="font-normal text-muted"> · clique para ver</span>
+          </span>
+        </button>
+      </section>
+    );
+  }
 
   return (
     <section
@@ -173,9 +214,18 @@ export default function CifraStrip() {
             )}
           </button>
         )}
+        {!m && !busy && party?.acao && (
+          <button
+            className="min-h-[40px] rounded-xl px-4 text-[13px] font-bold text-slate-900 transition hover:brightness-110"
+            style={{ background: party.cor }}
+            onClick={() => c.send(party.acao[1])}
+          >
+            {party.acao[0]}
+          </button>
+        )}
         {!m &&
           !busy &&
-          (SHORTCUTS[tab]?.(facts) || []).map(([label, ask], i) => (
+          (SHORTCUTS[tab]?.(facts) || []).slice(0, party?.acao ? 1 : 2).map(([label, ask], i) => (
             <button
               key={label}
               className={i === 0 ? 'btn-secondary min-h-[40px] px-4 text-[13px]' : 'btn-primary min-h-[40px] px-4 text-[13px]'}
@@ -184,6 +234,11 @@ export default function CifraStrip() {
               {label}
             </button>
           ))}
+        {!m && !busy && (
+          <button className="btn-ghost p-2" onClick={hideTip} aria-label="Ocultar a mensagem da Cifra" title="Ocultar a mensagem (a Cifra continua aqui)">
+            <EyeOff size={16} />
+          </button>
+        )}
         {m && m.state !== 'pending' && m.state !== 'running' && (
           <button className="btn-ghost p-2" onClick={c.clear} aria-label="Fechar resposta da Cifra">
             <X size={16} />

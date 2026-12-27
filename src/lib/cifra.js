@@ -11,6 +11,7 @@ import { aporteCapacity, simulateAporte } from './aporte';
 import { PAY_RULES, salaryDate } from './account';
 import { brl, pct as pctLabel, rebalanceForEdit, round } from './finance';
 import { nameKey } from './text';
+import { EXTRA_TYPES, extraAnswer, parseExtra } from './cifraExtras';
 
 // Mesmas categorias do Gasto rápido (components/conta/QuickExpense.jsx).
 export const EXPENSE_CATEGORIES = ['comer fora', 'lazer', 'mercado extra', 'transporte', 'compras', 'outros'];
@@ -137,6 +138,11 @@ export function parseIntent(input, facts = {}) {
     const note = raw ? raw[0].toUpperCase() + raw.slice(1, 60) : '';
     return { type: 'gasto', amount, note, category: guessExpenseCategory(`${text} ${note}`) };
   }
+
+  // Temas comemorativos e funções novas: presente, "dá para comprar?", crescimento, metas do ano,
+  // resumo do mês, proventos, renda passiva e reserva (lib/cifraExtras.js).
+  const extra = parseExtra(t, amount);
+  if (extra) return extra;
 
   // Explicações de selos dos cards (respostas prontas, mesmo com "por que").
   if (/rendimento.*negativ|por que.*(perdendo|caiu|negativo)/.test(t)) return { type: 'rendimento' };
@@ -413,7 +419,7 @@ export function planSplit(buckets = [], monthly = 0, percentages = null) {
 const splitText = rows => rows.map(r => `${r.name} ${pctLabel(r.percentage)} = ${brl(r.amount)}${r.stays ? ' (fica na conta)' : ''}`).join(' · ');
 
 export const HELP_TEXT =
-  'Posso responder na hora, sem IA: saldo, quanto sobra no fim do mês, o que vence, quanto dá para aportar, "e se eu aportar 300?", como estão os aportes, patrimônio, onde você mais gasta, quanto fica líquido se resgatar, ganho real acima da inflação, "quando chego em 10 mil?" e se a caixinha bate com o banco. Também faço, sempre pedindo Confirmar antes: "gastei 20 no uber", "paguei a internet", "muda o plano para 600", "muda o Tesouro para 40%", "meu salário cai no último dia do mês", "este mês o salário cai dia 28" e "o vale cai dia 20". Também digo se tem versão nova do app ("tem versão nova?") e atualizo com backup antes ("atualiza o app"). Para abrir uma tela: "abre gastos".';
+  'Posso responder na hora, sem IA: saldo, quanto sobra no fim do mês, o que vence, quanto dá para aportar, "e se eu aportar 300?", como estão os aportes, patrimônio, onde você mais gasta, quanto fica líquido se resgatar, ganho real acima da inflação, "quando chego em 10 mil?" e se a caixinha bate com o banco. Também faço, sempre pedindo Confirmar antes: "gastei 20 no uber", "paguei a internet", "muda o plano para 600", "muda o Tesouro para 40%", "meu salário cai no último dia do mês", "este mês o salário cai dia 28" e "o vale cai dia 20". Também digo se tem versão nova do app ("tem versão nova?") e atualizo com backup antes ("atualiza o app"). Nas datas comemorativas: "quanto posso gastar no presente?", "dá para comprar um fone de 300?", "quanto meu patrimônio cresceu?" e "revisar minhas metas". E ainda: "resumo do mês", "quanto vou receber de proventos?", "minha renda passiva cobre a meta?" e "como está minha reserva?". Para abrir uma tela: "abre gastos".';
 
 // Monta a resposta pronta. Devolve { text, mood, action?, goTo? }.
 // `action` é uma proposta: { kind, label, details[], ...dados }; só grava no Confirmar.
@@ -431,6 +437,7 @@ export function respond(intent, f = {}) {
       };
     return salaryAnswer(intent, f);
   }
+  if (EXTRA_TYPES.includes(intent.type)) return extraAnswer(intent, f);
   switch (intent.type) {
     case 'vazio':
       return { text: 'Pode perguntar ou pedir. Ex.: "quanto sobra no fim do mês?"', mood: 'calma' };

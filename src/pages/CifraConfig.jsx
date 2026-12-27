@@ -3,7 +3,7 @@
 import { useEffect, useState } from 'react';
 import { KeyRound, ShieldCheck, Sparkles } from 'lucide-react';
 import Cifra from '@/components/cifra/Cifra';
-import { Field, Notice, PageHeader, Stat } from '@/components/ui/Bits';
+import { Field, Notice, PageHeader, Segmented, Stat } from '@/components/ui/Bits';
 import { useAction } from '@/components/ui/Toast';
 import useSetting from '@/hooks/useSetting';
 import { monthKey } from '@/lib/dates';
@@ -147,6 +147,22 @@ export default function CifraConfig() {
           <input type="checkbox" checked={settings.faixa !== false} onChange={e => save({ faixa: e.target.checked })} />
           Mostrar a faixa da Cifra no topo das telas
         </label>
+        <div className="space-y-1.5">
+          <p className="text-sm font-semibold">Balão da Cifra</p>
+          <Segmented
+            value={settings.balao || 'aberto'}
+            onChange={v => save({ balao: v, ocultas: {} })}
+            options={[
+              { value: 'aberto', label: 'Sempre aberto' },
+              { value: 'discreto', label: 'Discreto' }
+            ]}
+          />
+          <p className="text-xs text-faint">
+            Sempre aberto: a dica de cada tela aparece inteira e você pode ocultá-la no ícone do olho (volta quando surgir um assunto novo). Discreto: a Cifra
+            fica pequena no topo e acende um pontinho quando tem algo novo para dizer; você clica para ler. Respostas às suas perguntas sempre aparecem
+            inteiras.
+          </p>
+        </div>
       </section>
     </div>
   );
