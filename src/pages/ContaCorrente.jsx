@@ -2,6 +2,7 @@ import { useMemo, useState } from 'react';
 import { AlertTriangle, ArrowDownLeft, ArrowUpRight, FileUp, HandCoins, Landmark, Receipt, Scale, Sprout, Trash2 } from 'lucide-react';
 import AccountActivation from '@/components/conta/AccountActivation';
 import IncomeForm from '@/components/conta/IncomeForm';
+import WorkForm from '@/components/conta/WorkForm';
 import { DueList } from '@/components/conta/MonthCalendar';
 import { Notice, PageHeader, Segmented } from '@/components/ui/Bits';
 import Modal from '@/components/ui/Modal';
@@ -20,6 +21,7 @@ import {
   markAsTransfer,
   markReviewed,
   saveIncomePlan,
+  saveWorkPlan,
   setSalaryDate,
   syncCredits,
   unlinkResgate
@@ -39,6 +41,7 @@ const TABS = [
 const KIND = {
   salario: 'salário',
   vale: 'vale',
+  ferias: 'férias',
   conta: 'conta paga',
   aporte: 'aporte',
   compra: 'compra de ativo',
@@ -371,7 +374,7 @@ function Statement({ acc, data }) {
     return String(d).slice(0, 10) === acc.today ? `Hoje, ${t}` : t[0].toUpperCase() + t.slice(1);
   };
   const remove = async r => {
-    const auto = r.row?.origin?.kind === 'salario' || r.row?.origin?.kind === 'vale';
+    const auto = ['salario', 'vale', 'ferias'].includes(r.row?.origin?.kind);
     if (auto && !(await confirm(`Apagar "${r.label}"?`, { message: 'Ele não volta a ser lançado sozinho neste mês.', confirmLabel: 'Apagar' }))) return;
     const table = r.source === 'extra' ? 'extras' : 'withdrawals';
     const fn = table === 'extras' ? data.deleteExtraContribution : data.deleteWithdrawal;
@@ -518,6 +521,13 @@ function Salary({ acc }) {
         onSave={f => run(() => saveIncomePlan(f), 'Salário salvo.')}
         onSaveDate={(m, d) => run(() => setSalaryDate(m, d), d ? 'Data do salário trocada só neste mês.' : 'Salário voltou para a regra.')}
       />
+      <div className="flex flex-col gap-3 border-t border-line pt-4">
+        <div className="flex flex-col gap-1">
+          <span className="text-[15px] font-bold">Seu trabalho</span>
+          <span className="text-[13px] text-muted">Para o Mês de férias (em Gastos mensais): o app estima quanto vem nas férias e quanto separar.</span>
+        </div>
+        <WorkForm key={JSON.stringify(acc.plan.trabalho || {})} plan={acc.plan} onSave={w => run(() => saveWorkPlan(w), 'Trabalho salvo.')} />
+      </div>
       <div className="flex flex-col gap-2">
         <span className="text-[13px] text-muted">Entradas programadas · {monthLabel(acc.month)}</span>
         {!acc.incomes.length && <p className="text-sm text-faint">Nenhuma ainda. Preencha o salário acima.</p>}

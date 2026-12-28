@@ -3,6 +3,7 @@ import { Field } from '@/components/ui/Bits';
 import { PAY_RULES, payDate, salaryDate } from '@/lib/account';
 import { brl } from '@/lib/finance';
 import { monthKey } from '@/lib/dates';
+import { payRefOf } from '@/lib/ferias';
 
 // O salário, digitado uma vez. O app lança sozinho todo mês na data certa.
 const WEEK = ['domingo', 'segunda', 'terça', 'quarta', 'quinta', 'sexta', 'sábado'];
@@ -63,7 +64,8 @@ export default function IncomeForm({ plan, onSave, onSaveDate }) {
     hasVale: !!plan.hasVale,
     vale: plan.vale || '',
     valeDay: plan.valeDay || 15,
-    payRule: plan.payRule || 'fim_mes'
+    payRule: plan.payRule || 'fim_mes',
+    payRef: payRefOf(plan)
   });
   const set = (k, v) => setForm(f => ({ ...f, [k]: v }));
   const month = monthKey();
@@ -115,6 +117,26 @@ export default function IncomeForm({ plan, onSave, onSaveDate }) {
           ))}
         </div>
         <p className="mt-1.5 text-xs text-muted">{RULE_HINT[form.payRule]}</p>
+      </fieldset>
+      <fieldset>
+        <legend className="label mb-1">O pagamento é de qual mês trabalhado?</legend>
+        <div className="flex flex-wrap gap-2">
+          {[
+            ['atual', 'Do mês atual', 'trabalho dezembro, recebo em dezembro'],
+            ['anterior', 'Do mês anterior', 'trabalho novembro, recebo em dezembro']
+          ].map(([v, l, ex]) => (
+            <button
+              type="button"
+              key={v}
+              onClick={() => set('payRef', v)}
+              aria-pressed={form.payRef === v}
+              className={`rounded-xl border px-3 py-2 text-left text-sm font-semibold transition ${form.payRef === v ? 'border-accent bg-accent/10 text-accent' : 'border-line text-muted hover:text-ink'}`}
+            >
+              {l} <span className="font-normal text-faint">· {ex}</span>
+            </button>
+          ))}
+        </div>
+        <p className="mt-1.5 text-xs text-muted">Serve para o Mês de férias: o app descobre em qual mês o salário vem menor.</p>
       </fieldset>
       {onSaveDate && <MonthDate plan={plan} month={month} onSaveDate={onSaveDate} />}
       <div className="flex items-center justify-between gap-3">

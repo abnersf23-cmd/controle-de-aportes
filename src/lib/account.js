@@ -11,6 +11,7 @@
 // desfazer exatamente o movimento certo (desmarcar "pago" apaga a saída daquela conta).
 import { isBusinessDay, nextBusinessDay } from './businessDays';
 import { bucketCategory, round } from './finance';
+import { vacationEffects } from './ferias';
 
 export const ACCOUNT_KIND = 'account';
 export const isAccount = b => b?.kind === ACCOUNT_KIND;
@@ -101,16 +102,30 @@ export function scheduledIncomes(month, plan = INCOME_DEFAULTS, record = null) {
   const p = { ...INCOME_DEFAULTS, ...plan };
   const out = [];
   const override = v => (Number(v) > 0 ? Number(v) : null);
+  // Férias marcadas: entrada das férias no mês em que são pagas, e salário (e vale, se a empresa
+  // não paga) menor no mês descoberto. O valor digitado só naquele mês continua mandando.
+  const vac = vacationEffects(month, p);
   if (p.hasVale) {
-    const amount = override(record?.income_15) ?? (Number(p.vale) || 0);
+    const amount = override(record?.income_15) ?? round((Number(p.vale) || 0) * vac.valeFactor);
     if (amount > 0) out.push({ key: `vale-${month}`, kind: 'vale', label: 'Vale (adiantamento)', date: valeDate(month, p.valeDay), amount: round(amount) });
   }
-  const net = override(record?.income_30) ?? (Number(p.net) || 0);
+  const net = override(record?.income_30) ?? round((Number(p.net) || 0) * vac.salaryFactor);
   if (net > 0) {
     const sd = salaryDate(month, p);
-    out.push({ key: `salario-${month}`, kind: 'salario', label: 'Salário líquido', date: sd.date, amount: round(net), doubt: !!sd.doubt, fixed: !!sd.fixed });
+    const less = vac.salaryFactor < 1 && !override(record?.income_30);
+    out.push({
+      key: `salario-${month}`,
+      kind: 'salario',
+      label: less ? 'Salário líquido (menor: férias)' : 'Salário líquido',
+      date: sd.date,
+      amount: round(net),
+      doubt: !!sd.doubt,
+      fixed: !!sd.fixed,
+      ...(less ? { vacation: true } : {})
+    });
   }
-  return out;
+  out.push(...vac.entries);
+  return out.sort((a, b) => a.date.localeCompare(b.date));
 }
 
 const monthsBetween = (from, to) => {
@@ -224,6 +239,7 @@ const TRANSFER_RE = /aporte|invest|transfer/i;
 const ORIGIN_LABEL = {
   salario: 'Salário',
   vale: 'Vale',
+  ferias: 'Férias',
   conta: 'Conta paga',
   aporte: 'Aporte',
   compra: 'Compra de ativo',

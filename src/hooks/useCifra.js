@@ -20,6 +20,7 @@ import { SNAPSHOT_KEY, buildTimeline, computedBalances, contributionEvents, mont
 import { passiveGoal, passiveIncome, proventosCalendar } from '@/lib/proventos';
 import { reserveSummary } from '@/lib/reserve';
 import { round } from '@/lib/finance';
+import { vacationReminders } from '@/lib/ferias';
 
 export const RENDA_PASSIVA_KEY = 'rendaPassiva';
 // Linha do tempo do patrimônio investido (sem a conta corrente), igual ao gráfico do Início.
@@ -168,7 +169,8 @@ export default function useCifraFacts(data) {
       closingPrev: closingOf(addMonths(month, -1)),
       proventos: { calendar: proventosCalendar(stocks, quotes), passive },
       passiveGoal: rendaGoal ? { ...rendaGoal, label: renda.label || '' } : null,
-      reserve
+      reserve,
+      ferias: acc.plan ? vacationReminders(acc.plan, assistant.records, acc.today) : []
     };
   }, [acc, assistant, plan, market, data, budgets, renda, snapshots]);
 }

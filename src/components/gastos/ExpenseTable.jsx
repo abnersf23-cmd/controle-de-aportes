@@ -13,7 +13,10 @@ const isDone = i => (num(i.vale) > 0 || num(i.pagamento) > 0) && (!(num(i.vale) 
 // Tipo da conta: única (só este mês), fixa (repete todo mês) ou parcelada (repete até a última parcela).
 export const billType = (i, fixed = []) => (!i.fixed_id ? 'unica' : fixed.find(f => f.id === i.fixed_id)?.parcels ? 'parcelada' : 'fixa');
 
-export default function ExpenseTable({ data, totals, fixed, month, learned, on, paidAmount = () => 0, plan, className = '' }) {
+export default function ExpenseTable({ data, totals, fixed, month, learned, on, paidAmount = () => 0, plan, incomes = null, className = '' }) {
+  // Padrão do mês: o que o app lança (já com o mês de férias, se houver).
+  const auto = kind => incomes?.find(i => i.kind === kind)?.amount;
+  const ph = (kind, fallback) => (auto(kind) != null ? `${auto(kind)} (padrão)` : incomes ? '0,00' : fallback);
   return (
     <section className={`card no-lift overflow-hidden ${className}`}>
       <div className="grid grid-cols-2 gap-3 border-b border-line p-4">
@@ -26,7 +29,7 @@ export default function ExpenseTable({ data, totals, fixed, month, learned, on, 
             onChange={e => on.income('income_15', e.target.value)}
             onBlur={on.commit}
             className="field"
-            placeholder={plan?.hasVale && plan?.vale ? `${plan.vale} (padrão)` : '0,00'}
+            placeholder={ph('vale', plan?.hasVale && plan?.vale ? `${plan.vale} (padrão)` : '0,00')}
           />
         </label>
         <label className="label">
@@ -38,7 +41,7 @@ export default function ExpenseTable({ data, totals, fixed, month, learned, on, 
             onChange={e => on.income('income_30', e.target.value)}
             onBlur={on.commit}
             className="field"
-            placeholder={plan?.net ? `${plan.net} (padrão)` : '0,00'}
+            placeholder={ph('salario', plan?.net ? `${plan.net} (padrão)` : '0,00')}
           />
         </label>
       </div>
