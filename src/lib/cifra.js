@@ -665,6 +665,17 @@ export function watchList(f = {}) {
   if (today.length) out.push({ tone: 'warn', text: `Vence hoje: ${today.map(b => `${b.name} ${brl(b.left)}`).join(', ')}`, goTo: 'gastos' });
   if (soon.length) out.push({ tone: 'info', text: `Próximos dias: ${soon.map(billLabel).join(', ')}`, goTo: 'gastos' });
   if (f.hasAccount && f.projected < 0) out.push({ tone: 'warn', text: `${monthName(f.month)} fecha negativo`, goTo: 'conta' });
+  // Mês de férias (lib/ferias.js): lembra de separar o dinheiro das contas do mês descoberto.
+  const mes = m => monthName(m, false);
+  for (const r of f.ferias || []) {
+    const go = `ferias/${r.vacation}`;
+    if (r.kind === 'antes')
+      out.push({ tone: 'info', text: `Férias em ${plural(r.days, 'dia', 'dias')}: separe ${brl(r.separar)} para ${r.holes.map(mes).join(' e ')}`, goTo: go });
+    if (r.kind === 'caiu')
+      out.unshift({ tone: 'warn', text: `Mês de férias: separe ${brl(r.separar)} para as contas de ${r.holes.map(mes).join(' e ')}`, goTo: go });
+    if (r.kind === 'descoberto') out.unshift({ tone: 'warn', text: `${monthName(r.month)} vem menor (férias): use os ${brl(r.separar)} separados`, goTo: go });
+    if (r.kind === '13') out.push({ tone: 'info', text: `Sem 1ª parcela do 13º em novembro: ${brl(r.decimo)} já vieram nas férias`, goTo: go });
+  }
   const doubt = salaryDoubt(f);
   if (doubt) out.unshift({ tone: 'warn', text: `Salário de ${monthName(f.month, false)}: confirma a data?`, goTo: 'conta', say: 'quando cai meu salário?' });
   const missing = (f.plan?.rows || []).filter(r => r.planned > 0 && r.actual < r.planned - 0.004);
@@ -717,6 +728,15 @@ export function pageTip(tab, f = {}) {
         text: `Saldo ${brl(f.balance)}.${next ? ` Próxima entrada: ${next.label || 'entrada'} ${brl(next.amount)} em ${dayLabel(next.date)}.` : ''}`,
         mood: 'calma'
       };
+    }
+    case 'ferias': {
+      const r = (f.ferias || [])[0];
+      return r?.separar != null
+        ? {
+            text: `Das férias, separe ${brl(r.separar)} para as contas dos meses em que o salário vem menor. Edite qualquer valor quando o holerite chegar.`,
+            mood: 'calma'
+          }
+        : { text: 'Marque as opções das suas férias que eu calculo quanto guardar para as contas.', mood: 'calma' };
     }
     case 'gastos':
       if (!open.length) return (f.bills || []).length ? { text: 'Todas as contas do mês estão pagas.', mood: 'feliz' } : null;

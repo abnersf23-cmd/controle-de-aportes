@@ -5,6 +5,7 @@ import { db, newId, stamp } from './database';
 import { invalidateSnapshots } from './snapshots';
 import { ACCOUNT_KIND, INCOME_DEFAULTS, INCOME_KEY, PAY_RULES, halfValue, paidSoFar, pendingCredits, billKey } from '@/lib/account';
 import { round } from '@/lib/finance';
+import { DIAS_OPCOES, ESCALAS, VACATION_DEFAULTS, workOf } from '@/lib/ferias';
 import { today as todayKey } from '@/lib/dates';
 import { cifraEvent } from '@/lib/cifraEvents';
 
@@ -22,7 +23,8 @@ export async function saveIncomePlan(plan) {
     vale: round(Number(plan.vale) || 0),
     valeDay: Math.min(31, Math.max(1, Math.floor(Number(plan.valeDay) || 15))),
     payRule: PAY_RULES[plan.payRule] ? plan.payRule : 'fim_mes',
-    payDates: current.payDates || {}
+    payDates: current.payDates || {},
+    ...(plan.payRef === 'atual' || plan.payRef === 'anterior' ? { payRef: plan.payRef } : {})
   };
   if (next.net < 0 || next.vale < 0) throw new Error('Os valores não podem ser negativos.');
   await db.settings.put({ key: INCOME_KEY, value: next });
@@ -58,6 +60,57 @@ export async function setSalaryDate(month, date) {
   return before;
 }
 
+// ---------- Trabalho e mês de férias (lib/ferias.js) ----------
+const numOr = (v, d) => (v === '' || v == null || !Number.isFinite(Number(v)) ? d : Number(v));
+export async function saveWorkPlan(w) {
+  const before = await getIncomePlan();
+  const cur = workOf(before);
+  const time = t => (/^\d{1,2}:\d{2}$/.test(String(t || '')) ? t : '');
+  const trabalho = {
+    bruto: round(Math.max(0, numOr(w.bruto, cur.bruto))),
+    inicio: time(w.inicio),
+    fim: time(w.fim),
+    escala: ESCALAS[w.escala] ? w.escala : '5x2',
+    diasSemana: Math.min(7, Math.max(1, numOr(w.diasSemana, 5))),
+    pct: Math.min(100, Math.max(0, numOr(w.pct, 20))),
+    divisor: Math.max(1, numOr(w.divisor, 220)),
+    intervalo: Math.min(600, Math.max(0, numOr(w.intervalo, 60))),
+    mesesAdicional: Math.min(12, Math.max(0, Math.floor(numOr(w.mesesAdicional, 12)))),
+    adicionalHolerite: w.adicionalHolerite === '' || w.adicionalHolerite == null ? '' : round(Math.max(0, Number(w.adicionalHolerite) || 0))
+  };
+  await db.settings.put({ key: INCOME_KEY, value: { ...before, trabalho } });
+  await syncCredits();
+}
+// Marca (ou atualiza) um mês de férias. As entradas mudam sozinhas: férias no dia do pagamento,
+// salário menor no mês descoberto.
+export async function saveVacation(month, v) {
+  const before = await getIncomePlan();
+  const cur = { ...VACATION_DEFAULTS, ...(before.ferias?.[month] || {}) };
+  const next = { ...cur, ...v };
+  if (next.start && next.start.slice(0, 7) !== month) throw new Error('A data de início precisa ser do mês marcado.');
+  next.dias = DIAS_OPCOES.includes(Number(next.dias)) ? Number(next.dias) : 30;
+  next.valorReal = next.valorReal === '' || next.valorReal == null ? '' : round(Math.max(0, Number(next.valorReal) || 0));
+  await db.settings.put({ key: INCOME_KEY, value: { ...before, ferias: { ...(before.ferias || {}), [month]: next } } });
+  await syncCredits();
+  return before;
+}
+export async function removeVacation(month) {
+  const before = await getIncomePlan();
+  const ferias = { ...(before.ferias || {}) };
+  delete ferias[month];
+  await db.settings.put({ key: INCOME_KEY, value: { ...before, ferias } });
+  await syncCredits();
+  return before;
+}
+// Valor só de um mês (vale = income_15, pagamento = income_30), como em "Salvar só este mês".
+export async function setMonthIncome(month, patch) {
+  const clean = Object.fromEntries(Object.entries(patch).map(([k, v]) => [k, round(Math.max(0, Number(v) || 0))]));
+  const cur = await db.expenses.where('month').equals(month).first();
+  if (cur) await db.expenses.update(cur.id, clean);
+  else await db.expenses.add({ id: newId(), created_date: stamp(), month, items: [], fixed_applied: [], ...clean });
+  await syncCredits();
+}
+
 // Liga a conta corrente num bucket (normalmente o Caixa). O histórico dele continua igual:
 // só muda o "tipo". A partir de `since` (hoje) o salário passa a entrar sozinho.
 export async function activateAccount(bucketId) {
@@ -90,7 +143,7 @@ async function syncCreditsNow(today) {
   const account = await getAccount();
   if (!account?.account_since) return 0;
   const plan = await getIncomePlan();
-  const existing = (await accountRows('extras', account.id)).filter(e => e.origin?.kind === 'salario' || e.origin?.kind === 'vale');
+  const existing = (await accountRows('extras', account.id)).filter(e => ['salario', 'vale', 'ferias'].includes(e.origin?.kind));
   const months = [...new Set([account.account_since.slice(0, 7), today.slice(0, 7)])];
   const expenses =
     (await db.expenses
@@ -268,7 +321,7 @@ export async function adjustBalance({ target, current, date = todayKey(), note =
 export async function deleteMovement(row, table) {
   await db[table].delete(row.id);
   const kind = row.origin?.kind;
-  if (kind === 'salario' || kind === 'vale') {
+  if (kind === 'salario' || kind === 'vale' || kind === 'ferias') {
     const plan = await getIncomePlan();
     await db.settings.put({ key: INCOME_KEY, value: { ...plan, skipped: [...new Set([...(plan.skipped || []), row.origin.key])] } });
   }
@@ -287,7 +340,7 @@ export async function deleteMovement(row, table) {
 export async function restoreMovement(row, table) {
   await db[table].put(row);
   const kind = row.origin?.kind;
-  if (kind === 'salario' || kind === 'vale') {
+  if (kind === 'salario' || kind === 'vale' || kind === 'ferias') {
     const plan = await getIncomePlan();
     await db.settings.put({ key: INCOME_KEY, value: { ...plan, skipped: (plan.skipped || []).filter(k => k !== row.origin.key) } });
   }

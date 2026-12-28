@@ -18,7 +18,9 @@ import { downloadReports } from '@/services/monthReports';
 import { isArchived } from '@/lib/monthClose';
 import { db, newId } from '@/db/database';
 import { applyFixed, fixedDuplicates, freshCopy, mergeDuplicateFixed, parcelNumber } from '@/db/expenses';
-import { payBill, unpayBill } from '@/db/account';
+import { payBill, saveVacation, unpayBill } from '@/db/account';
+import { lastKnownItems, payRefOf, setAside, vacationPlan } from '@/lib/ferias';
+import { Palmtree } from 'lucide-react';
 import useAccount from '@/hooks/useAccount';
 import { billKey, halfValue, monthBills, paidSoFar } from '@/lib/account';
 import { addMonths, monthKey } from '@/lib/dates';
@@ -376,6 +378,8 @@ export default function GastosMensais({ data: app, goTo }) {
         </Notice>
       )}
 
+      <VacationCard month={month} acc={acc} records={records} goTo={goTo} run={run} />
+
       <div className="flex flex-wrap gap-4">
         <PaidRing paid={paidTotal} total={billTotal} late={lateTotal} />
         <div className="min-w-0 flex-[2_1_420px]">
@@ -458,6 +462,7 @@ export default function GastosMensais({ data: app, goTo }) {
               month={month}
               learned={learned}
               plan={acc.plan}
+              incomes={acc.incomes}
               paidAmount={paidAmount}
               on={{
                 income: (key, value) => setData(d => ({ ...d, [key]: value })),
@@ -758,5 +763,57 @@ function PartialPay({ value, paid, onSave, onCancel }) {
         </button>
       </div>
     </form>
+  );
+}
+
+// "Mês de férias": marcar abre a tela do mês atípico (#ferias/AAAA-MM). Marcado, mostra o resumo.
+function VacationCard({ month, acc, records, goTo, run }) {
+  const marked = !!acc.plan?.ferias?.[month];
+  const short = m => monthLabel(m).split(' ')[0].toLowerCase();
+  if (!marked)
+    return (
+      <label className="card no-lift flex cursor-pointer flex-wrap items-center gap-3 rounded-[16px] px-4 py-3">
+        <input
+          type="checkbox"
+          checked={false}
+          onChange={async () => {
+            const p = { ...acc.plan, ferias: { ...(acc.plan.ferias || {}), [month]: {} } };
+            const vp = vacationPlan(month, p);
+            const holes = [...new Set(vp.holes.map(h => h.payMonth))].map(short).join(' e ');
+            const ok = await run(
+              () => saveVacation(month, {}),
+              `Anotado: ${short(month)} é mês de férias. Como você recebe pelo mês ${payRefOf(acc.plan)}, o aperto vem em ${holes}. Quando as férias caírem, eu te lembro de separar o valor das contas.`
+            );
+            if (ok) goTo(`ferias/${month}`);
+          }}
+          className="h-5 w-5 accent-[rgb(var(--accent))]"
+          aria-label="Mês de férias"
+        />
+        <Palmtree size={18} className="text-accent" />
+        <span className="min-w-0 flex-1">
+          <b className="block text-sm">Mês de férias</b>
+          <span className="text-xs text-muted">
+            Sai de férias em {short(month)}? Marque e o app calcula as férias e quanto guardar para o mês em que o salário vem menor.
+          </span>
+        </span>
+      </label>
+    );
+  const vp = vacationPlan(month, acc.plan);
+  const sep = setAside(vp, records || [], lastKnownItems(records || [], month));
+  const holes = [...new Set(vp.holes.map(h => h.payMonth))];
+  return (
+    <div className="card no-lift flex flex-wrap items-center gap-3 rounded-[16px] border-info/50 bg-info/10 px-4 py-3">
+      <Palmtree size={20} className="text-info" />
+      <span className="min-w-0 flex-1 text-sm">
+        <b>{monthLabel(month).split(' ')[0]} é mês de férias.</b>{' '}
+        <span className="text-muted">
+          As férias caem até {vp.payDate.slice(8)}/{vp.payDate.slice(5, 7)} (≈ {brl(vp.total)}). O salário de {holes.map(short).join(' e ')}{' '}
+          {holes.length > 1 ? 'vêm' : 'vem'} menor: separe {brl(sep.total)} para as contas.
+        </span>
+      </span>
+      <button className="btn-secondary min-h-[40px]" onClick={() => goTo(`ferias/${month}`)}>
+        Abrir mês de férias
+      </button>
+    </div>
   );
 }

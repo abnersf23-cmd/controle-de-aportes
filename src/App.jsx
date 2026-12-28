@@ -40,6 +40,7 @@ import Investimentos from '@/pages/Investimentos';
 import Acoes from '@/pages/Acoes';
 import Saques from '@/pages/Saques';
 import GastosMensais from '@/pages/GastosMensais';
+import MesFerias from '@/pages/MesFerias';
 import Aportes from '@/pages/Aportes';
 import Relatorio from '@/pages/Relatorio';
 import Evolucao from '@/pages/Evolucao';
@@ -74,6 +75,7 @@ const PAGES = [
   { id: 'carteira', label: 'Metas e assistente', icon: Wallet, Component: Inicio, keywords: 'aporte sobra assistente carteira metas' },
   { id: 'conta', label: 'Conta corrente', icon: Landmark, Component: ContaCorrente, keywords: 'saldo extrato salário vale gasto rápido calendário' },
   { id: 'gastos', label: 'Gastos mensais', icon: CalendarRange, Component: GastosMensais, keywords: 'contas planilha vale pagamento orçamento vencimento' },
+  { id: 'ferias', label: 'Mês de férias', icon: CalendarRange, Component: MesFerias, keywords: 'férias mês atípico 13º vender dias adicional noturno separar' },
   { id: 'aportes', label: 'Aportes', icon: PiggyBank, Component: Aportes, keywords: 'aportar sobra quanto aportar simulador plano do mês assistente' },
   { id: 'acoes', label: 'FIIs e Ações', icon: TrendingUp, Component: Acoes, keywords: 'dividendos cotação compra venda' },
   { id: 'saques', label: 'Saques e gastos', icon: Receipt, Component: Saques, keywords: 'retirada' },
@@ -96,7 +98,7 @@ const readHash = () => window.location.hash.slice(1).split('/');
 const SECTIONS = [
   { id: 'inicio', label: 'Início', icon: Home, go: 'inicio', has: t => t === 'inicio' },
   { id: 'conta', label: 'Conta corrente', icon: Landmark, go: 'conta', has: t => t === 'conta' || t === 'saques' },
-  { id: 'gastos', label: 'Gastos mensais', icon: CalendarRange, go: 'gastos', has: t => t === 'gastos' },
+  { id: 'gastos', label: 'Gastos mensais', icon: CalendarRange, go: 'gastos', has: t => t === 'gastos' || t === 'ferias' },
   { id: 'aportes', label: 'Aportes', icon: PiggyBank, go: 'aportes', has: t => t === 'aportes' },
   {
     id: 'investimentos',
