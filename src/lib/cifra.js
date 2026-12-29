@@ -924,11 +924,14 @@ function realAnswer(intent, f) {
 function goalsAnswer(intent, f) {
   const g = f.goals;
   if (!g?.rows?.length) return { text: 'Ainda estou carregando as metas.', mood: 'calma' };
-  const now = f.net?.net ?? 0;
+  // Mesmo patrimônio do painel de metas: bruto ou líquido, conforme a escolha de lá.
+  const liq = g.basis !== 'bruto';
+  const now = g.current ?? f.net?.net ?? 0;
+  const tag = liq ? ' líquidos' : '';
   const row = intent.target ? g.rows.find(r => r.target === intent.target) || g.rows.find(r => r.target >= intent.target) : g.rows.find(r => !r.reached);
-  if (!row) return { text: `Você já passou de todas as metas do painel: ${brl(now)} líquidos. 🎉`, mood: 'feliz', goTo: 'carteira/metas' };
+  if (!row) return { text: `Você já passou de todas as metas do painel: ${brl(now)}${tag}. 🎉`, mood: 'feliz', goTo: 'carteira/metas' };
   const label = bigLabel(row.target);
-  if (row.reached) return { text: `Você já chegou em ${label}: tem ${brl(now)} líquidos hoje. 🎉`, mood: 'feliz', goTo: 'carteira/metas' };
+  if (row.reached) return { text: `Você já chegou em ${label}: tem ${brl(now)}${tag} hoje. 🎉`, mood: 'feliz', goTo: 'carteira/metas' };
   if (!row.date)
     return {
       text: `Faltam ${brl(row.missing)} para ${label}. Com o plano atual (${brl(g.monthly)}/mês) não dá para prever a data.`,
@@ -936,7 +939,7 @@ function goalsAnswer(intent, f) {
       goTo: 'carteira/metas'
     };
   return {
-    text: `Para ${label} faltam ${brl(row.missing)} (você tem ${brl(now)} líquidos, ${Math.round(row.progress)}%). Aportando ${brl(g.monthly)}/mês a ${String(g.netRate).replace('.', ',')}% a.a. líquido, chega em ${monthYear(row.date)}${row.dateReal && row.dateReal - row.date > 0 ? `; em dinheiro de hoje (descontando a inflação), em ${monthYear(row.dateReal)}` : ''}.`,
+    text: `Para ${label} faltam ${brl(row.missing)} (você tem ${brl(now)}${tag}, ${Math.round(row.progress)}%). Aportando ${brl(g.monthly)}/mês a ${String(g.rate ?? g.netRate).replace('.', ',')}% a.a.${liq ? ' líquido' : ' bruto'}, chega em ${monthYear(row.date)}${row.dateReal && row.dateReal - row.date > 0 ? `; em dinheiro de hoje (descontando a inflação), em ${monthYear(row.dateReal)}` : ''}.`,
     mood: 'calma',
     goTo: 'carteira/metas'
   };

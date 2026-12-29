@@ -64,7 +64,7 @@ export default function ProventosCalendar({ stocks, quotes }) {
       </div>
       <div className="flex flex-wrap gap-3 text-[11.5px] text-muted">
         <span className="flex items-center gap-1.5">
-          <i className="h-2.5 w-2.5 rounded-sm bg-emerald-500" /> recebido ou garantido (data-com já passou)
+          <i className="h-2.5 w-2.5 rounded-sm bg-emerald-500" /> recebido ou garantido (data ex já passou)
         </span>
         <span className="flex items-center gap-1.5">
           <i className="h-2.5 w-2.5 rounded-sm border border-dashed border-emerald-400 bg-emerald-400/15" /> previsto
@@ -93,8 +93,9 @@ export default function ProventosCalendar({ stocks, quotes }) {
         </div>
       )}
       <p className="text-[11.5px] text-faint">
-        Previsto = cotas de hoje × o que o ativo pagou no mesmo mês do ano passado (ou a média de 12 meses nos meses marcados no calendário do ativo). FII cai
-        no mês seguinte à data-com; ação aparece no mês da data-com. Valores brutos e estimados: o provento muda todo mês.
+        Previsto = cotas de hoje × o que o ativo pagou no mesmo mês do ano passado (ou a média de 12 meses nos meses marcados no calendário do ativo). FII com
+        data ex até o dia 20 cai no mesmo mês (depois disso, no seguinte); ação aparece no mês da data ex. Compra feita na própria data ex não recebe. Valores
+        brutos e estimados: o provento muda todo mês.
       </p>
     </section>
   );

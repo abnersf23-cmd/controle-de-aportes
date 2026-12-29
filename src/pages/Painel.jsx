@@ -12,6 +12,9 @@ import useSetting from '@/hooks/useSetting';
 import useInvestments from '@/hooks/useInvestments';
 import useAssistant from '@/hooks/useAssistant';
 import useMarketRates from '@/hooks/useMarketRates';
+import useGoalBasis from '@/hooks/useGoalBasis';
+import { investedTimeline } from '@/hooks/useCifra';
+import { goalCurrent, portfolioNet } from '@/lib/goals';
 import RatesNotice from '@/components/cards/RatesNotice';
 import BudgetAlert from '@/components/cards/BudgetAlert';
 import ReserveThermometer from '@/components/cards/ReserveThermometer';
@@ -19,7 +22,7 @@ import { reserveSummary } from '@/lib/reserve';
 import { db } from '@/db/database';
 import { monthKey } from '@/lib/dates';
 import { PLAN_DEFAULTS, contributionPlan } from '@/lib/plan';
-import { MILESTONE_TARGETS, SNAPSHOT_KEY, buildTimeline, computedBalances, contributionEvents, monthRange, nextMilestone, trimEmptyStart } from '@/lib/history';
+import { MILESTONE_TARGETS, SNAPSHOT_KEY, nextMilestone } from '@/lib/history';
 import { brl, bucketBalance, dateLabel, monthLabel, round } from '@/lib/finance';
 
 const RANGES = [
@@ -48,32 +51,29 @@ export default function Painel({ data, goTo }) {
 
   const { list: invest, total: totalInvested, gain: totalGain } = useInvestments(data);
 
-  // Linha do tempo do patrimônio investido (total menos a conta corrente).
-  const points = useMemo(() => {
-    const evs = contributionEvents({ buckets, records, extras, withdrawals, stocks });
-    if (!evs.length) return [];
-    const months = monthRange(evs[0].month, month);
-    const computed = computedBalances(months, { buckets, records, extras, withdrawals, stocks });
-    const snaps = snapshots || {};
-    const total = trimEmptyStart(buildTimeline({ months, computed, events: evs, snapshots: snaps }));
-    const accId = acc.account?.id;
-    if (!accId) return total;
-    const accPts = buildTimeline({ months, computed, events: evs, snapshots: snaps, asset: accId });
-    const byMonth = Object.fromEntries(accPts.map(p => [p.month, p]));
-    return total.map(p => ({
-      ...p,
-      balance: round(p.balance - (byMonth[p.month]?.balance || 0)),
-      invested: round(p.invested - (byMonth[p.month]?.invested || 0))
-    }));
-  }, [buckets, records, extras, withdrawals, stocks, snapshots, month, acc.account?.id]);
+  // Linha do tempo do patrimônio investido (total menos a conta corrente). A mesma da Cifra.
+  const points = useMemo(
+    () => investedTimeline({ buckets, records, extras, withdrawals, stocks }, month, snapshots || {}, acc.account?.id || null),
+    [buckets, records, extras, withdrawals, stocks, snapshots, month, acc.account?.id]
+  );
   const shown = points.slice(-range);
   const prev = points.length > 1 ? points[points.length - 2] : null;
   // O valor do card usa o saldo de hoje; a variação do mês compara com o fim do mês anterior.
+  // A variação do mês separa o que você aportou do que o dinheiro rendeu: antes o "▲ X% no mês"
+  // somava os dois, e um aporte de R$ 600 parecia rendimento.
   const monthDelta = prev ? round(totalInvested - prev.balance) : null;
-  const monthPct = prev?.balance > 0 ? (monthDelta / prev.balance) * 100 : null;
+  const monthFlow = points.length ? points[points.length - 1].flow || 0 : 0;
+  const monthEarned = monthDelta != null ? round(monthDelta - monthFlow) : null;
+  const monthPct = prev?.balance > 0 ? (monthEarned / prev.balance) * 100 : null;
 
   const st = contributionPlan(buckets, { records, extras, stocks }, month, plan?.monthly || 0);
-  const goal = nextMilestone(totalInvested);
+  // Meta: o mesmo patrimônio do painel de metas (bruto ou líquido, a escolha vale para o app todo).
+  const goalCfg = useGoalBasis();
+  const goalNow = useMemo(
+    () => goalCurrent(goalCfg.basis, { invested: totalInvested, net: goalCfg.basis === 'liquido' ? portfolioNet(data) : null }),
+    [goalCfg.basis, totalInvested, data]
+  );
+  const goal = nextMilestone(goalNow);
   const reserve = assistant.loading
     ? null
     : reserveSummary({
@@ -172,12 +172,14 @@ export default function Painel({ data, goTo }) {
               <span className="num text-[clamp(34px,5vw,46px)] font-extrabold leading-none">{brl(totalInvested)}</span>
               {monthDelta != null && (
                 <span className="flex flex-wrap items-center gap-2 text-[13px]">
-                  <span className={`num rounded-full px-2.5 py-0.5 font-bold ${monthDelta >= 0 ? 'bg-accent/10 text-accent' : 'bg-bad/10 text-bad'}`}>
-                    {monthDelta >= 0 ? '▲' : '▼'} {pctLabel(Math.abs(monthPct || 0))} no mês
+                  <span className={`num rounded-full px-2.5 py-0.5 font-bold ${monthEarned >= 0 ? 'bg-accent/10 text-accent' : 'bg-bad/10 text-bad'}`}>
+                    {monthEarned >= 0 ? '▲' : '▼'} {pctLabel(Math.abs(monthPct || 0))} de rendimento no mês
                   </span>
                   <span className="text-muted">
                     {monthDelta >= 0 ? '+' : '−'}
                     {brl(Math.abs(monthDelta))} desde 1º de {monthLabel(month).split(' ')[0].toLowerCase()}
+                    {Math.abs(monthFlow) >= 0.005 &&
+                      ` (${monthFlow >= 0 ? '+' : '−'}${brl(Math.abs(monthFlow))} de aportes, ${monthEarned >= 0 ? '+' : '−'}${brl(Math.abs(monthEarned))} rendendo)`}
                   </span>
                 </span>
               )}
@@ -223,7 +225,8 @@ export default function Painel({ data, goTo }) {
             <div className="flex flex-wrap items-baseline justify-between gap-2">
               <span className="text-[15px] font-bold">Rumo aos {brl(goal.target).replace(',00', '')}</span>
               <span className="num text-[13px] text-muted">
-                {brl(totalInvested)} de {brl(goal.target)} · faltam {brl(goal.missing)}
+                {brl(goalNow)}
+                {goalCfg.basis === 'liquido' ? ' líquido' : ''} de {brl(goal.target)} · faltam {brl(goal.missing)}
               </span>
             </div>
             <div className="h-2.5 overflow-hidden rounded-full bg-muted/10">
@@ -251,6 +254,10 @@ export default function Painel({ data, goTo }) {
         {invest.map(x => {
           const share = totalInvested > 0 ? Math.max(0, (x.value / totalInvested) * 100) : 0;
           const target = Number(x.b.percentage) || 0;
+          // Fatia esperada da carteira INVESTIDA: o % do plano sem a parte que fica na conta corrente.
+          // Antes a barra comparava com o % do plano inteiro e nunca fechava 100%.
+          const investedPct = 100 - (Number(acc.account?.percentage) || 0);
+          const targetShare = investedPct > 0 ? (target / investedPct) * 100 : target;
           return (
             <BucketGlow key={x.b.id} id={x.b.id}>
               <button onClick={() => goTo(x.stocks ? 'acoes' : `bucket/${x.b.id}`)} className="card rise flex h-full w-full flex-col gap-3 p-[18px] text-left">
@@ -274,7 +281,7 @@ export default function Painel({ data, goTo }) {
                 <span className="block h-[5px] w-full overflow-hidden rounded-full bg-muted/10">
                   <span
                     className="block h-full rounded-full"
-                    style={{ width: `${Math.min(100, target > 0 ? (share / target) * 100 : 0)}%`, background: x.b.color }}
+                    style={{ width: `${Math.min(100, targetShare > 0 ? (share / targetShare) * 100 : 0)}%`, background: x.b.color }}
                   />
                 </span>
               </button>

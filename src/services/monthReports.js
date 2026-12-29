@@ -3,6 +3,7 @@
 import { db } from '@/db/database';
 import { downloadFile } from '@/lib/csv';
 import { reportCsv, reportFileName, reportHtml } from '@/lib/monthClose';
+import { INCOME_DEFAULTS, INCOME_KEY, withPlanIncome } from '@/lib/account';
 import { folderStatus, getFolder } from './autoBackup';
 
 export const REPORTS_DIR = 'Relatorios';
@@ -16,7 +17,13 @@ async function markClosed(month, how) {
   await db.settings.put({ key: 'closedMonths', value: { ...closed, [month]: { reportAt: new Date().toISOString(), how } } });
 }
 
-const recordOf = async month => (await db.expenses.where('month').equals(month).first()) || { month };
+// Entrada vazia na planilha = o salário/vale que a conta corrente lançou naquele mês.
+const recordOf = async month => {
+  const record = (await db.expenses.where('month').equals(month).first()) || { month };
+  const plan = { ...INCOME_DEFAULTS, ...((await db.settings.get(INCOME_KEY))?.value || {}) };
+  const account = await db.buckets.where('kind').equals('account').first();
+  return withPlanIncome(record, plan, account?.account_since);
+};
 
 async function writeFile(dir, name, content) {
   const writable = await (await dir.getFileHandle(name, { create: true })).createWritable();

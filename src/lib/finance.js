@@ -409,7 +409,9 @@ export function projectionData(buckets, monthly, months = 12, { start = {}, rate
     const row = { month: `Mês ${index + 1}` };
     buckets.forEach(bucket => {
       const mRate = monthlyEquivalent(rates[bucket.id] ?? effectiveRate(bucket));
-      balances[bucket.id] = (balances[bucket.id] + (monthly * bucket.percentage) / 100) * (1 + mRate / 100);
+      // Rende o mês e o aporte entra no fim dele: a mesma convenção das metas (goalProjection),
+      // para o gráfico e o "quando chego" baterem no mesmo mês.
+      balances[bucket.id] = balances[bucket.id] * (1 + mRate / 100) + (monthly * bucket.percentage) / 100;
       row[bucket.name] = round(balances[bucket.id]);
       if (bucket.rate_type === 'fed') row[`${bucket.name} (USD)`] = round(balances[bucket.id] / dollarRate);
     });
@@ -480,7 +482,8 @@ export function stockDividendsReceived(stock, dividendEvents = []) {
   return round(
     dividendEvents.reduce((sum, ev) => {
       const d = toDate(ev.date);
-      const held = contribs.filter(c => c.quantity && toDate(c.date) <= d).reduce((a, c) => a + signedQuantity(c), 0);
+      // A data do provento é a data EX: quem compra nela já não recebe. Contam as cotas de antes.
+      const held = contribs.filter(c => c.quantity && toDate(c.date) < d).reduce((a, c) => a + signedQuantity(c), 0);
       return sum + Math.max(0, held) * (Number(ev.amount) || 0);
     }, 0)
   );

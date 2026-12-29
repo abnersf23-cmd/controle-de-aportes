@@ -1,16 +1,19 @@
 import { useState } from 'react';
 import { Pencil, Target } from 'lucide-react';
-import { brl, weightedAverageRate, goalProjection } from '@/lib/finance';
+import { brl } from '@/lib/finance';
 
-export default function GoalCard({ goal, currentBalance, averageMonthly, buckets, onSave }) {
+// Meta do valor que você escolheu. Usa o MESMO cálculo do painel de metas (lib/goals): mesmo
+// patrimônio (bruto ou líquido), mesma taxa e o aporte do plano.
+export default function GoalCard({ goal, panel, onSave }) {
   const [editing, setEditing] = useState(!goal);
   const [target, setTarget] = useState(goal?.target_amount || '');
   const targetAmount = Number(goal?.target_amount) || 0;
+  const currentBalance = panel?.current || 0;
+  const averageMonthly = panel?.monthly || 0;
+  const row = panel?.rows.find(r => r.target === targetAmount) || null;
   const progress = targetAmount > 0 ? Math.min(100, (currentBalance / targetAmount) * 100) : 0;
-  const monthsToGoal = goal && targetAmount > 0 ? goalProjection(currentBalance, averageMonthly, weightedAverageRate(buckets), targetAmount) : null;
-  const eta = monthsToGoal
-    ? new Date(new Date().getFullYear(), new Date().getMonth() + monthsToGoal, 1).toLocaleDateString('pt-BR', { month: 'long', year: 'numeric' })
-    : null;
+  const monthsToGoal = goal && targetAmount > 0 ? (row ? row.months : null) : null;
+  const eta = row?.date ? row.date.toLocaleDateString('pt-BR', { month: 'long', year: 'numeric' }) : null;
 
   return (
     <section className="card p-5">
@@ -80,7 +83,7 @@ export default function GoalCard({ goal, currentBalance, averageMonthly, buckets
           </div>
           {monthsToGoal > 0 && averageMonthly > 0 && (
             <p className="mt-3 rounded-xl bg-good/10 p-3 text-sm text-good">
-              Com aporte médio de {brl(averageMonthly)}/mês, você chega lá em cerca de{' '}
+              Com o aporte do plano ({brl(averageMonthly)}/mês em investimentos), você chega lá em cerca de{' '}
               <strong>
                 {monthsToGoal} {monthsToGoal === 1 ? 'mês' : 'meses'}
               </strong>{' '}

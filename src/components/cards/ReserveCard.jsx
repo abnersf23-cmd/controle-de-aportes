@@ -3,10 +3,11 @@ import { Pencil, ShieldCheck } from 'lucide-react';
 import { Segmented } from '@/components/ui/Bits';
 import { reserveStatus } from '@/lib/assistant';
 import { reserveLevel } from '@/lib/cifraExtras';
-import { brl, bucketCategory } from '@/lib/finance';
+import { brl } from '@/lib/finance';
+import { defaultReserveIds } from '@/lib/reserve';
 
-// Por padrão, contam como reserva os buckets das categorias Cofrinhos e Caixa.
-const defaultReserve = balances => balances.filter(({ b }) => ['Cofrinhos', 'Caixa'].includes(b.category || bucketCategory(b.name))).map(({ b }) => b.id);
+// Mesma regra do termômetro do Início (lib/reserve): Cofrinhos e Caixa, sem a conta corrente.
+const defaultReserve = balances => defaultReserveIds(balances.map(({ b }) => b));
 
 export default function ReserveCard({ assistant, balances }) {
   const { loading, settings, saveSettings, bills, suggestion } = assistant;

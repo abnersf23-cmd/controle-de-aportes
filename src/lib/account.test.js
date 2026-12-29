@@ -203,7 +203,8 @@ describe('saldo dia a dia e lotes parados', () => {
       ['2026-12-04', 500, 3],
       ['2026-12-01', 700, 6]
     ]);
-    expect(lots[1].credit).toBe('2026-12-31');
+    // 30º dia = 31/12; o crédito cai no dia útil seguinte (04/01, depois do feriado de 1º/01).
+    expect(lots[1].credit).toBe('2027-01-04');
   });
 });
 

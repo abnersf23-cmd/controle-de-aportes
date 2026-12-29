@@ -5,6 +5,7 @@ import { budgetStatus, totalsByCategory } from './categories';
 import { monthBills, monthLeftover } from './assistant';
 import { contributionPlan } from './plan';
 import { addMonths } from './dates';
+import { monthBills as billRows, withPlanIncome } from './account';
 
 const inMonth = (date, month) => String(date || '').slice(0, 7) === month;
 const num = v => Number(v) || 0;
@@ -26,6 +27,7 @@ export function monthClosing({
   withdrawals: allWithdrawals = [],
   stocks = [],
   monthly = 0,
+  incomePlan = null,
   now = new Date()
 }) {
   // A conta corrente fica de fora: salário e vale não são aporte, e conta paga não é
@@ -35,14 +37,19 @@ export function monthClosing({
   const extras = allExtras.filter(e => !accountIds.has(e.bucket_id));
   const withdrawals = allWithdrawals.filter(w => !accountIds.has(w.bucket_id));
   const prevMonth = addMonths(month, -1);
-  const sheet = expenses.find(r => r.month === month) || null;
-  const prevSheet = expenses.find(r => r.month === prevMonth) || null;
+  // Entrada vazia na planilha = o salário/vale que a conta corrente lança (o "(padrão)" do campo).
+  const since = allBuckets.find(b => b.kind === 'account')?.account_since || null;
+  const sheet = withPlanIncome(expenses.find(r => r.month === month) || null, incomePlan, since);
+  const prevSheet = withPlanIncome(expenses.find(r => r.month === prevMonth) || null, incomePlan, since);
   const items = sheet?.items || [];
 
   // Planilha de gastos
   const income = round(num(sheet?.income_15) + num(sheet?.income_30));
   const bills = monthBills(sheet);
-  const unpaid = round(items.reduce((s, i) => s + (i.paid_15 ? 0 : num(i.vale)) + (i.paid_30 ? 0 : num(i.pagamento)), 0));
+  // Falta pagar: o que falta de cada conta, já descontando o pagamento PARCIAL feito pela conta
+  // corrente (igual a Gastos mensais e à Conta corrente). Antes só o ✓ contava.
+  const accountOut = allWithdrawals.filter(w => accountIds.has(w.bucket_id));
+  const unpaid = round(billRows(sheet ? { ...sheet, month } : null, accountOut).reduce((s, b) => s + Math.max(0, b.left), 0));
   const prevTotals = Object.fromEntries(totalsByCategory(prevSheet?.items || [], learned).map(c => [c.id, c.value]));
   const categories = budgetStatus(totalsByCategory(items, learned), budgets).map(c => ({
     ...c,

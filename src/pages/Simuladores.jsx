@@ -8,7 +8,8 @@ import useMarketRates from '@/hooks/useMarketRates';
 import useSetting from '@/hooks/useSetting';
 import useSubTab from '@/hooks/useSubTab';
 import { PLAN_DEFAULTS } from '@/lib/plan';
-import { monthKey, totalBalance } from '@/lib/finance';
+import { monthKey } from '@/lib/finance';
+import { investmentsOf } from '@/hooks/useInvestments';
 
 export const SIMULATORS = [
   { value: 'antecipar', label: 'Antecipar parcelas', hint: 'Vale a pena pagar as parcelas antes? Veja quanto de juros você economiza.' },
@@ -27,7 +28,8 @@ export default function Simuladores({ data }) {
   const { fixed } = useExpenses();
   const { rates } = useMarketRates();
   const [plan] = useSetting('contributionPlan', PLAN_DEFAULTS);
-  const current = totalBalance(data.buckets, data.records, data.extras, data.withdrawals, new Date(), data.stocks);
+  // Patrimônio investido, igual ao menu (sem a conta corrente, FIIs e Ações pela cotação).
+  const current = investmentsOf(data).total;
   const info = SIMULATORS.find(s => s.value === tab);
   return (
     <div className="space-y-5">
