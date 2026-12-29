@@ -9,7 +9,7 @@ import useGoalBasis from '@/hooks/useGoalBasis';
 import { investmentsOf } from '@/hooks/useInvestments';
 import { isAccount } from '@/lib/account';
 import { PLAN_DEFAULTS } from '@/lib/plan';
-import { GOAL_BASES, goalCurrent, goalGrossRate, goalsPanel, investedMonthly, portfolioNet } from '@/lib/goals';
+import { goalCurrent, goalGrossRate, goalsPanel, investedMonthly, portfolioNet } from '@/lib/goals';
 import { brl, pct, projectionData, effectiveRate, realRate, dateLabel } from '@/lib/finance';
 
 const eta = months =>
@@ -55,10 +55,18 @@ export default function Projecao({ data }) {
       })),
     [buckets, monthly, invMonthly, horizon, o.fromCurrent, start, rates, inflation, current]
   );
-  const avgRate = goalGrossRate(data.buckets, o.stockReturn);
+  const avgRate = goalGrossRate(data.buckets, g.stockReturn);
   const net = useMemo(() => (g.basis === 'liquido' ? portfolioNet(data) : null), [g.basis, data]);
   const goalNow = goalCurrent(g.basis, { invested: current, net });
-  const panel = goalsPanel({ current: goalNow, monthly, buckets: data.buckets, inflation, basis: g.basis, stockReturn: o.stockReturn });
+  const panel = goalsPanel({
+    current: goalNow,
+    monthly,
+    buckets: data.buckets,
+    inflation,
+    basis: g.basis,
+    stockReturn: g.stockReturn,
+    extra: (data.goals || []).map(x => x.target_amount)
+  });
   const goals = panel.rows;
   const marks = [6, 12, 24, 60, 120, 240, 360].filter(m => m <= horizon);
 
@@ -209,8 +217,8 @@ export default function Projecao({ data }) {
           <Flag size={18} className="text-accent" /> Metas de patrimônio
         </h2>
         <p className="text-sm text-muted">
-          Partindo de {brl(goalNow)} ({GOAL_BASES[g.basis].toLowerCase()}), aportando {brl(panel.monthly)}/mês em investimentos com {pct(panel.rate)} a.a.
-          {g.basis === 'liquido' ? ' (já sem 15% de IR)' : ''}. As mesmas contas do painel de metas.
+          Partindo de {brl(goalNow)} ({g.basis === 'liquido' ? 'líquido de IR' : 'bruto'}), aportando {brl(panel.monthly)}/mês em investimentos com{' '}
+          {pct(panel.rate)} a.a.{g.basis === 'liquido' ? ' (já sem 15% de IR)' : ''}. As mesmas contas do painel de metas.
         </p>
         <div className="overflow-x-auto">
           <table className="w-full min-w-[480px] text-sm">

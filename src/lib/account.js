@@ -132,17 +132,22 @@ export function scheduledIncomes(month, plan = INCOME_DEFAULTS, record = null) {
 // = o "(padrão)" que aparece nele: o vale e o salário do plano (já com férias, se houver).
 // Assim o resumo da planilha, o Fechamento, o relatório do mês e o Assistente de aporte usam a
 // mesma entrada da conta corrente, em vez de R$ 0. Sem salário cadastrado, a planilha fica como está.
-// `since` (AAAA-MM-DD, quando a conta corrente foi ativada): meses antes disso não recebem o plano.
+// `since` (AAAA-MM-DD, quando a conta corrente foi ativada): obrigatório; antes disso nada entra.
 export function hasIncomePlan(plan) {
   return !!plan && (Number(plan.net) > 0 || (plan.hasVale && Number(plan.vale) > 0));
 }
 export function withPlanIncome(record, plan, since = null) {
-  if (!record?.month || !hasIncomePlan(plan)) return record;
-  if (since && record.month < String(since).slice(0, 7)) return record;
+  // Sem conta corrente ativa (sem `since`), nada é lançado sozinho: a planilha fica como está.
+  if (!record?.month || !hasIncomePlan(plan) || !since) return record;
+  const start = String(since).slice(0, 10);
+  if (record.month < start.slice(0, 7)) return record;
   const empty15 = !(Number(record.income_15) > 0),
     empty30 = !(Number(record.income_30) > 0);
   if (!empty15 && !empty30) return record;
-  const incomes = scheduledIncomes(record.month, plan, record);
+  // As mesmas entradas que a conta lança: sem as que você apagou de propósito (skipped) e sem as
+  // de antes do dia em que a conta corrente foi ativada (igual a pendingCredits).
+  const skipped = new Set(plan.skipped || []);
+  const incomes = scheduledIncomes(record.month, plan, record).filter(i => !skipped.has(i.key) && i.date >= start);
   const sum = kinds => round(incomes.filter(i => kinds.includes(i.kind)).reduce((s, i) => s + i.amount, 0));
   return {
     ...record,

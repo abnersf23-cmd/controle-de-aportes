@@ -63,8 +63,14 @@ export default function Painel({ data, goTo }) {
   // somava os dois, e um aporte de R$ 600 parecia rendimento.
   const monthDelta = prev ? round(totalInvested - prev.balance) : null;
   const monthFlow = points.length ? points[points.length - 1].flow || 0 : 0;
+  // Só dá para chamar de "rendimento" quando o fim do mês anterior tem a foto (ações pela cotação).
+  // Sem foto, o mês anterior foi recalculado com as ações pelo custo, e a valorização acumulada
+  // delas apareceria como rendimento deste mês: aí mostra só a variação.
+  const hasStocks = stocks.some(st => (st.contributions || []).length);
+  const earnedOk = prev?.source === 'foto' || !hasStocks;
   const monthEarned = monthDelta != null ? round(monthDelta - monthFlow) : null;
-  const monthPct = prev?.balance > 0 ? (monthEarned / prev.balance) * 100 : null;
+  const monthPct = prev?.balance > 0 ? ((earnedOk ? monthEarned : monthDelta) / prev.balance) * 100 : null;
+  const pctUp = (earnedOk ? monthEarned : monthDelta) >= 0;
 
   const st = contributionPlan(buckets, { records, extras, stocks }, month, plan?.monthly || 0);
   // Meta: o mesmo patrimônio do painel de metas (bruto ou líquido, a escolha vale para o app todo).
@@ -73,7 +79,7 @@ export default function Painel({ data, goTo }) {
     () => goalCurrent(goalCfg.basis, { invested: totalInvested, net: goalCfg.basis === 'liquido' ? portfolioNet(data) : null }),
     [goalCfg.basis, totalInvested, data]
   );
-  const goal = nextMilestone(goalNow);
+  const goal = goalCfg.loading ? null : nextMilestone(goalNow);
   const reserve = assistant.loading
     ? null
     : reserveSummary({
@@ -172,14 +178,16 @@ export default function Painel({ data, goTo }) {
               <span className="num text-[clamp(34px,5vw,46px)] font-extrabold leading-none">{brl(totalInvested)}</span>
               {monthDelta != null && (
                 <span className="flex flex-wrap items-center gap-2 text-[13px]">
-                  <span className={`num rounded-full px-2.5 py-0.5 font-bold ${monthEarned >= 0 ? 'bg-accent/10 text-accent' : 'bg-bad/10 text-bad'}`}>
-                    {monthEarned >= 0 ? '▲' : '▼'} {pctLabel(Math.abs(monthPct || 0))} de rendimento no mês
+                  <span className={`num rounded-full px-2.5 py-0.5 font-bold ${pctUp ? 'bg-accent/10 text-accent' : 'bg-bad/10 text-bad'}`}>
+                    {pctUp ? '▲' : '▼'} {pctLabel(Math.abs(monthPct || 0))} {earnedOk ? 'de rendimento no mês' : 'no mês'}
                   </span>
                   <span className="text-muted">
                     {monthDelta >= 0 ? '+' : '−'}
                     {brl(Math.abs(monthDelta))} desde 1º de {monthLabel(month).split(' ')[0].toLowerCase()}
                     {Math.abs(monthFlow) >= 0.005 &&
-                      ` (${monthFlow >= 0 ? '+' : '−'}${brl(Math.abs(monthFlow))} de aportes, ${monthEarned >= 0 ? '+' : '−'}${brl(Math.abs(monthEarned))} rendendo)`}
+                      (earnedOk
+                        ? ` (${monthFlow >= 0 ? '+' : '−'}${brl(Math.abs(monthFlow))} de aportes, ${monthEarned >= 0 ? '+' : '−'}${brl(Math.abs(monthEarned))} rendendo)`
+                        : ` (inclui ${monthFlow >= 0 ? '+' : '−'}${brl(Math.abs(monthFlow))} de aportes)`)}
                   </span>
                 </span>
               )}

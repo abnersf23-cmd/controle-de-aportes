@@ -824,8 +824,12 @@ export function aiContext(f = {}, tab = '') {
     ipca_12_meses: f.ipca12m || null,
     metas: f.goals
       ? {
+          // As datas usam `rate` (bruta ou líquida, conforme a base escolhida no painel de metas).
+          base: f.goals.basis,
+          patrimonio_da_meta: f.goals.current,
+          taxa_usada_aa: f.goals.rate,
           taxa_liquida_aa: f.goals.netRate,
-          aporte_mensal: f.goals.monthly,
+          aporte_mensal_investido: f.goals.monthly,
           linhas: (f.goals.rows || []).map(r => ({ meta: r.target, falta: r.missing, atingida: r.reached, previsao: r.date ? toMonthKey(r.date) : null }))
         }
       : null,

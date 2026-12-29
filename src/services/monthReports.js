@@ -22,7 +22,7 @@ const recordOf = async month => {
   const record = (await db.expenses.where('month').equals(month).first()) || { month };
   const plan = { ...INCOME_DEFAULTS, ...((await db.settings.get(INCOME_KEY))?.value || {}) };
   const account = await db.buckets.where('kind').equals('account').first();
-  return withPlanIncome(record, plan, account?.account_since);
+  return withPlanIncome(record, plan, account ? account.account_since || '0000-01-01' : null);
 };
 
 async function writeFile(dir, name, content) {

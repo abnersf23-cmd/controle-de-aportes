@@ -80,7 +80,7 @@ export function goalsPanel({
   inflation = 0,
   extra = [],
   now = new Date(),
-  basis = 'liquido',
+  basis = 'bruto',
   stockReturn = null
 }) {
   const monthly = investedMonthly(buckets, planMonthly);

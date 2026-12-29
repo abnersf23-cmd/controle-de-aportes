@@ -364,7 +364,7 @@ export default function Inicio({ data, goTo }) {
 
       {tab === 'metas' && (
         <div key="metas" className="fade-in space-y-5">
-          <GoalsPanel portfolio={netNow} panel={goalPanel} basis={goalCfg.basis} onBasis={goalCfg.setBasis} />
+          {!goalCfg.loading && <GoalsPanel portfolio={netNow} panel={goalPanel} basis={goalCfg.basis} onBasis={goalCfg.setBasis} />}
           <div className="grid items-start gap-4 lg:grid-cols-2">
             <GoalCard goal={goals[0]} panel={goalPanel} onSave={v => run(() => data.saveGoal(v), 'Meta salva.')} />
             <ReserveCard assistant={assistant} balances={balances} />

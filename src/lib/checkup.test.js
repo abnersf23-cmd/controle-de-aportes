@@ -14,19 +14,27 @@ const plan = { net: 3000, hasVale: true, vale: 1200, valeDay: 15, payRule: 'ulti
 describe('entrada vazia na planilha usa o salário da conta corrente', () => {
   const rec = { month: '2027-01', income_15: '', income_30: '', items: [{ id: 'a', name: 'Aluguel', vale: 500, pagamento: 800 }] };
   it('preenche só os campos vazios com o plano', () => {
-    const r = withPlanIncome(rec, plan);
+    const r = withPlanIncome(rec, plan, '2026-12-01');
     expect([r.income_15, r.income_30]).toEqual([1200, 3000]);
     expect(sheetTotals(r).leftover).toBe(2900);
     expect(monthLeftover(r)).toBe(2900);
-    const typed = withPlanIncome({ ...rec, income_30: 3500 }, plan);
+    const typed = withPlanIncome({ ...rec, income_30: 3500 }, plan, '2026-12-01');
     expect([typed.income_15, typed.income_30]).toEqual([1200, 3500]);
   });
   it('sem salário cadastrado ou antes da conta corrente, fica como está', () => {
-    expect(withPlanIncome(rec, { net: 0, hasVale: false })).toBe(rec);
+    expect(withPlanIncome(rec, { net: 0, hasVale: false }, '2026-12-01')).toBe(rec);
     expect(withPlanIncome(rec, plan, '2027-02-10')).toBe(rec);
+    expect(withPlanIncome(rec, plan, null)).toBe(rec);
+  });
+  it('respeita entrada apagada de propósito e a data de ativação', () => {
+    const skip = withPlanIncome(rec, { ...plan, skipped: ['vale-2027-01'] }, '2026-12-01');
+    expect([skip.income_15, skip.income_30]).toEqual([0, 3000]);
+    const late = withPlanIncome(rec, plan, '2027-01-20');
+    expect([late.income_15, late.income_30]).toEqual([0, 3000]);
   });
   it('o Fechamento usa a mesma entrada', () => {
-    const c = monthClosing({ month: '2027-01', expenses: [rec], incomePlan: plan, now: new Date(2027, 0, 20) });
+    const acc = { id: 'acc', kind: 'account', name: 'Caixa', account_since: '2026-12-01' };
+    const c = monthClosing({ month: '2027-01', expenses: [rec], buckets: [acc], incomePlan: plan, now: new Date(2027, 0, 20) });
     expect(c.sheet.income).toBe(4200);
     expect(c.sheet.leftover).toBe(2900);
   });

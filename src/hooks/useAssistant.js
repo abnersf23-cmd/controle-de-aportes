@@ -21,7 +21,7 @@ export default function useAssistant() {
     // Entrada vazia = o salário/vale que a conta corrente lança (o "(padrão)" do campo).
     const plan = { ...INCOME_DEFAULTS, ...(renda?.value || {}) };
     const filled = applyFixed(fixed, month, raw) || raw;
-    const current = withPlanIncome(filled ? { ...filled, month } : filled, plan, account?.account_since);
+    const current = withPlanIncome(filled ? { ...filled, month } : filled, plan, account ? account.account_since || '0000-01-01' : null);
     return { records: records.map(r => (r.month === month ? current : r)).filter(Boolean), current, settings: { ...ASSISTANT_DEFAULTS, ...saved?.value } };
   }, [month]);
   const settings = data?.settings || ASSISTANT_DEFAULTS;

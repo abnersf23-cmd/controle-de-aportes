@@ -24,7 +24,7 @@ export default function Fechamento({ data }) {
   const [incomePlan] = useSetting(INCOME_KEY, INCOME_DEFAULTS);
   const [month, setMonth] = useState(monthKey());
   const c = useMemo(() => {
-    if (loading || !budgets || !plan) return null;
+    if (loading || !budgets || !plan || incomePlan === undefined) return null;
     // Contas com 📌 contam mesmo num mês que você ainda não abriu na planilha.
     const raw = sheets.find(r => r.month === month);
     const filled = applyFixed(fixed, month, raw) || raw;

@@ -35,7 +35,7 @@ export const payMonth = (stock, exDate) => {
   return shift(key.slice(0, 7), late ? 1 : 0);
 };
 
-// Proventos por cota dos últimos 12 meses (data-com), do mais antigo ao mais novo.
+// Proventos por cota dos últimos 12 meses (data ex), do mais antigo ao mais novo.
 function lastYearEvents(quote, now) {
   const end = toDate(now);
   const start = new Date(end.getFullYear() - 1, end.getMonth(), end.getDate());
@@ -68,7 +68,7 @@ export function proventosCalendar(stocks = [], quotes = {}, { now = new Date(), 
   const byMonth = Object.fromEntries(months.map(m => [m, []]));
   for (const st of stocks) {
     const evs = (quotes[st.ticker]?.dividends || []).filter(ev => Number(ev.amount) > 0);
-    // Recebidos (ou já garantidos: data-com passou e você tinha a cota).
+    // Recebidos (ou já garantidos: a data ex passou e você tinha a cota antes dela).
     const paidMonths = new Set();
     for (const ev of evs) {
       if (toDate(ev.date) > toDate(now)) continue;
@@ -85,7 +85,7 @@ export function proventosCalendar(stocks = [], quotes = {}, { now = new Date(), 
           basis: `data ex ${String(ev.date).slice(8, 10)}/${String(ev.date).slice(5, 7)}`
         });
     }
-    // Previstos: meses de pagamento que ainda não têm data-com conhecida.
+    // Previstos: meses de pagamento que ainda não têm data ex conhecida.
     const qty = stockQuantity(st);
     if (qty <= 0) continue;
     const year = lastYearEvents(quotes[st.ticker], now);

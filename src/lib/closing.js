@@ -38,7 +38,9 @@ export function monthClosing({
   const withdrawals = allWithdrawals.filter(w => !accountIds.has(w.bucket_id));
   const prevMonth = addMonths(month, -1);
   // Entrada vazia na planilha = o salário/vale que a conta corrente lança (o "(padrão)" do campo).
-  const since = allBuckets.find(b => b.kind === 'account')?.account_since || null;
+  // Sem conta corrente: null (nada é lançado sozinho). Conta antiga sem a data: vale para todos os meses.
+  const accountBucket = allBuckets.find(b => b.kind === 'account');
+  const since = accountBucket ? accountBucket.account_since || '0000-01-01' : null;
   const sheet = withPlanIncome(expenses.find(r => r.month === month) || null, incomePlan, since);
   const prevSheet = withPlanIncome(expenses.find(r => r.month === prevMonth) || null, incomePlan, since);
   const items = sheet?.items || [];
