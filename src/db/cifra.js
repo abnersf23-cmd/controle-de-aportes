@@ -1,7 +1,10 @@
 // Ações que o Cifra faz depois do Confirmar. Cada uma usa as mesmas funções das telas
 // e devolve `undo`, que desfaz exatamente o que foi feito.
 import { db } from '@/db/database';
-import { deleteMovement, patchIncomePlan, payBill, quickExpense, restoreIncomePlan, setSalaryDate, unpayBill } from '@/db/account';
+import { deleteMovement, manualDeposit, patchIncomePlan, payBill, quickExpense, restoreIncomePlan, setSalaryDate, unpayBill } from '@/db/account';
+import { addExtraContribution, addWithdrawal, deleteExtraContribution, deleteWithdrawal } from '@/db/movements';
+import { receiveProvento, undoProvento } from '@/db/proventos';
+import { today } from '@/lib/dates';
 import { PLAN_DEFAULTS } from '@/lib/plan';
 import { backupAndInstall } from '@/services/appUpdate';
 
@@ -12,10 +15,71 @@ const setPaidFlag = async (month, itemId, half, value) => {
   await db.expenses.update(rec.id, { items: (rec.items || []).map(i => (i.id === itemId ? { ...i, [flag]: value } : i)) });
 };
 
+const brlCurto = v => Number(v).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
+
 export async function runCifraAction(action, { bills = [], month } = {}) {
   if (action.kind === 'gasto') {
     const row = await quickExpense({ amount: action.amount, category: action.category, note: action.note });
     return { message: `${action.note}: saiu da conta corrente.`, undo: () => deleteMovement(row, 'withdrawals') };
+  }
+  // Lançamentos: as mesmas funções dos botões das telas (aporte avulso, saque, depósito, provento).
+  if (action.kind === 'aporte') {
+    const row = await addExtraContribution({
+      bucket_id: action.bucketId,
+      amount: action.amount,
+      date: today(),
+      note: 'Pelo Cifra',
+      fromAccount: action.fromAccount
+    });
+    return { message: `Aporte de ${brlCurto(action.amount)} lançado em ${row.bucket_name}.`, undo: () => deleteExtraContribution(row.id) };
+  }
+  if (action.kind === 'deposito') {
+    const row = await manualDeposit({ amount: action.amount, category: action.category, note: action.note });
+    return { message: 'Depósito lançado na conta corrente.', undo: () => deleteMovement(row, 'extras') };
+  }
+  if (action.kind === 'saque') {
+    const row = await addWithdrawal({
+      bucket_id: action.bucketId,
+      amount: action.amount,
+      date: today(),
+      type: 'saque',
+      category: 'outros',
+      note: 'Pelo Cifra',
+      toAccount: action.toAccount
+    });
+    return { message: `Saque de ${brlCurto(action.amount)} lançado em ${row.bucket_name}.`, undo: () => deleteWithdrawal(row.id) };
+  }
+  if (action.kind === 'transferir') {
+    const { de, para, amount } = action;
+    const nota = 'Transferência pelo Cifra';
+    const saida =
+      de === 'conta'
+        ? null
+        : await addWithdrawal({ bucket_id: de, amount, date: today(), type: 'saque', category: 'outros', note: nota, toAccount: para === 'conta' });
+    let entrada = null;
+    try {
+      if (para !== 'conta') entrada = await addExtraContribution({ bucket_id: para, amount, date: today(), note: nota, fromAccount: de === 'conta' });
+    } catch (e) {
+      if (saida) await deleteWithdrawal(saida.id); // não deixa a transferência pela metade
+      throw e;
+    }
+    return {
+      message: 'Transferência lançada.',
+      undo: async () => {
+        if (entrada) await deleteExtraContribution(entrada.id);
+        if (saida) await deleteWithdrawal(saida.id);
+      }
+    };
+  }
+  if (action.kind === 'provento') {
+    const { stock, entry } = await receiveProvento({
+      stockId: action.stockId,
+      date: today(),
+      perShare: action.perShare,
+      shares: action.shares,
+      toAccount: action.toAccount
+    });
+    return { message: `Provento de ${stock.ticker} registrado.`, undo: () => undoProvento(stock.id, entry.id) };
   }
   if (action.kind === 'pagar') {
     const bill = bills.find(b => b.key === action.key);

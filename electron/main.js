@@ -24,11 +24,12 @@ import { readFile, rm, stat, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { ask, friendlyError, isValidKey } from './cifraAI.js';
-import { iniciarVoz, vozRoute } from './cifraVoz.js';
+import { iniciarOuvir, ouvirRoute } from './cifraOuvir.js';
+import { fecharVoz, iniciarVoz, vozRoute } from './cifraVoz.js';
 import { MAX_BYTES, testFolder, writeBackupFile } from './cloudFolder.js';
 import { resolveProxyUrl } from './proxyRoutes.js';
 import { checkOnFocus, initUpdater, updateRoute } from './updater.js';
-import { ALLOWED_PERMISSIONS, CSP } from './security.js';
+import { CSP, permissaoPermitida } from './security.js';
 import { DEFAULT_ZOOM, clampZoom, parseZoomFile, stepZoom } from './zoom.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -298,6 +299,7 @@ function handleAppProtocol(request) {
   if (url.pathname.startsWith('/__backup/')) return backupRoute(request, url);
   if (url.pathname.startsWith('/__update/')) return updateRoute(request, url);
   if (url.pathname.startsWith('/__voz/')) return vozRoute(request, url);
+  if (url.pathname.startsWith('/__ouvir/')) return ouvirRoute(request, url);
   if (url.pathname === '/api' || url.pathname.startsWith('/api/')) return proxy(request, url);
   return serveFile(url.pathname);
 }
@@ -374,7 +376,13 @@ function createWindow() {
     }
   });
 
-  mainWindow.once('ready-to-show', () => mainWindow.show());
+  // Testes automáticos do app empacotado (CONTROLE_APORTES_OCULTO=1, sempre com --user-data-dir
+  // temporário): a janela abre fora da tela, sem roubar o foco e sem aparecer na barra de tarefas.
+  if (process.env.CONTROLE_APORTES_OCULTO === '1') {
+    mainWindow.setSkipTaskbar(true);
+    mainWindow.setPosition(-20000, -20000);
+    mainWindow.once('ready-to-show', () => mainWindow.showInactive());
+  } else mainWindow.once('ready-to-show', () => mainWindow.show());
   // Zoom salvo: aplicado a cada carregamento, antes de a janela aparecer (o Chromium volta a 100% ao recarregar).
   mainWindow.webContents.on('dom-ready', () => mainWindow?.webContents.setZoomFactor(zoom));
   // Ctrl + rodinha do mouse.
@@ -418,9 +426,9 @@ if (!app.requestSingleInstanceLock()) {
     protocol.handle(SCHEME, handleAppProtocol);
 
     // Permissões (pasta de backup, armazenamento persistente...): só as da lista e só para o próprio app.
-    const allowed = (permission, url) => ALLOWED_PERMISSIONS.has(permission) && isOwnUrl(url || '');
+    // Microfone: só áudio, só para o app e só quando você clica no 🎤 (ver permissaoPermitida).
     session.defaultSession.setPermissionRequestHandler((webContents, permission, callback, details) => {
-      callback(allowed(permission, details?.requestingUrl || webContents.getURL()));
+      callback(permissaoPermitida(permission, details || {}, isOwnUrl(details?.requestingUrl || webContents.getURL() || '')));
     });
     // O app não usa <webview> nem baixa nada da internet sozinho.
     app.on('web-contents-created', (_event, contents) => {
@@ -430,9 +438,11 @@ if (!app.requestSingleInstanceLock()) {
     buildMenu();
     loadZoom().finally(createWindow);
     iniciarVoz().catch(() => {}); // só olha se o pacote da voz já foi baixado (não carrega nada)
+    iniciarOuvir().catch(() => {}); // idem para o reconhecimento de fala (o microfone fica fechado)
     initUpdater(); // procura versão nova no GitHub (não instala sem você clicar e sem backup)
   });
 
+  app.on('will-quit', () => fecharVoz());
   app.on('window-all-closed', () => {
     if (process.platform !== 'darwin') app.quit();
   });

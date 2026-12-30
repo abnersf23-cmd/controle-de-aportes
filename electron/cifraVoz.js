@@ -3,21 +3,21 @@
 // - Voz Kokoro "pm_santa" (português do Brasil), gerada aqui mesmo, sem internet e sem tokens.
 //   Fonemas: espeak-ng (electron/vozFonemas.js). Modelo: onnxruntime-node.
 // - NUNCA usa a voz do Windows, nem como reserva: se qualquer coisa falhar, a resposta é um erro
-//   e a página fica em silêncio (só texto). O motivo vai para %APPDATA%\Controle de Aportes\voz.log.
+//   e a página fica em silêncio (só texto). O motivo vai para %APPDATA%\controle-aportes-local\voz.log.
 // - O modelo (310 MB) não vem no instalador: é baixado uma vez quando você liga a voz em
-//   Configurações > Cifra > Voz, conferido pelo SHA-256 e guardado em %APPDATA%\Controle de Aportes\voz\.
-// - A geração roda em segundo plano (o onnxruntime usa as próprias threads), uma frase por vez.
+//   Configurações > Cifra > Voz, conferido pelo SHA-256 e guardado em %APPDATA%\controle-aportes-local\voz\.
+// - A geração roda num processo separado (vozWorker.js), uma frase por vez: o app não trava.
 //
 // Rotas (só a página do app chama, com o cabeçalho x-cifra: 1):
 //   GET /__voz/status · POST /__voz/baixar · POST /__voz/cancelar · POST /__voz/preparar
 //   POST /__voz/falar { texto, velocidade, vez } → audio/wav · POST /__voz/parar { vez }
 //   POST /__voz/apagar · POST /__voz/log { msg }
-import { app, net } from 'electron';
-import { appendFile, mkdir, readFile, rm, stat, writeFile } from 'node:fs/promises';
+import { app, net, utilityProcess } from 'electron';
+import { appendFile, mkdir, rm, stat, writeFile } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { MODELO, SAMPLE_RATE, aparar, baixar, estilo, sha256File, tokens, wav } from './vozPacote.js';
+import { MODELO, baixar, sha256File } from './vozPacote.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const LOG_MAX_BYTES = 200 * 1024;
@@ -36,7 +36,7 @@ const urlsModelo = () => {
 };
 
 const state = { status: 'sem-pacote', progresso: 0, erro: null, bytes: MODELO.bytes };
-let motor = null; // { ort, sessao, vocab, voz, fonemizar }
+let motor = null; // { filho }: o processo da voz já carregado
 let carregando = null;
 let baixando = null;
 let controle = null;
@@ -74,6 +74,42 @@ export async function iniciarVoz() {
   if (await modeloOk()) state.status = 'baixado';
 }
 
+// Motor da voz num processo separado (vozWorker.js): o app nunca para enquanto o Cifra fala.
+// 2 threads e prioridade abaixo do normal, para a tela e o Cifra 3D continuarem leves.
+// Se o processo cair, a fala atual falha (silêncio) e o próximo pedido abre outro.
+const THREADS = Math.max(1, Math.min(2, os.cpus().length - 1));
+let pedidos = new Map();
+let proximoId = 1;
+
+function abrirProcesso() {
+  const filho = utilityProcess.fork(path.join(__dirname, 'vozWorker.js'), [], { serviceName: 'Voz do Cifra', stdio: 'ignore' });
+  filho.on('spawn', () => {
+    try {
+      os.setPriority(filho.pid, os.constants.priority.PRIORITY_BELOW_NORMAL);
+    } catch {
+      /* sem permissão para mudar a prioridade: segue normal */
+    }
+  });
+  filho.on('message', msg => {
+    if (msg?.tipo === 'audio' || (msg?.tipo === 'erro' && msg.id)) {
+      const p = pedidos.get(msg.id);
+      pedidos.delete(msg.id);
+      if (msg.tipo === 'audio') p?.resolve(msg.wav ? Buffer.from(msg.wav) : null);
+      else p?.reject(new Error(msg.erro));
+    } else pedidos.get('carga')?.[msg?.tipo === 'pronto' ? 'resolve' : 'reject'](msg?.tipo === 'pronto' ? null : new Error(msg?.erro));
+  });
+  filho.on('exit', codigo => {
+    if (motor?.filho === filho) motor = null;
+    carregando = null;
+    for (const p of pedidos.values()) p.reject(new Error(`o processo da voz fechou (código ${codigo})`));
+    pedidos = new Map();
+    if (state.status === 'pronto') state.status = 'baixado';
+    log(`processo da voz fechou (código ${codigo})`);
+  });
+  return filho;
+}
+const esperar = (id, ms, msg) => comTempo(new Promise((resolve, reject) => pedidos.set(id, { resolve, reject })), ms, msg).finally(() => pedidos.delete(id));
+
 async function carregar() {
   if (motor) return motor;
   if (!carregando) {
@@ -86,23 +122,20 @@ async function carregar() {
         await rm(arquivoModelo(), { force: true });
         throw new Error('pacote da voz corrompido (SHA-256 diferente); apaguei para baixar de novo');
       }
-      const fixa = pastaFixa();
-      const [{ default: ort }, fon] = await Promise.all([import('onnxruntime-node'), import('./vozFonemas.js')]);
-      fon.iniciarEspeak(fixa);
-      fon.fonemizar('teste');
-      const vocab = JSON.parse(await readFile(path.join(fixa, 'vocab.json'), 'utf8'));
-      const b = await readFile(path.join(fixa, 'pm_santa.f32'));
-      const voz = new Float32Array(b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength));
-      if (voz.length !== 510 * 256) throw new Error('arquivo da voz pm_santa inválido');
-      // Deixa um núcleo livre para a janela continuar leve enquanto a voz é gerada.
-      const threads = Math.max(1, Math.min(4, os.cpus().length - 1));
-      const sessao = await ort.InferenceSession.create(arquivoModelo(), { intraOpNumThreads: threads, interOpNumThreads: 1, graphOptimizationLevel: 'all' });
-      motor = { ort, sessao, vocab, voz, fonemizar: fon.fonemizar };
+      const filho = abrirProcesso();
+      const pronto = esperar('carga', TIMEOUT_CARGA_MS, 'a voz demorou demais para carregar');
+      filho.postMessage({ tipo: 'carregar', pastaFixa: pastaFixa(), arquivoModelo: arquivoModelo(), threads: THREADS });
+      try {
+        await pronto;
+      } catch (e) {
+        filho.kill();
+        throw e;
+      }
+      motor = { filho };
       state.status = 'pronto';
-      log(`voz carregada (${threads} threads)`);
+      log(`voz carregada em processo separado (${THREADS} threads, prioridade baixa)`);
       return motor;
-    })();
-    carregando = comTempo(carregando, TIMEOUT_CARGA_MS, 'a voz demorou demais para carregar').catch(async e => {
+    })().catch(async e => {
       carregando = null;
       motor = null;
       state.status = (await modeloOk()) ? 'erro' : 'sem-pacote';
@@ -116,24 +149,28 @@ async function carregar() {
 
 async function gerar(texto, velocidade) {
   const m = await carregar();
-  const fon = m.fonemizar(texto);
-  const ids = tokens(fon, m.vocab);
-  if (!ids.length) return null;
-  const entrada = BigInt64Array.from([0, ...ids, 0].map(BigInt));
-  const r = await m.sessao.run({
-    tokens: new m.ort.Tensor('int64', entrada, [1, entrada.length]),
-    style: new m.ort.Tensor('float32', estilo(m.voz, ids.length), [1, 256]),
-    speed: new m.ort.Tensor('float32', Float32Array.from([velocidade]), [1])
-  });
-  const audio = r[m.sessao.outputNames[0]].data;
-  for (let i = 0; i < audio.length; i += 97) if (!Number.isFinite(audio[i])) throw new Error('áudio inválido');
-  return wav(aparar(audio), SAMPLE_RATE);
+  const id = proximoId++;
+  const pronto = esperar(id, TIMEOUT_FRASE_MS, 'a frase demorou demais');
+  m.filho.postMessage({ tipo: 'gerar', id, texto, velocidade });
+  try {
+    return await pronto;
+  } catch (e) {
+    // Travou ou caiu: fecha o processo (o próximo pedido abre outro).
+    if (/demorou/.test(e.message)) m.filho.kill();
+    throw e;
+  }
+}
+
+// Fecha o processo da voz junto com o app.
+export function fecharVoz() {
+  motor?.filho.kill();
+  motor = null;
 }
 
 function iniciarDownload() {
   if (baixando) return;
   controle = new AbortController();
-  Object.assign(state, { status: 'baixando', progresso: 0, erro: null });
+  Object.assign(state, { status: 'baixando', progresso: 0, erro: null, aviso: null });
   log('baixando o pacote da voz');
   baixando = mkdir(pastaModelo(), { recursive: true })
     .then(() =>
@@ -142,6 +179,11 @@ function iniciarDownload() {
         signal: controle.signal,
         onProgress: (feito, total) => {
           state.progresso = Math.round((feito / total) * 1000) / 10;
+          state.aviso = null;
+        },
+        onParado: msg => {
+          state.aviso = msg;
+          log(`download da voz ${msg}`);
         }
       })
     )
@@ -193,7 +235,7 @@ export async function vozRoute(request, url) {
     }
     if (rota === 'apagar') {
       controle?.abort();
-      motor = null;
+      fecharVoz();
       carregando = null;
       await rm(pastaModelo(), { recursive: true, force: true });
       Object.assign(state, { status: 'sem-pacote', progresso: 0, erro: null });

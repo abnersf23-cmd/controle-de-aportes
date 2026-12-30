@@ -24,6 +24,8 @@ import { today as todayKey } from '@/lib/dates';
 import { hasWebGL } from '@/lib/cifraViva';
 import { aoFalar } from '@/lib/vozNivel';
 import { falarVoz, pararVoz, prepararVoz } from '@/services/cifraVoz';
+import { ouvir as ouvirFala, prepararOuvir, statusOuvir } from '@/services/cifraOuvir';
+import { corrigirFala, respostaCurta } from '@/lib/vozNumeros';
 
 // Depois de quanto tempo sem mexer no app o Cifra cochila (acorda no primeiro clique ou tecla).
 const SLEEP_AFTER_MS = 3 * 60 * 1000;
@@ -85,6 +87,17 @@ export function CifraProvider({ facts, tab, goTo, children }) {
       if (!opts.forceAI) {
         push({ role: 'user', text: q });
         showStrip();
+        // "sim" / "não" com uma ação esperando ok, e "desfaz" depois de uma ação feita (escrito ou falado).
+        const curta = q.split(/\s+/).length <= 3 ? respostaCurta(q) : null;
+        const pend = msgsRef.current.find(m => m.state === 'pending');
+        const feita = [...msgsRef.current].reverse().find(m => m.state === 'done' && m.undo);
+        if (curta === 'sim' && pend) return confirmRef.current(pend);
+        if (curta === 'nao' && pend) return cancelRef.current(pend);
+        if (curta === 'desfazer') {
+          if (feita) return undoRef.current(feita);
+          push({ role: 'cifra', text: 'Não tem nada para desfazer agora.', mood: 'calma', fonte: 'pronta' });
+          return;
+        }
         // Nível 1: calculadora (frase com todos os números) e glossário.
         const calc = parseCalc(q, facts) || parseGlossary(q);
         if (calc) {
@@ -117,6 +130,7 @@ export function CifraProvider({ facts, tab, goTo, children }) {
             goTo: local.goTo,
             glow: local.glow,
             quadro: local.quadro,
+            sugestoes: local.sugestoes,
             state: local.action ? 'pending' : null,
             fonte: 'pronta'
           });
@@ -263,6 +277,13 @@ export function CifraProvider({ facts, tab, goTo, children }) {
       patch(m.id, { state: 'error', result: e.message, mood: 'alerta' });
     }
   };
+  // Para o send (definido antes) chamar as versões atuais.
+  const confirmRef = useRef(confirm);
+  confirmRef.current = confirm;
+  const cancelRef = useRef(cancel);
+  cancelRef.current = cancel;
+  const undoRef = useRef(undo);
+  undoRef.current = undo;
   const clear = () => {
     pararVoz();
     setMsgs([]);
@@ -289,6 +310,53 @@ export function CifraProvider({ facts, tab, goTo, children }) {
     if (vozLigada) falarVoz(textoFalado(m), { velocidade: Number(settings?.vozVelocidade) || 1 });
   }, [msgs]); // eslint-disable-line react-hooks/exhaustive-deps
   const ouvir = m => (falando ? pararVoz() : falarVoz(textoFalado(m), { velocidade: Number(settings?.vozVelocidade) || 1 }));
+
+  // Pedir com voz (🎤 ou Ctrl+Espaço): o microfone só abre aqui, a pedido, e fecha sozinho.
+  // Com uma ação esperando ok, ouve só "sim" / "não"; "desfazer" desfaz a última ação feita.
+  const [ouvirPronto, setOuvirPronto] = useState(false);
+  const [ouvido, setOuvido] = useState(null); // { texto } ou { erro }: aviso na barra do Cifra
+  useEffect(() => {
+    let vivo = true;
+    const ler = () =>
+      statusOuvir().then(s => {
+        if (!vivo) return;
+        setOuvirPronto(Boolean(s.desktop && s.temPacote));
+        if (s.desktop && s.temPacote && s.status !== 'pronto') prepararOuvir();
+      });
+    ler();
+    window.addEventListener('cifra-ouvir-status', ler);
+    return () => {
+      vivo = false;
+      window.removeEventListener('cifra-ouvir-status', ler);
+    };
+  }, []);
+  const pedirComVoz = async () => {
+    const pend = msgs.find(m => m.state === 'pending');
+    const desfazivel = [...msgs].reverse().find(m => m.state === 'done' && m.undo);
+    setOuvido(null);
+    const r = await ouvirFala({ modo: pend ? 'curto' : 'livre' });
+    if (r.erro) return setOuvido({ erro: r.erro });
+    const bruto = r.texto;
+    if (!bruto) return setOuvido({ erro: 'Não ouvi nada. Clique no microfone e fale de novo, ou escreva.' });
+    const curta = respostaCurta(bruto);
+    if (pend && curta === 'sim') {
+      setOuvido({ texto: 'sim' });
+      return confirm(pend);
+    }
+    if (pend && curta === 'nao') {
+      setOuvido({ texto: 'não' });
+      return cancel(pend);
+    }
+    if (pend) return setOuvido({ erro: `Ouvi "${bruto}". Para esta ação, diga "sim" ou "não" (ou use os botões).` });
+    // Logo depois de uma ação, o reconhecedor costuma ouvir "desfazer" como "fazer" / "de fazer".
+    if (desfazivel && (curta === 'desfazer' || /^((de|des|dis|e)\s*)?(fazer|faz|faze)$|^(desfaz\w*|refazer)$/i.test(bruto.trim()))) {
+      setOuvido({ texto: 'desfazer' });
+      return undo(desfazivel);
+    }
+    const texto = corrigirFala(bruto);
+    setOuvido({ texto });
+    return send(texto);
+  };
 
   const value = useMemo(() => {
     // A faixa mostra a última conversa desta tela (ou uma ação ainda esperando ok / com Desfazer).
@@ -348,6 +416,10 @@ export function CifraProvider({ facts, tab, goTo, children }) {
       voz: vozLigada,
       falando,
       ouvir,
+      ouvirPronto,
+      ouvido,
+      limparOuvido: () => setOuvido(null),
+      pedirComVoz,
       stripRef,
       vivaRef,
       viva: Boolean(settings && settings.viva !== false && hasWebGL()),
@@ -355,7 +427,7 @@ export function CifraProvider({ facts, tab, goTo, children }) {
       addSlot: id => setSlots(list => [...list, id]),
       removeSlot: id => setSlots(list => list.filter(x => x !== id))
     };
-  }, [facts, tab, goTo, settings, msgs, busy, send, slots, perfil, temas, instalado, event, sleeping, falando]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [facts, tab, goTo, settings, msgs, busy, send, slots, perfil, temas, instalado, event, sleeping, falando, ouvirPronto, ouvido]); // eslint-disable-line react-hooks/exhaustive-deps
 
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
 }

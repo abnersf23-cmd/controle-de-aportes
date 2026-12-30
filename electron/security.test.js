@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { ALLOWED_PERMISSIONS, CSP } from './security.js';
+import { ALLOWED_PERMISSIONS, CSP, permissaoPermitida } from './security.js';
 
 const directive = name => CSP.split('; ').find(d => d.startsWith(name + ' '));
 
@@ -27,5 +27,22 @@ describe('permissões', () => {
   });
   it('mantém a pasta do backup automático funcionando', () => {
     expect(ALLOWED_PERMISSIONS.has('fileSystem')).toBe(true);
+  });
+});
+
+describe('microfone (pedir com voz)', () => {
+  it('libera só o áudio e só para o próprio app', () => {
+    expect(permissaoPermitida('media', { mediaTypes: ['audio'] }, true)).toBe(true);
+    expect(permissaoPermitida('media', { mediaTypes: ['audio'] }, false)).toBe(false);
+  });
+  it('nega câmera, áudio + câmera e pedido sem tipo', () => {
+    expect(permissaoPermitida('media', { mediaTypes: ['video'] }, true)).toBe(false);
+    expect(permissaoPermitida('media', { mediaTypes: ['audio', 'video'] }, true)).toBe(false);
+    expect(permissaoPermitida('media', {}, true)).toBe(false);
+  });
+  it('continua negando localização, tela e leitura da área de transferência', () => {
+    for (const p of ['geolocation', 'clipboard-read', 'display-capture', 'openExternal'])
+      expect(permissaoPermitida(p, { mediaTypes: ['audio'] }, true)).toBe(false);
+    expect(permissaoPermitida('notifications', {}, true)).toBe(true);
   });
 });

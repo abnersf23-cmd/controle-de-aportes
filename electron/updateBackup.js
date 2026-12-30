@@ -1,6 +1,6 @@
 // Funções puras do backup que o app grava ANTES de instalar uma atualização.
 // O backup é o mesmo JSON do "Baixar backup" (a página monta e manda para cá), gravado na pasta
-// de dados do app: %APPDATA%\Controle de Aportes\backups-antes-de-atualizar\.
+// de dados do app: %APPDATA%\controle-aportes-local\backups-antes-de-atualizar\.
 export const BACKUP_DIR = 'backups-antes-de-atualizar';
 export const KEEP = 10;
 export const MAX_BYTES = 50 * 1024 * 1024;

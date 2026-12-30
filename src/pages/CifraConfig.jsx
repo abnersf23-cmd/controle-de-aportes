@@ -3,6 +3,7 @@
 import { useEffect, useState } from 'react';
 import { KeyRound, ShieldCheck, Sparkles } from 'lucide-react';
 import Cifra from '@/components/cifra/Cifra';
+import OuvirConfig from '@/components/cifra/OuvirConfig';
 import VozConfig from '@/components/cifra/VozConfig';
 import { Field, Notice, PageHeader, Segmented, Stat } from '@/components/ui/Bits';
 import { useAction } from '@/components/ui/Toast';
@@ -114,6 +115,7 @@ export default function CifraConfig() {
       </section>
 
       <VozConfig settings={settings} save={save} />
+      <OuvirConfig />
 
       <section className="card rise space-y-4 rounded-[20px] px-[22px] py-5">
         <p className="font-semibold">Gasto da IA · {monthLabel(month)}</p>

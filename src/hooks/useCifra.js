@@ -8,7 +8,7 @@ import { investmentsOf } from '@/hooks/useInvestments';
 import { learnedCategories, totalsByCategory } from '@/lib/categories';
 import { monthKey } from '@/lib/dates';
 import { PLAN_DEFAULTS, contributionPlan } from '@/lib/plan';
-import { bucketContributions } from '@/lib/finance';
+import { bucketContributions, stockQuantity } from '@/lib/finance';
 import { goalCurrent, goalsPanel, portfolioNet } from '@/lib/goals';
 import useGoalBasis from '@/hooks/useGoalBasis';
 import { netPosition, realGain, taxMode } from '@/lib/tax';
@@ -170,6 +170,8 @@ export default function useCifraFacts(data) {
         gain: item(b.id)?.gain ?? 0,
         share: share(b.id)
       })),
+      // FIIs e ações com as cotas de hoje (para "recebi 12,50 de MXRF11").
+      stocks: (stocks || []).map(s => ({ id: s.id, ticker: s.ticker, shares: stockQuantity(s) })),
       categories: totalsByCategory(items, learnedCategories(assistant.records)),
       net: { gross: port.gross, net: port.net, tax: port.tax, items: netItems },
       ipca12m,

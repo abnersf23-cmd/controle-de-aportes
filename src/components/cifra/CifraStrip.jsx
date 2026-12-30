@@ -4,6 +4,7 @@
 import { useEffect, useState } from 'react';
 import { Calculator, ChevronLeft, ChevronRight, EyeOff, Repeat2, Settings2, Sparkles, Square, Undo2, Volume2, X, Zap } from 'lucide-react';
 import Cifra from './Cifra';
+import TextoCifra from './TextoCifra';
 import { useCifra } from './CifraContext';
 import { pageTip } from '@/lib/cifra';
 import { balloonState, tipSignature } from '@/lib/cifraBalao';
@@ -192,7 +193,7 @@ export default function CifraStrip({ variant }) {
         ) : m ? (
           <>
             {question && <p className="text-xs text-muted">Você: {question.text}</p>}
-            <p className="whitespace-pre-line text-[15px] font-semibold leading-relaxed">{m.text}</p>
+            <TextoCifra texto={m.text} className="text-[15px] font-semibold leading-relaxed" />
             {m.action && (
               <div className="space-y-0.5 rounded-xl border border-violet-500/30 bg-surface/60 px-3 py-2 text-sm">
                 <p className="font-semibold">{m.action.label}</p>

@@ -2,7 +2,7 @@
 // (db.settings 'marketRates'). Passa pelo proxy do Vite (vite.config.js), como as cotações.
 // Nada seu é enviado: só o código da série.
 import { db } from '@/db/database';
-import { IPCA_MONTHLY, SERIES, parseSgs, parseSgsList } from '@/lib/rates';
+import { SERIES, ipcaMonthlyPath, parseSgs, parseSgsList } from '@/lib/rates';
 
 async function fetchSeries(code) {
   const res = await fetch(`/api/bcb/bcdata.sgs.${code}/dados/ultimos/1?formato=json`);
@@ -25,7 +25,7 @@ export async function fetchMarketRates() {
   const next = Object.fromEntries(entries);
   // IPCA mês a mês dos últimos 24 meses: usado no ganho real. Se falhar, fica o último salvo.
   try {
-    const res = await fetch(`/api/bcb/bcdata.sgs.${IPCA_MONTHLY}/dados/ultimos/24?formato=json`);
+    const res = await fetch(ipcaMonthlyPath());
     if (!res.ok) throw new Error();
     next.ipcaMonthly = parseSgsList(await res.json());
   } catch {
