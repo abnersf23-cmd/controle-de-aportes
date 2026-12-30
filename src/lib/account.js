@@ -128,6 +128,35 @@ export function scheduledIncomes(month, plan = INCOME_DEFAULTS, record = null) {
   return out.sort((a, b) => a.date.localeCompare(b.date));
 }
 
+// A planilha do mês com as entradas que a conta corrente de fato lança. Campo vazio na planilha
+// = o "(padrão)" que aparece nele: o vale e o salário do plano (já com férias, se houver).
+// Assim o resumo da planilha, o Fechamento, o relatório do mês e o Assistente de aporte usam a
+// mesma entrada da conta corrente, em vez de R$ 0. Sem salário cadastrado, a planilha fica como está.
+// `since` (AAAA-MM-DD, quando a conta corrente foi ativada): obrigatório; antes disso nada entra.
+export function hasIncomePlan(plan) {
+  return !!plan && (Number(plan.net) > 0 || (plan.hasVale && Number(plan.vale) > 0));
+}
+export function withPlanIncome(record, plan, since = null) {
+  // Sem conta corrente ativa (sem `since`), nada é lançado sozinho: a planilha fica como está.
+  if (!record?.month || !hasIncomePlan(plan) || !since) return record;
+  const start = String(since).slice(0, 10);
+  if (record.month < start.slice(0, 7)) return record;
+  const empty15 = !(Number(record.income_15) > 0),
+    empty30 = !(Number(record.income_30) > 0);
+  if (!empty15 && !empty30) return record;
+  // As mesmas entradas que a conta lança: sem as que você apagou de propósito (skipped) e sem as
+  // de antes do dia em que a conta corrente foi ativada (igual a pendingCredits).
+  const skipped = new Set(plan.skipped || []);
+  const incomes = scheduledIncomes(record.month, plan, record).filter(i => !skipped.has(i.key) && i.date >= start);
+  const sum = kinds => round(incomes.filter(i => kinds.includes(i.kind)).reduce((s, i) => s + i.amount, 0));
+  return {
+    ...record,
+    income_15: empty15 ? sum(['vale']) : record.income_15,
+    income_30: empty30 ? sum(['salario', 'ferias']) : record.income_30,
+    income_from_plan: { 15: empty15, 30: empty30 }
+  };
+}
+
 const monthsBetween = (from, to) => {
   const out = [];
   let [y, m] = from.split('-').map(Number);
@@ -493,8 +522,14 @@ export function idleLots(statement = [], today) {
     .map(l => {
       const start = new Date(`${l.date}T12:00:00`);
       const days = Math.round((t - start) / 86400000);
-      const credit = nextBusinessDay(new Date(start.getFullYear(), start.getMonth(), start.getDate() + 30));
-      const key = `${credit.getFullYear()}-${String(credit.getMonth() + 1).padStart(2, '0')}-${String(credit.getDate()).padStart(2, '0')}`;
+      // Mesma regra do saldo (cycleBalance em finance.js): o ciclo fecha no 30º dia e o rendimento
+      // é creditado no dia útil SEGUINTE. Depois do 1º ciclo, um novo começa no dia em que o anterior
+      // fechou; a data mostrada é a do próximo crédito que ainda não caiu.
+      const creditOf = k => nextBusinessDay(new Date(start.getFullYear(), start.getMonth(), start.getDate() + 30 * k + 1));
+      const keyOf = d => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+      let k = Math.max(1, Math.floor(days / 30));
+      if (keyOf(creditOf(k)) < today) k += 1;
+      const key = keyOf(creditOf(k));
       return { date: l.date, value: round(l.value), days: Math.min(days, 30), idle: days, credit: key };
     })
     .reverse();

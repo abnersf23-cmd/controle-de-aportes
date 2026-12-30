@@ -22,7 +22,7 @@ import { payBill, saveVacation, unpayBill } from '@/db/account';
 import { lastKnownItems, payRefOf, setAside, vacationPlan } from '@/lib/ferias';
 import { Palmtree } from 'lucide-react';
 import useAccount from '@/hooks/useAccount';
-import { billKey, halfValue, monthBills, paidSoFar } from '@/lib/account';
+import { billKey, halfValue, monthBills, paidSoFar, withPlanIncome } from '@/lib/account';
 import { addMonths, monthKey } from '@/lib/dates';
 import { nameKey } from '@/lib/text';
 import { brl, monthLabel, round } from '@/lib/finance';
@@ -142,7 +142,8 @@ export default function GastosMensais({ data: app, goTo }) {
   };
   const commit = () => save(month, toPayload(data));
   const updateItem = (id, patch) => setData(d => ({ ...d, items: d.items.map(i => (i.id === id ? { ...i, ...patch } : i)) }));
-  const totals = sheetTotals(data);
+  // Entrada vazia = o "(padrão)" que a conta corrente lança (vale e salário do plano).
+  const totals = sheetTotals(acc.account ? withPlanIncome({ ...data, month }, acc.plan, acc.account.account_since || '0000-01-01') : data);
   const parcelled = fixed.filter(f => f.parcels && f.start <= month && data.items.some(i => i.fixed_id === f.id)).length;
   // Categoria: a escolhida na linha, ou aprendida pelo nome em outros meses, ou sugerida por palavra-chave.
   const learned = useMemo(() => learnedCategories(records), [records]);

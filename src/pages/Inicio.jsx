@@ -7,7 +7,9 @@ import GoalCard from '@/components/cards/GoalCard';
 import GoalsPanel from '@/components/rendimento/GoalsPanel';
 import useSetting from '@/hooks/useSetting';
 import { PLAN_DEFAULTS } from '@/lib/plan';
-import { goalsPanel, portfolioNet } from '@/lib/goals';
+import { goalCurrent, goalsPanel, portfolioNet } from '@/lib/goals';
+import useGoalBasis from '@/hooks/useGoalBasis';
+import { investmentsOf } from '@/hooks/useInvestments';
 import AssistantCard from '@/components/cards/AssistantCard';
 import ReserveCard from '@/components/cards/ReserveCard';
 import PlanCard from '@/components/cards/PlanCard';
@@ -35,7 +37,6 @@ import {
   monthKey,
   bucketBalance,
   daysSince,
-  stockCost,
   bucketCategory,
   withdrawalBrl,
   round,
@@ -86,10 +87,12 @@ export default function Inicio({ data, goTo }) {
   const dollarBucket = buckets.find(b => b.rate_type === 'fed');
   const dollarStale = daysSince(dollarBucket?.dollar_rate_updated_date);
   const balances = useMemo(() => trading.map(b => ({ b, bal: bucketBalance(b, records, extras, withdrawals) })), [trading, records, extras, withdrawals]);
-  const totalValue = balances.reduce((s, x) => s + x.bal.balance, 0) + stockCost(stocks);
-  const totalYield = balances.reduce((s, x) => s + (x.bal.yield || 0) + (x.bal.exchange || 0), 0);
+  // Patrimônio investido: o mesmo número do menu e do Início (sem a conta corrente, FIIs e Ações
+  // pela cotação). Antes esta aba somava a conta corrente e as ações pelo custo.
+  const inv = useMemo(() => investmentsOf({ buckets, records, extras, withdrawals, stocks, quotes }), [buckets, records, extras, withdrawals, stocks, quotes]);
+  const totalValue = inv.total;
+  const totalYield = inv.gain;
   const monthOut = withdrawals.filter(w => (w.date || '').slice(0, 7) === monthKey()).reduce((s, w) => s + withdrawalBrl(w), 0);
-  const avgMonthly = records.length ? records.reduce((s, r) => s + r.planned_total, 0) / records.length : 0;
   const isMarked = b => !!current?.allocations.some(a => a.bucket_id === b.id);
   // Valor gravado no "aportei" (pode ser diferente da divisão, se você corrigiu).
   const markedAmount = b => current?.allocations.find(a => a.bucket_id === b.id)?.amount;
@@ -103,6 +106,17 @@ export default function Inicio({ data, goTo }) {
     [buckets, records, extras, withdrawals, stocks, quotes]
   );
 
+  // Um só cálculo de meta (lib/goals): mesmo patrimônio, taxa e aporte do painel, do card e do Início.
+  const goalCfg = useGoalBasis();
+  const goalPanel = goalsPanel({
+    current: goalCurrent(goalCfg.basis, { invested: inv.total, net: netNow }),
+    monthly: Number(plan?.monthly) || 0,
+    buckets,
+    inflation: goalCfg.inflation,
+    extra: goals.map(g => g.target_amount),
+    basis: goalCfg.basis,
+    stockReturn: goalCfg.stockReturn
+  });
   const categoryOf = b => b.category || bucketCategory(b.name);
   const cashItem = balances.find(({ b }) => categoryOf(b) === 'Caixa');
   const { visible, hidden } = splitZeroBuckets(
@@ -158,7 +172,7 @@ export default function Inicio({ data, goTo }) {
         <div>
           <h1 className="page-title">Início</h1>
           <p className="page-subtitle">
-            Patrimônio de {brl(totalValue)} · {brl(totalYield)} de rendimento
+            Investido {brl(totalValue)} · {brl(totalYield)} de rendimento
           </p>
         </div>
         <Segmented value={tab} onChange={setTab} options={TABS} />
@@ -294,7 +308,7 @@ export default function Inicio({ data, goTo }) {
       {tab === 'carteira' && (
         <div key="carteira" className="fade-in space-y-5">
           <div className="grid gap-3 sm:grid-cols-3">
-            <Stat icon={TrendingUp} label="Patrimônio total" value={brl(totalValue)} />
+            <Stat icon={TrendingUp} label="Patrimônio investido" value={brl(totalValue)} />
             <Stat icon={TrendingUp} label="Rendimento acumulado" value={brl(totalYield)} tone="good" />
             <Stat
               icon={monthOut > 0 ? TrendingDown : Wallet}
@@ -350,24 +364,9 @@ export default function Inicio({ data, goTo }) {
 
       {tab === 'metas' && (
         <div key="metas" className="fade-in space-y-5">
-          <GoalsPanel
-            portfolio={netNow}
-            panel={goalsPanel({
-              current: netNow.net,
-              monthly: Number(plan?.monthly) || 0,
-              buckets,
-              inflation: market.rates?.ipca?.value || 0,
-              extra: goals.map(g => g.target_amount)
-            })}
-          />
+          {!goalCfg.loading && <GoalsPanel portfolio={netNow} panel={goalPanel} basis={goalCfg.basis} onBasis={goalCfg.setBasis} />}
           <div className="grid items-start gap-4 lg:grid-cols-2">
-            <GoalCard
-              goal={goals[0]}
-              currentBalance={netNow.net}
-              averageMonthly={avgMonthly}
-              buckets={trading}
-              onSave={v => run(() => data.saveGoal(v), 'Meta salva.')}
-            />
+            <GoalCard goal={goals[0]} panel={goalPanel} onSave={v => run(() => data.saveGoal(v), 'Meta salva.')} />
             <ReserveCard assistant={assistant} balances={balances} />
           </div>
           <div className="grid gap-3 sm:grid-cols-2">

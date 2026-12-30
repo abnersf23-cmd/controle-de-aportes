@@ -8,6 +8,7 @@ import { applyFixed } from '@/db/expenses';
 import { learnedCategories } from '@/lib/categories';
 import { monthClosing } from '@/lib/closing';
 import { PLAN_DEFAULTS } from '@/lib/plan';
+import { INCOME_DEFAULTS, INCOME_KEY } from '@/lib/account';
 import { addMonths, monthKey } from '@/lib/dates';
 import { brl, dateLabel, monthLabel, withdrawalBrl } from '@/lib/finance';
 
@@ -20,15 +21,28 @@ export default function Fechamento({ data }) {
   const { records: sheets, fixed, loading } = useExpenses();
   const [budgets] = useSetting('budgets', {});
   const [plan] = useSetting('contributionPlan', PLAN_DEFAULTS);
+  const [incomePlan] = useSetting(INCOME_KEY, INCOME_DEFAULTS);
   const [month, setMonth] = useState(monthKey());
   const c = useMemo(() => {
-    if (loading || !budgets || !plan) return null;
+    if (loading || !budgets || !plan || incomePlan === undefined) return null;
     // Contas com 📌 contam mesmo num mês que você ainda não abriu na planilha.
     const raw = sheets.find(r => r.month === month);
     const filled = applyFixed(fixed, month, raw) || raw;
     const expenses = [...sheets.filter(r => r.month !== month), ...(filled ? [{ ...filled, month }] : [])];
-    return monthClosing({ month, expenses, learned: learnedCategories(sheets), budgets, buckets, records, extras, withdrawals, stocks, monthly: plan.monthly });
-  }, [loading, budgets, plan, sheets, fixed, month, buckets, records, extras, withdrawals, stocks]);
+    return monthClosing({
+      month,
+      expenses,
+      learned: learnedCategories(sheets),
+      budgets,
+      buckets,
+      records,
+      extras,
+      withdrawals,
+      stocks,
+      monthly: plan.monthly,
+      incomePlan
+    });
+  }, [loading, budgets, plan, incomePlan, sheets, fixed, month, buckets, records, extras, withdrawals, stocks]);
   const wList = useListTools(c?.withdrawals || [], {
     getDate: w => w.date,
     getText: w => `${w.bucket_name || ''} ${w.note || ''}`,
@@ -176,6 +190,10 @@ export default function Fechamento({ data }) {
                   </dd>
                 </div>
               </dl>
+              <p className="mt-2 text-[11px] text-faint">
+                Sem a conta corrente. FIIs e Ações entram pelo valor aportado (custo), porque o app não tem a cotação de meses passados; por isso o total pode
+                ser um pouco diferente do investido do menu, que usa a cotação de hoje.
+              </p>
             </section>
           </div>
 

@@ -1,13 +1,17 @@
 // Calendário de proventos e meta "renda passiva cobre X". Funções puras.
 //
 // De onde vêm os números: a cotação do Yahoo traz, para cada FII/ação, a lista de proventos
-// por cota ({ date, amount }) com a DATA-COM (quem tinha a cota nesse dia recebe).
-// - Recebido: cotas que você tinha na data-com × valor por cota (igual à tela FIIs e Ações).
+// por cota ({ date, amount }) com a DATA EX (o primeiro dia em que a cota já é negociada SEM o
+// provento). Quem tinha a cota no fim do pregão ANTERIOR (a data-com) recebe; quem compra na
+// própria data ex não recebe.
+// - Recebido: cotas que você tinha ANTES da data ex × valor por cota (igual à tela FIIs e Ações).
 // - Previsto: cotas de HOJE × o que o ativo pagou no mesmo mês do ano passado. Se ele não pagou
 //   naquele mês mas o mês está marcado no "Calendário de dividendos" do ativo, usa a média dos
 //   proventos dos últimos 12 meses. É estimativa: o valor muda todo mês.
-// - Mês do pagamento: FII paga no mês seguinte à data-com (regra do mercado para FIIs mensais).
-//   Ação fica no mês da data-com, porque cada empresa paga num prazo diferente.
+// - Mês do pagamento: FII paga poucos dias úteis depois da data-com. Com data ex até o dia 20, o
+//   pagamento cai no mesmo mês (ex.: MXRF11, data-com no último dia útil, data ex no 1º dia útil,
+//   paga por volta do dia 15); data ex depois do dia 20, no mês seguinte. Ação fica no mês da data
+//   ex, porque cada empresa paga num prazo diferente.
 // Valores brutos (JCP de ações tem 15% de IR na fonte; rendimento de FII é isento para pessoa física).
 import { round, stockInvested, stockQuantity, toDate } from './finance';
 
@@ -21,12 +25,17 @@ const signed = c => (c.kind === 'sell' ? -1 : 1) * (Number(c.quantity) || 0);
 const heldOn = (stock, date) =>
   Math.max(
     0,
-    (stock.contributions || []).filter(c => c.quantity && toDate(c.date) <= toDate(date)).reduce((s, c) => s + signed(c), 0)
+    (stock.contributions || []).filter(c => c.quantity && toDate(c.date) < toDate(date)).reduce((s, c) => s + signed(c), 0)
   );
-// Mês em que o dinheiro cai, a partir da data-com.
-export const payMonth = (stock, exDate) => shift(String(exDate).slice(0, 7), stock.type === 'fii' ? 1 : 0);
+// Mês em que o dinheiro cai, a partir da data ex.
+export const FII_SAME_MONTH_UNTIL = 20;
+export const payMonth = (stock, exDate) => {
+  const key = String(exDate);
+  const late = stock.type === 'fii' && Number(key.slice(8, 10)) > FII_SAME_MONTH_UNTIL;
+  return shift(key.slice(0, 7), late ? 1 : 0);
+};
 
-// Proventos por cota dos últimos 12 meses (data-com), do mais antigo ao mais novo.
+// Proventos por cota dos últimos 12 meses (data ex), do mais antigo ao mais novo.
 function lastYearEvents(quote, now) {
   const end = toDate(now);
   const start = new Date(end.getFullYear() - 1, end.getMonth(), end.getDate());
@@ -59,7 +68,7 @@ export function proventosCalendar(stocks = [], quotes = {}, { now = new Date(), 
   const byMonth = Object.fromEntries(months.map(m => [m, []]));
   for (const st of stocks) {
     const evs = (quotes[st.ticker]?.dividends || []).filter(ev => Number(ev.amount) > 0);
-    // Recebidos (ou já garantidos: data-com passou e você tinha a cota).
+    // Recebidos (ou já garantidos: a data ex passou e você tinha a cota antes dela).
     const paidMonths = new Set();
     for (const ev of evs) {
       if (toDate(ev.date) > toDate(now)) continue;
@@ -73,10 +82,10 @@ export function proventosCalendar(stocks = [], quotes = {}, { now = new Date(), 
           color: st.color,
           value,
           status: m < current ? 'recebido' : 'garantido',
-          basis: `data-com ${String(ev.date).slice(8, 10)}/${String(ev.date).slice(5, 7)}`
+          basis: `data ex ${String(ev.date).slice(8, 10)}/${String(ev.date).slice(5, 7)}`
         });
     }
-    // Previstos: meses de pagamento que ainda não têm data-com conhecida.
+    // Previstos: meses de pagamento que ainda não têm data ex conhecida.
     const qty = stockQuantity(st);
     if (qty <= 0) continue;
     const year = lastYearEvents(quotes[st.ticker], now);
@@ -84,14 +93,14 @@ export function proventosCalendar(stocks = [], quotes = {}, { now = new Date(), 
     const marked = new Set((st.dividend_months || []).map(Number));
     for (const m of months) {
       if (m < current || paidMonths.has(m)) continue;
-      const exMonth = shift(m, st.type === 'fii' ? -1 : 0);
-      const sameLastYear = year.filter(ev => String(ev.date).slice(5, 7) === exMonth.slice(5, 7));
+      // O que caiu neste mesmo mês de pagamento no ano passado.
+      const sameLastYear = year.filter(ev => payMonth(st, ev.date).slice(5, 7) === m.slice(5, 7));
       let perShare = 0,
         basis = '';
       if (sameLastYear.length) {
         perShare = sameLastYear.reduce((s, ev) => s + Number(ev.amount), 0);
         basis = 'igual ao mesmo mês do ano passado';
-      } else if (marked.has(Number(exMonth.slice(5, 7))) && avg > 0) {
+      } else if (marked.has(Number(m.slice(5, 7))) && avg > 0) {
         perShare = avg;
         basis = 'média dos últimos 12 meses';
       }

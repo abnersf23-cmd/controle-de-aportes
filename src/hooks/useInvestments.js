@@ -12,7 +12,7 @@ export function investmentsOf({ buckets, records, extras, withdrawals, stocks, q
         const bal = bucketBalance(b, records, extras, withdrawals);
         return { b, value: bal.balance, gain: round((bal.yield || 0) + (bal.exchange || 0)) };
       });
-    const sb = buckets.find(b => b.kind === 'stocks');
+    const sb = buckets.find(b => b.kind === 'stocks' && !b.archived);
     if (sb) {
       const value = round(stocks.reduce((s, st) => s + (stockMarketValue(st, quotes[st.ticker]) ?? stockInvested(st)), 0));
       const cost = round(stocks.reduce((s, st) => s + stockInvested(st), 0));

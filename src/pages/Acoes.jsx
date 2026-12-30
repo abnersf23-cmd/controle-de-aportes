@@ -7,6 +7,7 @@ import { useConfirm } from '@/components/ui/Confirm';
 import StockTradeForm from '@/components/forms/StockTradeForm';
 import StockForm from '@/components/forms/StockForm';
 import { dividendYield } from '@/lib/stocks';
+import { payMonth } from '@/lib/proventos';
 import Pager from '@/components/ui/Pager';
 import ProventosCalendar from '@/components/proventos/ProventosCalendar';
 import PassiveGoalCard from '@/components/proventos/PassiveGoalCard';
@@ -430,7 +431,8 @@ function dividendsByMonth(stocks, quotes) {
     month: k,
     value: round(
       stocks.reduce((sum, st) => {
-        const evs = (quotes[st.ticker]?.dividends || []).filter(ev => String(ev.date).slice(0, 7) === k);
+        // Mês em que o dinheiro caiu (mesma regra do calendário de proventos), não o da data ex.
+        const evs = (quotes[st.ticker]?.dividends || []).filter(ev => payMonth(st, ev.date) === k);
         return sum + (evs.length ? stockDividendsReceived(st, evs) : 0);
       }, 0)
     )

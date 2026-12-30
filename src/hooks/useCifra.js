@@ -9,7 +9,8 @@ import { learnedCategories, totalsByCategory } from '@/lib/categories';
 import { monthKey } from '@/lib/dates';
 import { PLAN_DEFAULTS, contributionPlan } from '@/lib/plan';
 import { bucketContributions } from '@/lib/finance';
-import { goalsPanel, portfolioNet } from '@/lib/goals';
+import { goalCurrent, goalsPanel, portfolioNet } from '@/lib/goals';
+import useGoalBasis from '@/hooks/useGoalBasis';
 import { netPosition, realGain, taxMode } from '@/lib/tax';
 import { lastCheck } from '@/lib/bankCheck';
 import { useLiveQuery } from 'dexie-react-hooks';
@@ -36,7 +37,9 @@ export function investedTimeline(data, month, snapshots = {}, accountId = null) 
   return total.map(p => {
     const balance = round(p.balance - (byMonth[p.month]?.balance || 0));
     const invested = round(p.invested - (byMonth[p.month]?.invested || 0));
-    return { ...p, balance, invested, gain: round(balance - invested) };
+    // `flow` (o que entrou no mês) também sem a conta corrente: salário não é aporte.
+    const flow = round(p.flow - (byMonth[p.month]?.flow || 0));
+    return { ...p, balance, invested, flow, gain: round(balance - invested) };
   });
 }
 // Quanto do plano de aporte vai para FIIs e ações por mês.
@@ -47,13 +50,14 @@ const GOALS_STEP = 100;
 export default function useCifraFacts(data) {
   const acc = useAccount(data);
   const assistant = useAssistant();
+  const goalCfg = useGoalBasis();
   const [plan] = useSetting('contributionPlan', PLAN_DEFAULTS);
   const [market] = useSetting('marketRates', null);
   const [budgets] = useSetting('budgets', {});
   const [renda] = useSetting(RENDA_PASSIVA_KEY, { target: 0, label: '' });
   const snapshots = useLiveQuery(async () => (await db.settings.get(SNAPSHOT_KEY))?.value || {}, []);
   return useMemo(() => {
-    if (acc.loading || assistant.loading || !plan || !budgets || !renda || !snapshots) return null;
+    if (acc.loading || assistant.loading || goalCfg.loading || !plan || !budgets || !renda || !snapshots) return null;
     const month = monthKey();
     const monthly = Number(plan.monthly) || 0;
     const { buckets, records, extras, stocks } = data;
@@ -90,7 +94,16 @@ export default function useCifraFacts(data) {
         check: lastCheck(b)
       };
     });
-    const goalArgs = { current: port.net, monthly, buckets, inflation: ipca12m, extra: (data.goals || []).map(g => g.target_amount) };
+    // Mesmo cálculo de meta das telas (lib/goals): bruto ou líquido, retorno de FIIs e inflação da Projeção.
+    const goalArgs = {
+      current: goalCurrent(goalCfg.basis, { invested: inv.total, net: port }),
+      monthly,
+      buckets,
+      inflation: goalCfg.inflation,
+      extra: (data.goals || []).map(g => g.target_amount),
+      basis: goalCfg.basis,
+      stockReturn: goalCfg.stockReturn
+    };
     const goalPanel = goalsPanel(goalArgs);
     // Crescimento do patrimônio investido (Evolução) e resumo do mês (Fechamento).
     const points = investedTimeline(data, month, snapshots, acc.account?.id || null);
@@ -107,7 +120,8 @@ export default function useCifraFacts(data) {
         extras,
         withdrawals: data.withdrawals,
         stocks,
-        monthly
+        monthly,
+        incomePlan: acc.plan
       });
     // Proventos e renda passiva.
     const quotes = data.quotes || {};
@@ -172,5 +186,5 @@ export default function useCifraFacts(data) {
       reserve,
       ferias: acc.plan ? vacationReminders(acc.plan, assistant.records, acc.today) : []
     };
-  }, [acc, assistant, plan, market, data, budgets, renda, snapshots]);
+  }, [acc, assistant, plan, market, data, budgets, renda, snapshots, goalCfg.loading, goalCfg.basis, goalCfg.inflation, goalCfg.stockReturn]);
 }

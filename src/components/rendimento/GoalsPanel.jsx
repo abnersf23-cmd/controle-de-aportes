@@ -2,6 +2,8 @@
 // quanto falta e a data prevista (no valor de nota e no poder de compra de hoje).
 import { Flag, Trophy } from 'lucide-react';
 import { brl, pct } from '@/lib/finance';
+import { Segmented } from '@/components/ui/Bits';
+import { GOAL_BASES } from '@/lib/goals';
 
 const monthYear = d => (d ? d.toLocaleDateString('pt-BR', { month: 'short', year: 'numeric' }).replace('.', '') : '—');
 const short = v => (v >= 1000000 ? `R$ ${v / 1000000} milhão` : `R$ ${(v / 1000).toLocaleString('pt-BR')} mil`);
@@ -12,7 +14,8 @@ const span = m => {
   return [y && `${y} ${y === 1 ? 'ano' : 'anos'}`, r && `${r} ${r === 1 ? 'mês' : 'meses'}`].filter(Boolean).join(' e ') || 'este mês';
 };
 
-export default function GoalsPanel({ portfolio, panel }) {
+export default function GoalsPanel({ portfolio, panel, basis = panel.basis, onBasis }) {
+  const liquido = basis === 'liquido';
   const next = panel.rows.find(r => !r.reached);
   return (
     <section className="card rise flex flex-col gap-4 p-6" aria-label="Painel de metas">
@@ -21,12 +24,22 @@ export default function GoalsPanel({ portfolio, panel }) {
           <span className="flex items-center gap-2 text-[15px] font-bold">
             <Trophy size={17} className="text-accent" /> Painel de metas
           </span>
-          <span className="text-xs text-muted">Patrimônio líquido = o que sobraria resgatando tudo hoje, já sem IR e IOF.</span>
+          <span className="text-xs text-muted">
+            {liquido
+              ? 'Líquido = o que sobraria resgatando tudo hoje, já sem IR e IOF.'
+              : 'Bruto = o patrimônio investido do menu (FIIs e Ações pela cotação).'}{' '}
+            Vale para todas as metas do app.
+          </span>
+          {onBasis && (
+            <div className="mt-2">
+              <Segmented value={basis} onChange={onBasis} options={Object.entries(GOAL_BASES).map(([value, label]) => ({ value, label }))} />
+            </div>
+          )}
         </div>
         <div className="text-right">
-          <span className="num block text-[28px] font-extrabold leading-none">{brl(portfolio.net)}</span>
+          <span className="num block text-[28px] font-extrabold leading-none">{brl(panel.current)}</span>
           <span className="text-xs text-muted">
-            bruto {brl(portfolio.gross)} · imposto estimado {brl(portfolio.tax)}
+            bruto {brl(portfolio.gross)} · líquido {brl(portfolio.net)} · imposto estimado {brl(portfolio.tax)}
           </span>
         </div>
       </div>
@@ -55,9 +68,11 @@ export default function GoalsPanel({ portfolio, panel }) {
         ))}
       </ul>
       <p className="text-[11px] text-faint">
-        Simulação: aporte de {brl(panel.monthly)} por mês (seu plano) rendendo {pct(panel.netRate)} a.a. líquido ({pct(panel.grossRate)} bruto, média do plano
-        de aporte, menos 15% de IR). "Em dinheiro de hoje" desconta inflação de {pct(panel.inflation)} a.a. (IPCA 12 meses) e supõe aporte corrigido pela
-        inflação.
+        Simulação: aporte de {brl(panel.monthly)} por mês em investimentos (seu plano, sem a parte que fica na conta corrente) rendendo{' '}
+        {liquido
+          ? `${pct(panel.rate)} a.a. líquido (${pct(panel.grossRate)} bruto, média do plano de aporte, menos 15% de IR)`
+          : `${pct(panel.rate)} a.a. bruto (média do plano de aporte)`}
+        . "Em dinheiro de hoje" desconta inflação de {pct(panel.inflation)} a.a. (IPCA 12 meses) e supõe aporte corrigido pela inflação.
       </p>
     </section>
   );

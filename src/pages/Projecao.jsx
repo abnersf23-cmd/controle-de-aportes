@@ -5,10 +5,13 @@ import ProjectionChart from '@/components/charts/ProjectionChart';
 import Slider from '@/components/ui/Slider';
 import { compactBrl } from '@/components/charts/theme';
 import useSetting from '@/hooks/useSetting';
-import useMarketRates from '@/hooks/useMarketRates';
-import { brl, pct, projectionData, effectiveRate, bucketBalance, stockCost, milestones, weightedAverageRate, realRate, dateLabel } from '@/lib/finance';
+import useGoalBasis from '@/hooks/useGoalBasis';
+import { investmentsOf } from '@/hooks/useInvestments';
+import { isAccount } from '@/lib/account';
+import { PLAN_DEFAULTS } from '@/lib/plan';
+import { goalCurrent, goalGrossRate, goalsPanel, investedMonthly, portfolioNet } from '@/lib/goals';
+import { brl, pct, projectionData, effectiveRate, realRate, dateLabel } from '@/lib/finance';
 
-const PROJECTION_DEFAULTS = { inflation: null, stockReturn: 0, fromCurrent: true };
 const eta = months =>
   months == null
     ? 'mais de 50 anos'
@@ -17,35 +20,54 @@ const eta = months =>
       : `${months < 12 ? `${months} ${months === 1 ? 'mês' : 'meses'}` : `${(months / 12).toLocaleString('pt-BR', { maximumFractionDigits: 1 })} anos`} (${new Date(new Date().getFullYear(), new Date().getMonth() + months, 1).toLocaleDateString('pt-BR', { month: 'short', year: 'numeric' })})`;
 
 export default function Projecao({ data }) {
-  const { buckets, records, extras, withdrawals, stocks } = data;
-  const [opts, saveOpts] = useSetting('projection', PROJECTION_DEFAULTS);
-  const market = useMarketRates();
+  const { records } = data;
+  // Mesmas escolhas das metas do app inteiro (bruto/líquido, retorno de FIIs e Ações, inflação).
+  const g = useGoalBasis();
+  const o = g.projection;
+  const saveOpts = g.saveProjection;
+  const market = g.market;
+  const [plan] = useSetting('contributionPlan', PLAN_DEFAULTS);
   const average = records.length ? records.reduce((s, r) => s + r.planned_total, 0) / records.length : 0;
+  // Padrão: o aporte do plano (o mesmo das metas). Sem plano, a média dos meses registrados.
+  const planMonthly = Number(plan?.monthly) || 0;
+  const base = planMonthly > 0 ? planMonthly : average;
+  const baseLabel = planMonthly > 0 ? 'seu plano' : 'sua média';
   const [manual, setManual] = useState('');
   const [horizon, setHorizon] = useState(12);
-  const monthly = manual === '' ? average : Number(manual);
-  const o = opts || PROJECTION_DEFAULTS;
-  const ipca = market.rates?.ipca;
-  // Inflação: a que você digitou, senão o IPCA dos últimos 12 meses do Banco Central.
-  const inflation = o.inflation ?? ipca?.value ?? 0;
+  const monthly = manual === '' ? base : Number(manual);
+  const ipca = g.ipca;
+  const inflation = g.inflation;
+  // Só investimentos: a conta corrente fica de fora (é o dinheiro das contas), igual ao menu.
+  const buckets = useMemo(() => data.buckets.filter(b => !isAccount(b) && !b.archived), [data.buckets]);
   const stockBucket = buckets.find(b => b.kind === 'stocks');
   const rates = useMemo(() => (stockBucket ? { [stockBucket.id]: Number(o.stockReturn) || 0 } : {}), [stockBucket, o.stockReturn]);
-  // Saldo de hoje por bucket (FIIs e Ações pelo valor aportado, como no patrimônio do Início).
-  const start = useMemo(
-    () => Object.fromEntries(buckets.map(b => [b.id, b.kind === 'stocks' ? stockCost(stocks) : bucketBalance(b, records, extras, withdrawals).balance])),
-    [buckets, records, extras, withdrawals, stocks]
-  );
-  const current = Object.values(start).reduce((s, v) => s + v, 0);
+  // Saldo de hoje por investimento, como no menu (FIIs e Ações pela cotação).
+  const inv = useMemo(() => investmentsOf(data), [data]);
+  const start = useMemo(() => Object.fromEntries(inv.list.map(x => [x.b.id, x.value])), [inv]);
+  const current = inv.total;
+  // Parte do aporte que vai para investimentos (a parte da conta corrente fica na conta).
+  const invMonthly = investedMonthly(data.buckets, monthly);
   const rows = useMemo(
     () =>
       projectionData(buckets, monthly, horizon, { start: o.fromCurrent ? start : {}, rates, inflation }).map((r, i) => ({
         ...r,
-        'Você aportou': Math.round((monthly * (i + 1) + (o.fromCurrent ? current : 0)) * 100) / 100
+        'Você aportou': Math.round((invMonthly * (i + 1) + (o.fromCurrent ? current : 0)) * 100) / 100
       })),
-    [buckets, monthly, horizon, o.fromCurrent, start, rates, inflation, current]
+    [buckets, monthly, invMonthly, horizon, o.fromCurrent, start, rates, inflation, current]
   );
-  const avgRate = weightedAverageRate(buckets, rates);
-  const goals = milestones(current, monthly, avgRate, inflation);
+  const avgRate = goalGrossRate(data.buckets, g.stockReturn);
+  const net = useMemo(() => (g.basis === 'liquido' ? portfolioNet(data) : null), [g.basis, data]);
+  const goalNow = goalCurrent(g.basis, { invested: current, net });
+  const panel = goalsPanel({
+    current: goalNow,
+    monthly,
+    buckets: data.buckets,
+    inflation,
+    basis: g.basis,
+    stockReturn: g.stockReturn,
+    extra: (data.goals || []).map(x => x.target_amount)
+  });
+  const goals = panel.rows;
   const marks = [6, 12, 24, 60, 120, 240, 360].filter(m => m <= horizon);
 
   return (
@@ -69,19 +91,19 @@ export default function Projecao({ data }) {
             {/* Arraste para ver na hora como o aporte muda o futuro. Em branco = sua média. */}
             <Slider
               label="Aporte mensal (R$)"
-              value={manual === '' ? String(Math.round(average)) : manual}
+              value={manual === '' ? String(Math.round(base)) : manual}
               onChange={setManual}
               min={0}
-              max={Math.max(5000, Math.ceil((average * 2) / 1000) * 1000)}
+              max={Math.max(5000, Math.ceil((base * 2) / 1000) * 1000)}
               step={50}
               format={compactBrl}
             />
             <p className="text-xs text-faint">
               {manual === '' ? (
-                `Usando sua média de ${brl(average)} (${records.length} meses registrados).`
+                `Usando ${baseLabel}: ${brl(base)} por mês${planMonthly > 0 ? '' : ` (${records.length} meses registrados)`}.`
               ) : (
                 <button type="button" onClick={() => setManual('')} className="font-semibold text-accent hover:underline">
-                  Voltar para a sua média ({brl(average)})
+                  Voltar para {baseLabel} ({brl(base)})
                 </button>
               )}
             </p>
@@ -195,7 +217,8 @@ export default function Projecao({ data }) {
           <Flag size={18} className="text-accent" /> Metas de patrimônio
         </h2>
         <p className="text-sm text-muted">
-          Partindo de {brl(current)}, aportando {brl(monthly)}/mês com a taxa média de {pct(avgRate)} a.a.
+          Partindo de {brl(goalNow)} ({g.basis === 'liquido' ? 'líquido de IR' : 'bruto'}), aportando {brl(panel.monthly)}/mês em investimentos com{' '}
+          {pct(panel.rate)} a.a.{g.basis === 'liquido' ? ' (já sem 15% de IR)' : ''}. As mesmas contas do painel de metas.
         </p>
         <div className="overflow-x-auto">
           <table className="w-full min-w-[480px] text-sm">
@@ -218,7 +241,7 @@ export default function Projecao({ data }) {
           </table>
         </div>
         <p className="text-xs text-faint">
-          "Poder de compra de hoje" usa a taxa real ({pct(realRate(avgRate, inflation))} a.a., descontando {pct(inflation)} de inflação) e supõe que você
+          "Poder de compra de hoje" usa a taxa real ({pct(realRate(panel.rate, inflation))} a.a., descontando {pct(inflation)} de inflação) e supõe que você
           reajusta o aporte pela inflação todo ano. É a meta que de fato compra o que R$ 1 milhão compra hoje.
         </p>
       </section>

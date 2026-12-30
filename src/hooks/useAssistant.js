@@ -3,15 +3,25 @@ import { db } from '@/db/database';
 import { applyFixed } from '@/db/expenses';
 import { ASSISTANT_DEFAULTS, averageMonthlyBills, monthLeftover, suggestContribution } from '@/lib/assistant';
 import { monthKey } from '@/lib/dates';
+import { INCOME_DEFAULTS, INCOME_KEY, withPlanIncome } from '@/lib/account';
 
 // Lê a planilha de gastos do mês atual e as preferências do assistente (guardadas em settings).
 export default function useAssistant() {
   const month = monthKey();
   const data = useLiveQuery(async () => {
-    const [records, fixed, saved] = await Promise.all([db.expenses.toArray(), db.fixed.toArray(), db.settings.get('assistant')]);
+    const [records, fixed, saved, renda, account] = await Promise.all([
+      db.expenses.toArray(),
+      db.fixed.toArray(),
+      db.settings.get('assistant'),
+      db.settings.get(INCOME_KEY),
+      db.buckets.where('kind').equals('account').first()
+    ]);
     const raw = records.find(r => r.month === month);
     // Contas com 📌 contam mesmo que você ainda não tenha aberto o mês na planilha.
-    const current = applyFixed(fixed, month, raw) || raw;
+    // Entrada vazia = o salário/vale que a conta corrente lança (o "(padrão)" do campo).
+    const plan = { ...INCOME_DEFAULTS, ...(renda?.value || {}) };
+    const filled = applyFixed(fixed, month, raw) || raw;
+    const current = withPlanIncome(filled ? { ...filled, month } : filled, plan, account ? account.account_since || '0000-01-01' : null);
     return { records: records.map(r => (r.month === month ? current : r)).filter(Boolean), current, settings: { ...ASSISTANT_DEFAULTS, ...saved?.value } };
   }, [month]);
   const settings = data?.settings || ASSISTANT_DEFAULTS;
