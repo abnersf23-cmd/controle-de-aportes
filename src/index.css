@@ -826,3 +826,10 @@ input[type='number'] {
     display: none !important;
   }
 }
+
+/* Cifra falando (voz ligada): a boca abre e fecha com o volume da voz (--boca, 0 a 1). */
+.cf .cf-boca {
+  transform-box: fill-box;
+  transform-origin: center;
+  transform: scaleY(calc(0.2 + var(--boca, 0) * 0.95));
+}

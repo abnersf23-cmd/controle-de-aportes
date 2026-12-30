@@ -2,7 +2,7 @@
 // Sem conversa: uma dica calculada pelo app e atalhos. Com conversa: a pergunta, a resposta,
 // os passos e, se for uma ação, Confirmar / Cancelar e depois Desfazer, tudo aqui mesmo.
 import { useEffect, useState } from 'react';
-import { Calculator, ChevronLeft, ChevronRight, EyeOff, Repeat2, Settings2, Sparkles, Undo2, X, Zap } from 'lucide-react';
+import { Calculator, ChevronLeft, ChevronRight, EyeOff, Repeat2, Settings2, Sparkles, Square, Undo2, Volume2, X, Zap } from 'lucide-react';
 import Cifra from './Cifra';
 import { useCifra } from './CifraContext';
 import { pageTip } from '@/lib/cifra';
@@ -328,6 +328,16 @@ export default function CifraStrip({ variant }) {
         {!m && !busy && (
           <button className="btn-ghost p-2" onClick={hideTip} aria-label="Ocultar a mensagem do Cifra" title="Ocultar a mensagem (o Cifra continua aqui)">
             <EyeOff size={16} />
+          </button>
+        )}
+        {m && c.voz && m.text && (
+          <button
+            className="btn-ghost p-2"
+            onClick={() => c.ouvir(m)}
+            aria-label={c.falando ? 'Parar a voz do Cifra' : 'Ouvir a resposta do Cifra'}
+            title={c.falando ? 'Parar' : 'Ouvir de novo'}
+          >
+            {c.falando ? <Square size={15} /> : <Volume2 size={16} />}
           </button>
         )}
         {m && m.state !== 'pending' && m.state !== 'running' && (

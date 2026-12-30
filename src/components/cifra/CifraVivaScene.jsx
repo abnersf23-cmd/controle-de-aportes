@@ -14,6 +14,7 @@ import { resolveFace } from '@/lib/cifraLook';
 import { brl } from '@/lib/finance';
 import CifraStrip from './CifraStrip';
 import { useCifra } from './CifraContext';
+import { estaFalando, nivelVoz } from '@/lib/vozNivel';
 
 const MOOD3D = {
   feliz: 'normal',
@@ -499,7 +500,9 @@ export default function CifraVivaScene({ navFor }) {
         pressing: S.pressing > 0,
         waving: quick === 'feliz' && S.mode !== 'drag',
         sleeping,
-        reduced: reduced()
+        reduced: reduced(),
+        talking: estaFalando(),
+        talk: nivelVoz()
       });
       if (S.down) S.down.vx *= 0.9;
       // Posição na tela (o tapete desce a câmera; aqui compensa para ele não pular).

@@ -3,6 +3,7 @@
 import { useEffect, useState } from 'react';
 import { KeyRound, ShieldCheck, Sparkles } from 'lucide-react';
 import Cifra from '@/components/cifra/Cifra';
+import VozConfig from '@/components/cifra/VozConfig';
 import { Field, Notice, PageHeader, Segmented, Stat } from '@/components/ui/Bits';
 import { useAction } from '@/components/ui/Toast';
 import useSetting from '@/hooks/useSetting';
@@ -112,6 +113,8 @@ export default function CifraConfig() {
         )}
       </section>
 
+      <VozConfig settings={settings} save={save} />
+
       <section className="card rise space-y-4 rounded-[20px] px-[22px] py-5">
         <p className="font-semibold">Gasto da IA · {monthLabel(month)}</p>
         <div className="grid gap-3.5 [grid-template-columns:repeat(auto-fit,minmax(min(100%,170px),1fr))]">
@@ -172,7 +175,7 @@ export default function CifraConfig() {
           />
           <p className="text-xs text-faint">
             Sempre aberto: a dica de cada tela aparece inteira e você pode ocultá-la no ícone do olho (volta quando surgir um assunto novo). Discreto: o Cifra
-            fica pequena no topo e acende um pontinho quando tem algo novo para dizer; você clica para ler. Respostas às suas perguntas sempre aparecem
+            fica pequeno no topo e acende um pontinho quando tem algo novo para dizer; você clica para ler. Respostas às suas perguntas sempre aparecem
             inteiras.
           </p>
         </div>

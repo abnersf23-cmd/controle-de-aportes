@@ -228,7 +228,8 @@ export const OUTFITS = {
 // Monta o miolo do <svg viewBox="-14 -14 148 148">.
 // `u`: prefixo único dos gradientes. `fat`: 1 a 1,16 (engorda com o patrimônio).
 // `effect`: 'aporte' (moeda entra na fenda) | 'gasto' (moeda sai da fenda). `years`: faixa "N anos".
-export function pigSvg({ mood = 'feliz', u = 'cf', fat = 1, outfit = null, effect = null, years = 1 } = {}) {
+// `talk`: o Cifra está falando (voz ligada): boca aberta que abre e fecha com o volume (--boca no CSS).
+export function pigSvg({ mood = 'feliz', u = 'cf', fat = 1, outfit = null, effect = null, years = 1, talk = false } = {}) {
   const m = MOODS.includes(mood) ? mood : 'feliz';
   const wear = outfit ? OUTFITS[outfit] : null;
   const noHand = effect || (wear && wear.hand === false);
@@ -243,6 +244,7 @@ export function pigSvg({ mood = 'feliz', u = 'cf', fat = 1, outfit = null, effec
     (m !== 'comemorando' ? armLeft : '') +
     face(m) +
     snout(u) +
+    (talk ? `<ellipse class="cf-boca" cx="${CX}" cy="${MOUTH + 13}" rx="8" ry="6.5" fill="${INK}"/>` : '') +
     (noHand ? (m === 'comemorando' ? '' : armRight) : hand(u, m)) +
     (wear ? wear.svg : '') +
     ribbon;

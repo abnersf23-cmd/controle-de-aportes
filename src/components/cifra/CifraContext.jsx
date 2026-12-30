@@ -22,6 +22,8 @@ import { climate, fatFor } from '@/lib/cifraLook';
 import { activeTheme } from '@/lib/temas';
 import { today as todayKey } from '@/lib/dates';
 import { hasWebGL } from '@/lib/cifraViva';
+import { aoFalar } from '@/lib/vozNivel';
+import { falarVoz, pararVoz, prepararVoz } from '@/services/cifraVoz';
 
 // Depois de quanto tempo sem mexer no app o Cifra cochila (acorda no primeiro clique ou tecla).
 const SLEEP_AFTER_MS = 3 * 60 * 1000;
@@ -261,7 +263,32 @@ export function CifraProvider({ facts, tab, goTo, children }) {
       patch(m.id, { state: 'error', result: e.message, mood: 'alerta' });
     }
   };
-  const clear = () => setMsgs([]);
+  const clear = () => {
+    pararVoz();
+    setMsgs([]);
+  };
+
+  // Voz (Configurações > Cifra > Voz): o Cifra fala cada resposta nova. Falhou? Fica em silêncio
+  // (o texto já está na tela). Nunca usa a voz do Windows.
+  const [falando, setFalando] = useState(false);
+  useEffect(() => aoFalar(setFalando), []);
+  const vozLigada = Boolean(settings?.voz);
+  useEffect(() => {
+    if (vozLigada) prepararVoz();
+    else pararVoz();
+  }, [vozLigada]);
+  const falado = useRef(new Set());
+  const textoFalado = m => (m.result && ['done', 'undone', 'error', 'canceled'].includes(m.state) ? m.result : m.text);
+  useEffect(() => {
+    const m = msgs[msgs.length - 1];
+    if (!m || m.role !== 'cifra' || m.state === 'running') return;
+    const key = `${m.id}:${m.state || ''}`;
+    if (falado.current.has(key)) return;
+    falado.current.add(key);
+    if (falado.current.size > 60) falado.current = new Set([...falado.current].slice(-30));
+    if (vozLigada) falarVoz(textoFalado(m), { velocidade: Number(settings?.vozVelocidade) || 1 });
+  }, [msgs]); // eslint-disable-line react-hooks/exhaustive-deps
+  const ouvir = m => (falando ? pararVoz() : falarVoz(textoFalado(m), { velocidade: Number(settings?.vozVelocidade) || 1 }));
 
   const value = useMemo(() => {
     // A faixa mostra a última conversa desta tela (ou uma ação ainda esperando ok / com Desfazer).
@@ -318,6 +345,9 @@ export function CifraProvider({ facts, tab, goTo, children }) {
       cancel,
       undo,
       clear,
+      voz: vozLigada,
+      falando,
+      ouvir,
       stripRef,
       vivaRef,
       viva: Boolean(settings && settings.viva !== false && hasWebGL()),
@@ -325,7 +355,7 @@ export function CifraProvider({ facts, tab, goTo, children }) {
       addSlot: id => setSlots(list => [...list, id]),
       removeSlot: id => setSlots(list => list.filter(x => x !== id))
     };
-  }, [facts, tab, goTo, settings, msgs, busy, send, slots, perfil, temas, instalado, event, sleeping]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [facts, tab, goTo, settings, msgs, busy, send, slots, perfil, temas, instalado, event, sleeping, falando]); // eslint-disable-line react-hooks/exhaustive-deps
 
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
 }
