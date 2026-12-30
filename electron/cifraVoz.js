@@ -3,9 +3,9 @@
 // - Voz Kokoro "pm_santa" (português do Brasil), gerada aqui mesmo, sem internet e sem tokens.
 //   Fonemas: espeak-ng (electron/vozFonemas.js). Modelo: onnxruntime-node.
 // - NUNCA usa a voz do Windows, nem como reserva: se qualquer coisa falhar, a resposta é um erro
-//   e a página fica em silêncio (só texto). O motivo vai para %APPDATA%\Controle de Aportes\voz.log.
+//   e a página fica em silêncio (só texto). O motivo vai para %APPDATA%\controle-aportes-local\voz.log.
 // - O modelo (310 MB) não vem no instalador: é baixado uma vez quando você liga a voz em
-//   Configurações > Cifra > Voz, conferido pelo SHA-256 e guardado em %APPDATA%\Controle de Aportes\voz\.
+//   Configurações > Cifra > Voz, conferido pelo SHA-256 e guardado em %APPDATA%\controle-aportes-local\voz\.
 // - A geração roda em segundo plano (o onnxruntime usa as próprias threads), uma frase por vez.
 //
 // Rotas (só a página do app chama, com o cabeçalho x-cifra: 1):
@@ -133,7 +133,7 @@ async function gerar(texto, velocidade) {
 function iniciarDownload() {
   if (baixando) return;
   controle = new AbortController();
-  Object.assign(state, { status: 'baixando', progresso: 0, erro: null });
+  Object.assign(state, { status: 'baixando', progresso: 0, erro: null, aviso: null });
   log('baixando o pacote da voz');
   baixando = mkdir(pastaModelo(), { recursive: true })
     .then(() =>
@@ -142,6 +142,11 @@ function iniciarDownload() {
         signal: controle.signal,
         onProgress: (feito, total) => {
           state.progresso = Math.round((feito / total) * 1000) / 10;
+          state.aviso = null;
+        },
+        onParado: msg => {
+          state.aviso = msg;
+          log(`download da voz ${msg}`);
         }
       })
     )

@@ -92,6 +92,7 @@ export default function VozConfig({ settings, save }) {
                 {FRASE[st.status] || 'Verificando a voz…'}
               </span>
               {st.status === 'baixando' && ` ${Number(st.progresso || 0).toLocaleString('pt-BR')}%`}
+              {st.status === 'baixando' && st.aviso && <span className="block text-xs font-semibold text-amber-500">Download {st.aviso}…</span>}
               {st.erro && st.status !== 'baixando' && <span className="block text-xs text-muted">Motivo: {st.erro}</span>}
             </p>
             {st.status === 'baixando' && (
@@ -150,7 +151,7 @@ export default function VozConfig({ settings, save }) {
           </div>
           <p className="text-xs text-faint">
             O pacote é baixado uma vez e conferido (SHA-256) antes de ser usado; fica na pasta do app neste computador e não entra no backup. Se a voz falhar, o
-            Cifra fica em silêncio e continua respondendo por texto: ele nunca usa a voz do Windows. Diagnóstico em %APPDATA%\Controle de Aportes\voz.log.
+            Cifra fica em silêncio e continua respondendo por texto: ele nunca usa a voz do Windows. Diagnóstico em %APPDATA%\controle-aportes-local\voz.log.
           </p>
         </>
       )}

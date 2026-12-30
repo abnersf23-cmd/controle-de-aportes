@@ -376,7 +376,13 @@ function createWindow() {
     }
   });
 
-  mainWindow.once('ready-to-show', () => mainWindow.show());
+  // Testes automáticos do app empacotado (CONTROLE_APORTES_OCULTO=1, sempre com --user-data-dir
+  // temporário): a janela abre fora da tela, sem roubar o foco e sem aparecer na barra de tarefas.
+  if (process.env.CONTROLE_APORTES_OCULTO === '1') {
+    mainWindow.setSkipTaskbar(true);
+    mainWindow.setPosition(-20000, -20000);
+    mainWindow.once('ready-to-show', () => mainWindow.showInactive());
+  } else mainWindow.once('ready-to-show', () => mainWindow.show());
   // Zoom salvo: aplicado a cada carregamento, antes de a janela aparecer (o Chromium volta a 100% ao recarregar).
   mainWindow.webContents.on('dom-ready', () => mainWindow?.webContents.setZoomFactor(zoom));
   // Ctrl + rodinha do mouse.

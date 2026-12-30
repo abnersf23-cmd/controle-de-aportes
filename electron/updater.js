@@ -7,11 +7,11 @@
 //     O pedido vai direto em releases/latest/download/latest.yml (provedor "generic"). O
 //     provedor "github" padrão lia antes a lista releases.atom, que demora alguns minutos
 //     para mostrar uma versão nova (a 1.1.24 levou ~7 min para aparecer).
-//     Cada passo fica anotado em %APPDATA%\Controle de Aportes\atualizacao.log.
+//     Cada passo fica anotado em %APPDATA%\controle-aportes-local\atualizacao.log.
 //  2. Se houver, baixa em segundo plano.
 //  3. NÃO instala sozinho: a página mostra "Versão nova pronta". Ao clicar, a página monta o
 //     backup completo e manda para cá; este processo grava o arquivo em
-//     %APPDATA%\Controle de Aportes\backups-antes-de-atualizar\ e só então instala e reabre.
+//     %APPDATA%\controle-aportes-local\backups-antes-de-atualizar\ e só então instala e reabre.
 //     Sem backup gravado nos últimos 10 minutos, a instalação é recusada.
 // Rotas (só a página do app chama, com o cabeçalho x-update: 1):
 //   GET /__update/status · POST /__update/check · POST /__update/backup · POST /__update/install

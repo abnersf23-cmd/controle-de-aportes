@@ -51,7 +51,10 @@ const erroCurto = e => String(e?.message || e).slice(0, 300);
 async function modeloOk() {
   try {
     const m = JSON.parse(await readFile(marca(), 'utf8'));
-    return m.sha256 === MODELO_OUVIR.sha256 && Boolean(await stat(path.join(pastaModelo(), 'am', 'final.mdl')).catch(() => null));
+    if (m.sha256 !== MODELO_OUVIR.sha256) return false;
+    // O modelo pequeno pt guarda o final.mdl na raiz; outros modelos do Vosk, em am/.
+    const existe = p => stat(path.join(pastaModelo(), ...p)).then(Boolean, () => false);
+    return (await existe(['final.mdl'])) || existe(['am', 'final.mdl']);
   } catch {
     return false;
   }
@@ -97,7 +100,14 @@ function iniciarDownload() {
     await baixar({ ...MODELO_OUVIR, urls: urlsModelo() }, zip, {
       fetchImpl: (u, o) => net.fetch(u, o),
       signal: controle.signal,
-      onProgress: (b, t) => (state.progresso = Math.floor((b / t) * 100))
+      onProgress: (b, t) => {
+        state.progresso = Math.floor((b / t) * 100);
+        state.aviso = null;
+      },
+      onParado: msg => {
+        state.aviso = msg;
+        log(`download do reconhecimento ${msg}`);
+      }
     });
     // Abre o zip numa pasta nova e só depois troca (um download pela metade nunca vira "pronto").
     const nova = `${pastaModelo()}.novo`;

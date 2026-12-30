@@ -14,6 +14,7 @@ let server;
 let base;
 let modo = 'ok';
 let pedidos = [];
+const abertas = [];
 beforeAll(async () => {
   server = http.createServer((req, res) => {
     pedidos.push(req.headers.range || '');
@@ -35,13 +36,24 @@ beforeAll(async () => {
       modo = 'ok';
       return setTimeout(() => res.destroy(), 20);
     }
+    // "mudo": manda um pedaço e fica com a conexão aberta sem mandar mais nada (o caso do GitHub).
+    if (modo === 'mudo') {
+      res.writeHead(200, { 'Content-Length': corpo.length });
+      res.write(corpo.subarray(0, 80000));
+      modo = 'ok';
+      abertas.push(res);
+      return undefined;
+    }
     res.writeHead(200, { 'Content-Length': corpo.length });
     res.end(corpo);
   });
   await new Promise(r => server.listen(0, '127.0.0.1', r));
   base = `http://127.0.0.1:${server.address().port}/m.onnx`;
 });
-afterAll(() => new Promise(r => server.close(r)));
+afterAll(() => {
+  abertas.forEach(r => r.destroy());
+  return new Promise(r => server.close(r));
+});
 
 async function pasta() {
   return mkdtemp(path.join(os.tmpdir(), 'voz-'));
@@ -140,5 +152,30 @@ describe('pacote da voz: modelo', () => {
     const b = aparar(a);
     expect(b.length).toBeLessThan(a.length / 4);
     expect(b.length).toBeGreaterThanOrEqual(2400);
+  });
+});
+
+describe('pacote da voz: conexão muda', () => {
+  it('sem dados por um tempo: avisa, larga a conexão e continua de onde parou', async () => {
+    const dir = await pasta();
+    modo = 'mudo';
+    pedidos = [];
+    const avisos = [];
+    await baixar(item(base), path.join(dir, 'm.onnx'), { ...opts, semDadosMs: 300, onParado: m => avisos.push(m) });
+    expect(Buffer.compare(await readFile(path.join(dir, 'm.onnx')), DADOS)).toBe(0);
+    expect(avisos).toEqual(['parado, tentando de novo']);
+    expect(pedidos).toEqual(['', 'bytes=80000-']);
+    await rm(dir, { recursive: true, force: true });
+  });
+
+  it('servidor que trava sempre: desiste com o motivo, sem ficar esperando para sempre', async () => {
+    const dir = await pasta();
+    const mudo = () => Promise.resolve({ ok: true, status: 200, body: { getReader: () => ({ read: () => new Promise(() => {}) }) } });
+    const t0 = Date.now();
+    await expect(baixar(item(base), path.join(dir, 'm.onnx'), { ...opts, tentativas: 2, semDadosMs: 100, fetchImpl: mudo })).rejects.toThrow(
+      /sem mandar dados/
+    );
+    expect(Date.now() - t0).toBeLessThan(3000);
+    await rm(dir, { recursive: true, force: true });
   });
 });

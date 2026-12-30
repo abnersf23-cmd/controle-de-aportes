@@ -78,6 +78,7 @@ export default function OuvirConfig() {
                 {FRASE[st.status] || 'Verificando…'}
               </span>
               {st.status === 'baixando' && ` ${Number(st.progresso || 0).toLocaleString('pt-BR')}%`}
+              {st.status === 'baixando' && st.aviso && <span className="block text-xs font-semibold text-amber-500">Download {st.aviso}…</span>}
               {st.erro && st.status !== 'baixando' && <span className="block text-xs text-muted">Motivo: {st.erro}</span>}
             </p>
             {st.status === 'baixando' && (

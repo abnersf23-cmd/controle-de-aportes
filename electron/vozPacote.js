@@ -45,12 +45,36 @@ const espera = ms => new Promise(r => setTimeout(r, ms));
 // Baixa `item` para `destino`. Usa `destino.part` e continua de onde parou (Range). Tenta cada
 // endereço até 3 vezes. No fim confere tamanho e SHA-256; errado, apaga e tenta de novo.
 // fetchImpl: o fetch a usar (net.fetch no app). onProgress(bytes, total).
-export async function baixar(item, destino, { fetchImpl = fetch, onProgress = () => {}, signal, tentativas = 3, pausaMs = 1500 } = {}) {
+// Conexão muda (semDadosMs sem receber nada): larga essa conexão, avisa em onParado e tenta de
+// novo continuando de onde parou. Uma tentativa que avançou não gasta tentativa (até um limite).
+export async function baixar(
+  item,
+  destino,
+  { fetchImpl = fetch, onProgress = () => {}, onParado = () => {}, signal, tentativas = 3, pausaMs = 1500, semDadosMs = 30000 } = {}
+) {
   const part = `${destino}.part`;
   let ultimoErro = null;
+  let reinicios = 0;
   for (const url of item.urls) {
     for (let t = 0; t < tentativas; t++) {
       if (signal?.aborted) throw new Error('Download cancelado');
+      const ctl = new AbortController();
+      const repassar = () => ctl.abort();
+      signal?.addEventListener('abort', repassar, { once: true });
+      let mudo = false;
+      let relogio = null;
+      const vigiar = () => {
+        clearTimeout(relogio);
+        relogio = setTimeout(() => {
+          mudo = true;
+          ctl.abort();
+        }, semDadosMs);
+      };
+      let avancou = false;
+      // Nem todo fetch solta a espera quando é abortado: a espera também acaba no corte.
+      const corte = new Promise((_, rej) => ctl.signal.addEventListener('abort', () => rej(new Error('conexão cortada')), { once: true }));
+      corte.catch(() => {});
+      const comCorte = p => Promise.race([p, corte]);
       try {
         let inicio = await tamanho(part);
         if (inicio > item.bytes) {
@@ -59,7 +83,8 @@ export async function baixar(item, destino, { fetchImpl = fetch, onProgress = ()
         }
         if (inicio < item.bytes) {
           const headers = inicio > 0 ? { Range: `bytes=${inicio}-` } : {};
-          const res = await fetchImpl(url, { headers, signal });
+          vigiar();
+          const res = await comCorte(fetchImpl(url, { headers, signal: ctl.signal }));
           if (res.status === 416) {
             await rm(part, { force: true });
             throw new Error('servidor recusou a retomada');
@@ -72,8 +97,10 @@ export async function baixar(item, destino, { fetchImpl = fetch, onProgress = ()
           try {
             const reader = res.body.getReader();
             for (;;) {
-              const { done, value } = await reader.read();
+              const { done, value } = await comCorte(reader.read());
               if (done) break;
+              vigiar();
+              avancou = true;
               feito += value.byteLength;
               if (feito > item.bytes) throw new Error('arquivo maior que o esperado');
               if (!out.write(value)) await new Promise(r => out.once('drain', r));
@@ -93,8 +120,17 @@ export async function baixar(item, destino, { fetchImpl = fetch, onProgress = ()
         return;
       } catch (e) {
         if (signal?.aborted) throw new Error('Download cancelado');
-        ultimoErro = e;
-        await espera(pausaMs * (t + 1));
+        ultimoErro = mudo ? new Error(`a conexão ficou ${Math.round(semDadosMs / 1000)} s sem mandar dados`) : e;
+        if (mudo) onParado('parado, tentando de novo');
+        // Avançou antes de parar: tenta de novo sem gastar tentativa (no máximo 20 vezes).
+        if (avancou && reinicios < 20) {
+          reinicios += 1;
+          t -= 1;
+        }
+        await espera(pausaMs * (avancou ? 1 : t + 1));
+      } finally {
+        clearTimeout(relogio);
+        signal?.removeEventListener('abort', repassar);
       }
     }
   }
