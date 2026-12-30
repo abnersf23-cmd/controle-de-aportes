@@ -147,11 +147,23 @@ export function quadroAnswer(kind, f) {
 
 // O navegador consegue desenhar em 3D? Se não, o app usa a faixa e a Cifra de sempre.
 let webgl = null;
+// Placa de vídeo "de mentira" (desenho pelo processador): o 3D fica pesado e trava o app.
+// Nesse caso a Cifra volta para a versão 2D.
+export function isSoftwareRenderer(name) {
+  return /swiftshader|llvmpipe|softpipe|software|basic render|mesa offscreen/i.test(String(name || ''));
+}
+function softwareGL(gl) {
+  const ext = gl.getExtension('WEBGL_debug_renderer_info');
+  return isSoftwareRenderer(ext ? gl.getParameter(ext.UNMASKED_RENDERER_WEBGL) : gl.getParameter(gl.RENDERER));
+}
+
 export function hasWebGL() {
   if (webgl != null) return webgl;
   try {
     const c = document.createElement('canvas');
-    webgl = Boolean(window.WebGLRenderingContext && (c.getContext('webgl2') || c.getContext('webgl')));
+    const gl = window.WebGLRenderingContext && (c.getContext('webgl2') || c.getContext('webgl'));
+    webgl = Boolean(gl) && !softwareGL(gl);
+    gl?.getExtension('WEBGL_lose_context')?.loseContext();
   } catch {
     webgl = false;
   }
