@@ -6,3 +6,6 @@ package-lock.json
 exemplo/
 backups/
 *.md
+
+# Arquivos da voz do Cifra (dados do modelo, copiados como vieram)
+vendor/
