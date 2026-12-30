@@ -5,7 +5,7 @@ import { nameKey } from './text';
 
 const facts = { cdi: 14.9, goals: { netRate: 11.4 } };
 
-describe('triagem da Cifra: calculadora', () => {
+describe('triagem do Cifra: calculadora', () => {
   it('lê taxas, prazos e valores', () => {
     expect(parseRate(nameKey('a 1% ao mês'))).toMatchObject({ mes: 1 });
     expect(parseRate(nameKey('a 12% ao ano')).mes).toBeCloseTo(0.9489, 3);
@@ -48,7 +48,7 @@ describe('triagem da Cifra: calculadora', () => {
   });
 });
 
-describe('triagem da Cifra: quando usar a IA', () => {
+describe('triagem do Cifra: quando usar a IA', () => {
   it('pergunta de análise vai para a IA com esforço alto', () => {
     expect(triage('vale a pena antecipar as parcelas do consignado?')).toEqual({ nivel: 'ia', esforco: 'alto' });
     expect(triage('qual a melhor estratégia para quitar minhas dívidas?').esforco).toBe('alto');
@@ -70,7 +70,7 @@ describe('triagem da Cifra: quando usar a IA', () => {
     expect(t.sugestoes[0][0]).toBe('Saldo da conta');
     expect(triage('dividendos').sugestoes.map(s => s[0])).toContain('Proventos');
   });
-  it('as sugestões são perguntas que a Cifra responde sem IA', () => {
+  it('as sugestões são perguntas que o Cifra responde sem IA', () => {
     for (const [, ask] of suggest('saldo sobra vence aporte patrimonio gasto salario meta reserva proventos resumo', 30))
       expect(parseIntent(ask, {}).type).not.toBe('ia');
   });

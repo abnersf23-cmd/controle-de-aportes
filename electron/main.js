@@ -6,7 +6,8 @@
 // 2. Em vez de abrir os arquivos como file://, o app usa um endereço próprio,
 //    app://controle-aportes/. Isso dá ao app uma "origem" fixa: o IndexedDB (onde ficam
 //    seus dados) fica sempre no mesmo lugar e o app roda como site seguro (https-like).
-// 3. A IA da Cifra (electron/cifraAI.js) também roda aqui, com a chave guardada só neste processo.
+// 3. A IA do Cifra (electron/cifraAI.js) também roda aqui, com a chave guardada só neste processo.
+//    A voz do Cifra (electron/cifraVoz.js) também: gerada aqui, sem internet e sem a voz do Windows.
 //    A atualização automática (electron/updater.js) também: baixa do GitHub e só instala depois
 //    de gravar um backup.
 // 4. Quando o app pede /api/bcb/..., /api/yahoo/... ou /api/dolar, quem busca na internet
@@ -23,6 +24,7 @@ import { readFile, rm, stat, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { ask, friendlyError, isValidKey } from './cifraAI.js';
+import { iniciarVoz, vozRoute } from './cifraVoz.js';
 import { MAX_BYTES, testFolder, writeBackupFile } from './cloudFolder.js';
 import { resolveProxyUrl } from './proxyRoutes.js';
 import { checkOnFocus, initUpdater, updateRoute } from './updater.js';
@@ -123,7 +125,7 @@ function zoomRoute(url) {
   return new Response(JSON.stringify({ zoom: current, default: DEFAULT_ZOOM }), { headers: { 'Content-Type': 'application/json' } });
 }
 
-// ---------- IA da Cifra ----------
+// ---------- IA do Cifra ----------
 // A chave fica em cifra-chave.bin (pasta de dados do app), cifrada pelo Windows (safeStorage):
 // só este usuário, neste computador, consegue abrir. A página nunca recebe a chave de volta.
 // Em desenvolvimento (fora do instalador) também vale ANTHROPIC_API_KEY do ambiente ou do .env.
@@ -196,7 +198,7 @@ async function cifraRoute(request, url) {
 
 // ---------- Senha do backup na nuvem ----------
 // A senha do backup automático da pasta do Google Drive fica em backup-senha.bin, cifrada pelo
-// Windows (safeStorage), igual à chave da Cifra. O arquivo que vai para o Drive sai sempre
+// Windows (safeStorage), igual à chave do Cifra. O arquivo que vai para o Drive sai sempre
 // criptografado (AES-256) com ela; sem a senha o arquivo não abre.
 // GET /__backup/senha → { has, canSave } · GET /__backup/senha?ler=1 → { password }
 // POST /__backup/senha { password } (vazia apaga)
@@ -295,6 +297,7 @@ function handleAppProtocol(request) {
   if (url.pathname.startsWith('/__cifra/')) return cifraRoute(request, url);
   if (url.pathname.startsWith('/__backup/')) return backupRoute(request, url);
   if (url.pathname.startsWith('/__update/')) return updateRoute(request, url);
+  if (url.pathname.startsWith('/__voz/')) return vozRoute(request, url);
   if (url.pathname === '/api' || url.pathname.startsWith('/api/')) return proxy(request, url);
   return serveFile(url.pathname);
 }
@@ -426,6 +429,7 @@ if (!app.requestSingleInstanceLock()) {
 
     buildMenu();
     loadZoom().finally(createWindow);
+    iniciarVoz().catch(() => {}); // só olha se o pacote da voz já foi baixado (não carrega nada)
     initUpdater(); // procura versão nova no GitHub (não instala sem você clicar e sem backup)
   });
 

@@ -22,7 +22,7 @@ async function addBill(page, name, value) {
 }
 
 // Férias a partir de 05/04/2027, pagamento do mês anterior: abril recebe férias + vale + salário
-// normais; maio e junho vêm menores, e a Cifra manda separar o valor das contas.
+// normais; maio e junho vêm menores, e o Cifra manda separar o valor das contas.
 test('mês de férias: entradas sozinhas, salário menor no mês descoberto e quanto separar', async ({ page }) => {
   test.setTimeout(60000);
   await page.clock.setFixedTime(new Date(2027, 2, 20, 10, 0));

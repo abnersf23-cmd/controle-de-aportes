@@ -141,7 +141,7 @@ const CONFIG = {
 };
 const MOBILE = SECTIONS;
 
-// Faixa da Cifra no topo, só nas telas que não marcam o lugar dela abaixo do título.
+// Faixa do Cifra no topo, só nas telas que não marcam o lugar dela abaixo do título.
 function CifraFallback() {
   const c = useCifra();
   return c && c.slots.length === 0 && !c.viva ? (

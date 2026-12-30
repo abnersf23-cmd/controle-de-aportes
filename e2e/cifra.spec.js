@@ -10,7 +10,7 @@ const ativarConta = async page => {
   await expect(page.getByText('Conta corrente ativada.')).toBeVisible();
 };
 const pedir = async (page, text) => {
-  const input = page.getByLabel('Pergunte ou peça à Cifra');
+  const input = page.getByLabel('Pergunte ou peça ao Cifra');
   await input.fill(text);
   await input.press('Enter');
 };

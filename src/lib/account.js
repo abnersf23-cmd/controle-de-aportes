@@ -22,7 +22,7 @@ export const suggestAccount = (buckets = []) => buckets.find(b => b.kind !== 'st
 // ---------- Plano de renda (o salário digitado uma vez) ----------
 export const INCOME_KEY = 'renda';
 // payDates: data do salário trocada só num mês ({ '2026-12': '2026-12-28' }), para mês atípico
-// ou para a resposta que você deu à Cifra num mês duvidoso.
+// ou para a resposta que você deu ao Cifra num mês duvidoso.
 export const INCOME_DEFAULTS = { net: 0, hasVale: false, vale: 0, valeDay: 15, payRule: 'fim_mes', payDates: {}, skipped: [] };
 export const PAY_RULES = { ultimo_dia: 'Último dia do mês', fim_mes: 'Fim do mês (dia 30)', quinto_dia_util: '5º dia útil' };
 
@@ -50,7 +50,7 @@ export function payDate(month, rule = 'fim_mes') {
 // "Último dia do mês" (salário por portabilidade): cai no último dia. Se o último dia for
 // segunda, sábado ou domingo, cai na sexta antes, nunca na segunda.
 // Casos duvidosos (essa sexta é feriado, o último dia é feriado, ou é 31/12, que não tem
-// expediente bancário): `doubt: true`. A data proposta é o dia útil anterior, e a Cifra
+// expediente bancário): `doubt: true`. A data proposta é o dia útil anterior, e o Cifra
 // pergunta antes de lançar.
 const PAY_STEP_BACK = { 1: 3, 6: 1, 0: 2 }; // segunda, sábado, domingo → dias até a sexta
 const bankDay = d => isBusinessDay(d) && !(d.getMonth() === 11 && d.getDate() === 31);

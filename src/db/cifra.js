@@ -1,4 +1,4 @@
-// Ações que a Cifra faz depois do Confirmar. Cada uma usa as mesmas funções das telas
+// Ações que o Cifra faz depois do Confirmar. Cada uma usa as mesmas funções das telas
 // e devolve `undo`, que desfaz exatamente o que foi feito.
 import { db } from '@/db/database';
 import { deleteMovement, patchIncomePlan, payBill, quickExpense, restoreIncomePlan, setSalaryDate, unpayBill } from '@/db/account';

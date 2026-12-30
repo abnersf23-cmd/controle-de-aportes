@@ -677,7 +677,7 @@ input[type='number'] {
   flex-basis: calc(100% - 32px);
 }
 
-/* Cifra viva (3D): porquinho por cima das telas, balão que acompanha e quadro com gráfico. */
+/* Cifra vivo (3D): porquinho por cima das telas, balão que acompanha e quadro com gráfico. */
 .cv-pig {
   position: fixed;
   left: 0;
@@ -825,4 +825,11 @@ input[type='number'] {
   .cv-quadro {
     display: none !important;
   }
+}
+
+/* Cifra falando (voz ligada): a boca abre e fecha com o volume da voz (--boca, 0 a 1). */
+.cf .cf-boca {
+  transform-box: fill-box;
+  transform-origin: center;
+  transform: scaleY(calc(0.2 + var(--boca, 0) * 0.95));
 }

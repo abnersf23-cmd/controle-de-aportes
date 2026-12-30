@@ -1,15 +1,15 @@
-// Faixa da Cifra logo abaixo do título de cada tela (como na prévia v3).
+// Faixa do Cifra logo abaixo do título de cada tela (como na prévia v3).
 // Sem conversa: uma dica calculada pelo app e atalhos. Com conversa: a pergunta, a resposta,
 // os passos e, se for uma ação, Confirmar / Cancelar e depois Desfazer, tudo aqui mesmo.
 import { useEffect, useState } from 'react';
-import { Calculator, ChevronLeft, ChevronRight, EyeOff, Repeat2, Settings2, Sparkles, Undo2, X, Zap } from 'lucide-react';
+import { Calculator, ChevronLeft, ChevronRight, EyeOff, Repeat2, Settings2, Sparkles, Square, Undo2, Volume2, X, Zap } from 'lucide-react';
 import Cifra from './Cifra';
 import { useCifra } from './CifraContext';
 import { pageTip } from '@/lib/cifra';
 import { balloonState, tipSignature } from '@/lib/cifraBalao';
 import { usd } from '@/lib/finance';
 
-// Atalhos da faixa: [texto do botão, pergunta que vai para a Cifra].
+// Atalhos da faixa: [texto do botão, pergunta que vai para o Cifra].
 const SHORTCUTS = {
   inicio: f => [
     ...(f.hasAccount && f.projected < 0 ? [['Por que negativo?', 'quanto sobra no fim do mês?']] : [['Quanto sobra?', 'quanto sobra no fim do mês?']]),
@@ -67,7 +67,7 @@ export function CifraHere() {
     addSlot(id);
     return () => removeSlot(id);
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
-  // Com a Cifra viva (3D), a faixa vira o balão que acompanha o porquinho (CifraViva.jsx).
+  // Com o Cifra vivo (3D), a faixa vira o balão que acompanha o porquinho (CifraViva.jsx).
   return c?.slots?.[0] === id && !c.viva ? <CifraStrip /> : null;
 }
 
@@ -95,13 +95,13 @@ export function Fonte({ m }) {
   );
 }
 
-// variant 'balao': o mesmo conteúdo, compacto, dentro do balão da Cifra viva.
+// variant 'balao': o mesmo conteúdo, compacto, dentro do balão do Cifra vivo.
 export default function CifraStrip({ variant }) {
   const balloon = variant === 'balao';
   const c = useCifra();
   // Assinatura da dica que você abriu clicando no sinal (só nesta visita).
   const [openSig, setOpenSig] = useState(null);
-  // No Início, a Cifra fala num lugar só: uma frase por vez, com "1 de N" para ver as outras
+  // No Início, o Cifra fala num lugar só: uma frase por vez, com "1 de N" para ver as outras
   // (o que antes eram os selos roxos espalhados pelos cards).
   const [page, setPage] = useState(0);
   if (!c?.facts || c.settings?.faixa === false) return null;
@@ -135,7 +135,7 @@ export default function CifraStrip({ variant }) {
 
   if (view !== 'inteira') {
     const novo = view === 'sinal-novo';
-    // No balão: só um pontinho perto da Cifra (clique para ler).
+    // No balão: só um pontinho perto do Cifra (clique para ler).
     if (balloon)
       return (
         <section aria-label="Cifra nesta tela" className="print:hidden">
@@ -143,7 +143,7 @@ export default function CifraStrip({ variant }) {
             type="button"
             onClick={openTip}
             className={`cv-dot ${novo ? 'cv-dot-new' : ''}`}
-            aria-label={novo ? 'A Cifra tem algo novo para dizer. Clique para ver.' : 'Mostrar a dica da Cifra'}
+            aria-label={novo ? 'O Cifra tem algo novo para dizer. Clique para ver.' : 'Mostrar a dica do Cifra'}
             title={novo ? 'Tenho algo novo para te dizer' : 'Mostrar a dica'}
           />
         </section>
@@ -154,7 +154,7 @@ export default function CifraStrip({ variant }) {
           type="button"
           onClick={openTip}
           className={`group flex items-center gap-2.5 rounded-full border py-1 pl-1 pr-4 text-left transition hover:-translate-y-0.5 ${novo ? 'border-amber-400/50 bg-amber-400/[0.08]' : 'border-line bg-surface/60'}`}
-          aria-label={novo ? 'A Cifra tem algo novo para dizer. Clique para ver.' : 'Mostrar a dica da Cifra'}
+          aria-label={novo ? 'O Cifra tem algo novo para dizer. Clique para ver.' : 'Mostrar a dica do Cifra'}
         >
           <span className="relative">
             <Cifra size={40} mood={mood} />
@@ -260,13 +260,13 @@ export default function CifraStrip({ variant }) {
         )}
         {pages > 1 && (
           <div className="flex items-center gap-1.5 pt-0.5 text-xs text-faint">
-            <button type="button" className="btn-ghost h-8 w-8 p-0" onClick={() => setPage((at + pages - 1) % pages)} aria-label="Frase anterior da Cifra">
+            <button type="button" className="btn-ghost h-8 w-8 p-0" onClick={() => setPage((at + pages - 1) % pages)} aria-label="Frase anterior do Cifra">
               <ChevronLeft size={15} />
             </button>
             <span className="num" aria-live="polite">
               {at + 1} de {pages}
             </span>
-            <button type="button" className="btn-ghost h-8 w-8 p-0" onClick={() => setPage((at + 1) % pages)} aria-label="Próxima frase da Cifra">
+            <button type="button" className="btn-ghost h-8 w-8 p-0" onClick={() => setPage((at + 1) % pages)} aria-label="Próxima frase do Cifra">
               <ChevronRight size={15} />
             </button>
           </div>
@@ -292,7 +292,7 @@ export default function CifraStrip({ variant }) {
           <button className="btn-secondary min-h-[40px] px-4" onClick={() => c.goTo(m.goTo)}>
             {m.goTo === 'cifra' ? (
               <>
-                <Settings2 size={15} /> Configurações da Cifra
+                <Settings2 size={15} /> Configurações do Cifra
               </>
             ) : (
               'Abrir a tela'
@@ -326,12 +326,22 @@ export default function CifraStrip({ variant }) {
             </button>
           ))}
         {!m && !busy && (
-          <button className="btn-ghost p-2" onClick={hideTip} aria-label="Ocultar a mensagem da Cifra" title="Ocultar a mensagem (a Cifra continua aqui)">
+          <button className="btn-ghost p-2" onClick={hideTip} aria-label="Ocultar a mensagem do Cifra" title="Ocultar a mensagem (o Cifra continua aqui)">
             <EyeOff size={16} />
           </button>
         )}
+        {m && c.voz && m.text && (
+          <button
+            className="btn-ghost p-2"
+            onClick={() => c.ouvir(m)}
+            aria-label={c.falando ? 'Parar a voz do Cifra' : 'Ouvir a resposta do Cifra'}
+            title={c.falando ? 'Parar' : 'Ouvir de novo'}
+          >
+            {c.falando ? <Square size={15} /> : <Volume2 size={16} />}
+          </button>
+        )}
         {m && m.state !== 'pending' && m.state !== 'running' && (
-          <button className="btn-ghost p-2" onClick={c.clear} aria-label="Fechar resposta da Cifra">
+          <button className="btn-ghost p-2" onClick={c.clear} aria-label="Fechar resposta do Cifra">
             <X size={16} />
           </button>
         )}

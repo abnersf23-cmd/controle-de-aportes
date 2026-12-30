@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { CALC_TOOLS, anteciparOuInvestir, anualParaMensal, aporteParaMeta, jurosCompostos, mesesAteMeta, parcela, runCalcTool } from './cifraCalc.js';
 
-describe('calculadora da Cifra', () => {
+describe('calculadora do Cifra', () => {
   it('juros compostos', () => {
     expect(jurosCompostos({ inicial: 1000, taxaMes: 1, meses: 12 }).final).toBe(1126.83);
     expect(jurosCompostos({ mensal: 100, taxaMes: 0, meses: 10 })).toMatchObject({ final: 1000, juros: 0 });

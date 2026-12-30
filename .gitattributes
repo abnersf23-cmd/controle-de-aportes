@@ -1,2 +1,5 @@
 * text=auto
 *.bat text eol=crlf
+
+# Arquivos da voz do Cifra: copiados byte a byte (sem converter fim de linha).
+vendor/voz/** binary

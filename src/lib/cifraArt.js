@@ -1,4 +1,4 @@
-// Desenho da Cifra (o porquinho cofrinho do ícone do app) em SVG, como texto.
+// Desenho do Cifra (o porquinho cofrinho do ícone do app) em SVG, como texto.
 // Mesmo traço da prévia aprovada pelo Abner em 26/12/2026: de frente, com volume, bracinhos
 // e a moeda na mão. Só tem formas fixas e números, nunca texto digitado pela pessoa.
 // As animações ficam em src/index.css (classes .cf-*).
@@ -149,7 +149,7 @@ function extras(m) {
   return '';
 }
 
-// Chapéu de festa (só nos aniversários: o seu e o da Cifra).
+// Chapéu de festa (só nos aniversários: o seu e o do Cifra).
 const HAT = `<g transform="rotate(-16 60 26)"><path d="M45 30 L60 -10 L75 30Z" fill="#f472b6"/><path d="M50 17 L70 17 L72 23 L48 23Z" fill="#fde68a"/><path d="M54 5 L66 5 L67 9 L53 9Z" fill="#60a5fa"/><circle cx="60" cy="-11" r="5" fill="#fbbf24"/></g>`;
 const heart = (x, y, s, c, cls = '', delay = 0) =>
   `<g transform="translate(${x} ${y}) scale(${s})"><path class="${cls}" style="animation-delay:${delay}s" d="M0 3 C0 -2 -7 -2 -7 3 C-7 7 0 11 0 13 C0 11 7 7 7 3 C7 -2 0 -2 0 3Z" fill="${c}"/></g>`;
@@ -228,7 +228,8 @@ export const OUTFITS = {
 // Monta o miolo do <svg viewBox="-14 -14 148 148">.
 // `u`: prefixo único dos gradientes. `fat`: 1 a 1,16 (engorda com o patrimônio).
 // `effect`: 'aporte' (moeda entra na fenda) | 'gasto' (moeda sai da fenda). `years`: faixa "N anos".
-export function pigSvg({ mood = 'feliz', u = 'cf', fat = 1, outfit = null, effect = null, years = 1 } = {}) {
+// `talk`: o Cifra está falando (voz ligada): boca aberta que abre e fecha com o volume (--boca no CSS).
+export function pigSvg({ mood = 'feliz', u = 'cf', fat = 1, outfit = null, effect = null, years = 1, talk = false } = {}) {
   const m = MOODS.includes(mood) ? mood : 'feliz';
   const wear = outfit ? OUTFITS[outfit] : null;
   const noHand = effect || (wear && wear.hand === false);
@@ -243,6 +244,7 @@ export function pigSvg({ mood = 'feliz', u = 'cf', fat = 1, outfit = null, effec
     (m !== 'comemorando' ? armLeft : '') +
     face(m) +
     snout(u) +
+    (talk ? `<ellipse class="cf-boca" cx="${CX}" cy="${MOUTH + 13}" rx="8" ry="6.5" fill="${INK}"/>` : '') +
     (noHand ? (m === 'comemorando' ? '' : armRight) : hand(u, m)) +
     (wear ? wear.svg : '') +
     ribbon;

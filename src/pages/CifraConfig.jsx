@@ -3,6 +3,7 @@
 import { useEffect, useState } from 'react';
 import { KeyRound, ShieldCheck, Sparkles } from 'lucide-react';
 import Cifra from '@/components/cifra/Cifra';
+import VozConfig from '@/components/cifra/VozConfig';
 import { Field, Notice, PageHeader, Segmented, Stat } from '@/components/ui/Bits';
 import { useAction } from '@/components/ui/Toast';
 import useSetting from '@/hooks/useSetting';
@@ -43,7 +44,7 @@ export default function CifraConfig() {
 
   return (
     <div className="space-y-5">
-      <PageHeader title="Cifra" subtitle="Sua assistente. Responde com as contas do próprio app e só usa IA quando a pergunta é aberta." />
+      <PageHeader title="Cifra" subtitle="Seu assistente. Responde com as contas do próprio app e só usa IA quando a pergunta é aberta." />
 
       <section className="card rise flex items-center gap-4 rounded-[20px] px-[22px] py-5">
         <Cifra size={64} mood={settings.ia ? 'feliz' : 'calma'} />
@@ -72,7 +73,7 @@ export default function CifraConfig() {
           </button>
         </div>
 
-        {status && !status.desktop && <Notice>A IA só funciona no app desktop instalado. Aqui (navegador) a Cifra responde só com as contas do app.</Notice>}
+        {status && !status.desktop && <Notice>A IA só funciona no app desktop instalado. Aqui (navegador) o Cifra responde só com as contas do app.</Notice>}
 
         {status?.desktop && (
           <div className="space-y-2">
@@ -112,6 +113,8 @@ export default function CifraConfig() {
         )}
       </section>
 
+      <VozConfig settings={settings} save={save} />
+
       <section className="card rise space-y-4 rounded-[20px] px-[22px] py-5">
         <p className="font-semibold">Gasto da IA · {monthLabel(month)}</p>
         <div className="grid gap-3.5 [grid-template-columns:repeat(auto-fit,minmax(min(100%,170px),1fr))]">
@@ -124,7 +127,7 @@ export default function CifraConfig() {
             tone={used.usd >= settings.tetoUsd * 0.8 ? 'warn' : 'ink'}
           />
         </div>
-        <Field label="Teto por mês (US$)" hint="Perto do teto a Cifra para de chamar a IA até o mês virar. Use o mesmo limite do painel da Anthropic.">
+        <Field label="Teto por mês (US$)" hint="Perto do teto o Cifra para de chamar a IA até o mês virar. Use o mesmo limite do painel da Anthropic.">
           <div className="flex gap-2">
             <input type="number" min="0" step="0.5" value={teto} onChange={e => setTeto(e.target.value)} className="field mt-0 max-w-[140px]" />
             <button className="btn-secondary" onClick={onTeto} disabled={Number(teto) === Number(settings.tetoUsd)}>
@@ -133,7 +136,7 @@ export default function CifraConfig() {
           </div>
         </Field>
         <p className="text-xs text-muted">
-          Como a Cifra decide: primeiro tenta a calculadora e as respostas prontas do app (grátis). Pergunta curta ou confusa vira "Você quis dizer?" com opções
+          Como o Cifra decide: primeiro tenta a calculadora e as respostas prontas do app (grátis). Pergunta curta ou confusa vira "Você quis dizer?" com opções
           prontas; só gasta se você clicar em Perguntar à IA. A IA entra só em perguntas de análise ou dúvidas livres, recebe só a parte do resumo que importa e
           pede as contas ao código do app. Mesma pergunta com os mesmos números reaproveita a resposta.
         </p>
@@ -151,17 +154,17 @@ export default function CifraConfig() {
         </p>
         <label className="flex items-center gap-2 text-sm">
           <input type="checkbox" checked={settings.viva !== false} onChange={e => save({ viva: e.target.checked })} />
-          Cifra viva em 3D: ela anda pelas telas, senta nos cards, leva o balão junto e pode ser arrastada
+          Cifra vivo em 3D: ele anda pelas telas, senta nos cards, leva o balão junto e pode ser arrastado
         </label>
         <p className="text-xs text-faint">
-          Desligada, a Cifra volta a ser o desenho na faixa do topo. Solte a Cifra num lugar vazio e ela flutua na nota de R$ 100 até você pôr num card.
+          Desligado, o Cifra volta a ser o desenho na faixa do topo. Solte o Cifra num lugar vazio e ele flutua na nota de R$ 100 até você pôr num card.
         </p>
         <label className="flex items-center gap-2 text-sm">
           <input type="checkbox" checked={settings.faixa !== false} onChange={e => save({ faixa: e.target.checked })} />
-          Mostrar a faixa da Cifra no topo das telas (ou o balão, com a Cifra viva)
+          Mostrar a faixa do Cifra no topo das telas (ou o balão, com o Cifra vivo)
         </label>
         <div className="space-y-1.5">
-          <p className="text-sm font-semibold">Balão da Cifra</p>
+          <p className="text-sm font-semibold">Balão do Cifra</p>
           <Segmented
             value={settings.balao || 'aberto'}
             onChange={v => save({ balao: v, ocultas: {} })}
@@ -171,8 +174,8 @@ export default function CifraConfig() {
             ]}
           />
           <p className="text-xs text-faint">
-            Sempre aberto: a dica de cada tela aparece inteira e você pode ocultá-la no ícone do olho (volta quando surgir um assunto novo). Discreto: a Cifra
-            fica pequena no topo e acende um pontinho quando tem algo novo para dizer; você clica para ler. Respostas às suas perguntas sempre aparecem
+            Sempre aberto: a dica de cada tela aparece inteira e você pode ocultá-la no ícone do olho (volta quando surgir um assunto novo). Discreto: o Cifra
+            fica pequeno no topo e acende um pontinho quando tem algo novo para dizer; você clica para ler. Respostas às suas perguntas sempre aparecem
             inteiras.
           </p>
         </div>

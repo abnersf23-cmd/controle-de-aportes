@@ -21,7 +21,7 @@ describe('clima do mês', () => {
   });
 });
 
-describe('qual cara a Cifra faz', () => {
+describe('qual cara o Cifra faz', () => {
   it('aviso de aporte e gasto vence o humor da tela', () => {
     expect(resolveFace('alerta', { event: { type: 'aporte' } })).toMatchObject({ mood: 'feliz', effect: 'aporte' });
     expect(resolveFace('calma', { event: { type: 'gasto' } })).toMatchObject({ mood: 'ai', effect: 'gasto' });

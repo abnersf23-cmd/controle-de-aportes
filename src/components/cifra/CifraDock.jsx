@@ -1,5 +1,5 @@
-// Barra da Cifra, fixa embaixo de todas as telas: pergunte ou peça.
-// A resposta aparece na faixa da Cifra no topo da tela (ver CifraStrip.jsx).
+// Barra do Cifra, fixa embaixo de todas as telas: pergunte ou peça.
+// A resposta aparece na faixa do Cifra no topo da tela (ver CifraStrip.jsx).
 import { useState } from 'react';
 import { ArrowUp } from 'lucide-react';
 import Cifra from './Cifra';
@@ -25,11 +25,11 @@ export default function CifraDock() {
           value={text}
           onChange={e => setText(e.target.value)}
           maxLength={500}
-          aria-label="Pergunte ou peça à Cifra"
-          placeholder='Pede pra Cifra: "gastei 20 no uber", "paguei a faculdade"'
+          aria-label="Pergunte ou peça ao Cifra"
+          placeholder='Pede pro Cifra: "gastei 20 no uber", "paguei a faculdade"'
           className="min-h-[40px] min-w-0 flex-1 border-0 bg-transparent text-[14.5px] shadow-none outline-none ring-0 placeholder:text-faint focus:outline-none focus:ring-0 focus-visible:outline-none"
         />
-        <button className="btn-primary h-9 w-9 shrink-0 justify-center rounded-xl p-0" disabled={!text.trim() || c.busy} aria-label="Enviar para a Cifra">
+        <button className="btn-primary h-9 w-9 shrink-0 justify-center rounded-xl p-0" disabled={!text.trim() || c.busy} aria-label="Enviar para o Cifra">
           <ArrowUp size={18} />
         </button>
       </form>

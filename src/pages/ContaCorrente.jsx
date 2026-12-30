@@ -583,7 +583,7 @@ function Salary({ acc }) {
             <span className="font-medium">
               {i.label} · {dateLabel(i.date).slice(0, 5)}
               {i.fixed && <span className="text-xs font-normal text-warn"> · data só deste mês</span>}
-              {i.doubt && !i.fixed && <span className="text-xs font-normal text-muted"> · a Cifra vai confirmar a data</span>}
+              {i.doubt && !i.fixed && <span className="text-xs font-normal text-muted"> · o Cifra vai confirmar a data</span>}
             </span>
             {received.has(i.key) ? (
               <span className={pill('bg-accent/10 text-accent')}>Lançado</span>

@@ -1,6 +1,6 @@
 // Início mais limpo (check-up de 29/12/2026, prévia aprovada): 3 números grandes à vista
 // (conta corrente hoje, patrimônio investido e previsto no fim do mês) com o gasto rápido,
-// a Cifra num lugar só, os próximos 7 dias, um gráfico só com os indicadores em chips e as
+// o Cifra num lugar só, os próximos 7 dias, um gráfico só com os indicadores em chips e as
 // seções Investimentos, Metas e reserva e Movimentações, que abrem e fecham e lembram como
 // você deixou. Os avisos (taxas, orçamento, backup...) foram para o sininho no topo.
 import { useMemo, useState } from 'react';
@@ -76,7 +76,7 @@ export default function Painel({ data, goTo }) {
 
   const { list: invest, total: totalInvested, gain: totalGain } = useInvestments(data);
 
-  // Linha do tempo do patrimônio investido (total menos a conta corrente). A mesma da Cifra.
+  // Linha do tempo do patrimônio investido (total menos a conta corrente). A mesma do Cifra.
   const points = useMemo(
     () => investedTimeline({ buckets, records, extras, withdrawals, stocks }, month, snapshots || {}, acc.account?.id || null),
     [buckets, records, extras, withdrawals, stocks, snapshots, month, acc.account?.id]

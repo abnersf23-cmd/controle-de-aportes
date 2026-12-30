@@ -1,5 +1,5 @@
-// A Cifra em 3D: o porquinho cofrinho montado com formas do three.js (sem arquivo de modelo,
-// sem internet). Este arquivo só desenha: quem decide onde ela está, o humor e a roupa é o
+// O Cifra em 3D: o porquinho cofrinho montado com formas do three.js (sem arquivo de modelo,
+// sem internet). Este arquivo só desenha: quem decide onde ele está, o humor e a roupa é o
 // CifraViva.jsx. Tudo roda no próprio computador.
 //
 // createCifra3D(canvas) devolve { resize, set, react, coinIn, coinOut, frame, dispose }.
@@ -430,10 +430,16 @@ export function createCifra3D(canvas) {
       S.flyDir = -1;
     },
     // Um quadro: dt em segundos, t em segundos e o que o CifraViva sabe agora.
-    // m: { look: [x,y] (-1..1), face (direção -1..1), drag (velocidade), walking, hopK, pressing, sleeping, reduced }
+    // m: { look: [x,y] (-1..1), face (direção -1..1), drag (velocidade), walking, hopK, pressing, sleeping, reduced,
+    //      talking (a voz está tocando), talk (volume 0..1) }
     frame(dt, t, m = {}) {
       const ex = S.expr;
       for (const k in mouth) mouth[k].visible = k === ex.mouth;
+      // Falando (voz ligada): boca aberta que abre e fecha com o volume da voz.
+      if (m.talking) {
+        for (const k in mouth) mouth[k].visible = k === 'open';
+        mouth.open.scale.set(1, 0.25 + Math.min(1, m.talk || 0) * 1.1, 1);
+      } else mouth.open.scale.set(1, 1, 1);
       S.sqV += (-S.sq * 190 - S.sqV * 11) * dt;
       S.sq += S.sqV * dt;
       let ly = m.look?.[0] || 0,
