@@ -178,6 +178,8 @@ export default function useCifraFacts(data) {
       goalsPlus: goalsPanel({ ...goalArgs, monthly: monthly + GOALS_STEP }),
       goalsPlusStep: GOALS_STEP,
       growth,
+      // Últimos 12 meses do patrimônio investido, para o quadro da Cifra ("mostra a evolução").
+      timeline: points.slice(-12).map(p => ({ month: p.month, balance: p.balance })),
       monthGrowth: prevPoint ? { delta: round(inv.total - prevPoint.balance) } : null,
       closing: closingOf(month),
       closingPrev: closingOf(addMonths(month, -1)),

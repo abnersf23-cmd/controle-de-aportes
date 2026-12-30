@@ -67,7 +67,8 @@ export function CifraHere() {
     addSlot(id);
     return () => removeSlot(id);
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
-  return c?.slots?.[0] === id ? <CifraStrip /> : null;
+  // Com a Cifra viva (3D), a faixa vira o balão que acompanha o porquinho (CifraViva.jsx).
+  return c?.slots?.[0] === id && !c.viva ? <CifraStrip /> : null;
 }
 
 // Etiqueta de onde veio a resposta: grátis (app) ou IA (com o custo).
@@ -94,7 +95,9 @@ export function Fonte({ m }) {
   );
 }
 
-export default function CifraStrip() {
+// variant 'balao': o mesmo conteúdo, compacto, dentro do balão da Cifra viva.
+export default function CifraStrip({ variant }) {
+  const balloon = variant === 'balao';
   const c = useCifra();
   // Assinatura da dica que você abriu clicando no sinal (só nesta visita).
   const [openSig, setOpenSig] = useState(null);
@@ -132,6 +135,19 @@ export default function CifraStrip() {
 
   if (view !== 'inteira') {
     const novo = view === 'sinal-novo';
+    // No balão: só um pontinho perto da Cifra (clique para ler).
+    if (balloon)
+      return (
+        <section aria-label="Cifra nesta tela" className="print:hidden">
+          <button
+            type="button"
+            onClick={openTip}
+            className={`cv-dot ${novo ? 'cv-dot-new' : ''}`}
+            aria-label={novo ? 'A Cifra tem algo novo para dizer. Clique para ver.' : 'Mostrar a dica da Cifra'}
+            title={novo ? 'Tenho algo novo para te dizer' : 'Mostrar a dica'}
+          />
+        </section>
+      );
     return (
       <section ref={c.stripRef} aria-label="Cifra nesta tela" className="rise flex items-center gap-3 print:hidden">
         <button
@@ -155,13 +171,17 @@ export default function CifraStrip() {
 
   return (
     <section
-      ref={c.stripRef}
+      ref={balloon ? undefined : c.stripRef}
       aria-label="Cifra nesta tela"
-      className={`rise flex flex-wrap items-center gap-4 rounded-[18px] border px-[18px] py-3.5 transition-colors print:hidden ${TONE[mood] || TONE.calma}`}
-      style={party && !m && !busy && c.themeMode === 'app' ? { borderColor: `${party.cor}88`, background: `${party.cor}14` } : undefined}
+      className={
+        balloon
+          ? 'flex flex-col gap-2.5 print:hidden'
+          : `rise flex flex-wrap items-center gap-4 rounded-[18px] border px-[18px] py-3.5 transition-colors print:hidden ${TONE[mood] || TONE.calma}`
+      }
+      style={!balloon && party && !m && !busy && c.themeMode === 'app' ? { borderColor: `${party.cor}88`, background: `${party.cor}14` } : undefined}
     >
-      <Cifra size={64} mood={mood} />
-      <div className="min-w-[240px] flex-1 space-y-1.5" aria-live="polite">
+      {!balloon && <Cifra size={64} mood={mood} />}
+      <div className={balloon ? 'space-y-1.5 pr-1' : 'min-w-[240px] flex-1 space-y-1.5'} aria-live="polite">
         {busy ? (
           <>
             {question && <p className="text-xs text-muted">Você: {msgsLastUser(c)}</p>}

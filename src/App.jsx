@@ -65,6 +65,7 @@ import { investmentsOf } from '@/hooks/useInvestments';
 import CountUp from '@/components/ui/CountUp';
 import CifraDock from '@/components/cifra/CifraDock';
 import CifraStrip from '@/components/cifra/CifraStrip';
+import CifraViva from '@/components/cifra/CifraViva';
 import { CifraProvider, useCifra } from '@/components/cifra/CifraContext';
 import CifraWatch from '@/components/cifra/CifraWatch';
 import ThemeDeco from '@/components/cifra/ThemeDeco';
@@ -143,7 +144,7 @@ const MOBILE = SECTIONS;
 // Faixa da Cifra no topo, só nas telas que não marcam o lugar dela abaixo do título.
 function CifraFallback() {
   const c = useCifra();
-  return c && c.slots.length === 0 ? (
+  return c && c.slots.length === 0 && !c.viva ? (
     <div className="mb-4">
       <CifraStrip />
     </div>
@@ -289,6 +290,7 @@ export default function App() {
       return (
         <button
           key={x.id}
+          data-cifra-nav={x.id}
           onClick={() => goTo(x.go)}
           aria-current={active ? 'page' : undefined}
           className={`flex flex-col items-center gap-0.5 py-2 text-[10px] font-semibold ${active ? 'text-accent' : 'text-muted'}`}
@@ -300,6 +302,7 @@ export default function App() {
     return (
       <button
         key={x.id}
+        data-cifra-nav={x.id}
         onClick={() => goTo(x.go)}
         aria-current={active ? 'page' : undefined}
         className={`nav-item flex w-full items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-semibold transition ${active ? 'bg-accent/10 text-accent' : 'text-muted hover:bg-surface2 hover:text-ink'}`}
@@ -384,6 +387,7 @@ export default function App() {
         </main>
         <CommandPalette open={search} onClose={() => setSearch(false)} items={searchItems} />
         <CifraDock />
+        <CifraViva navFor={t => [...SECTIONS, CONFIG].find(x => x.has(t))?.id || null} />
 
         {/* Barra inferior (celular) */}
         <nav

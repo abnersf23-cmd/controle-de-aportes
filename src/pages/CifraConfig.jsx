@@ -150,8 +150,15 @@ export default function CifraConfig() {
           cada investimento). Histórico completo, backup e a chave não saem. As perguntas com resposta pronta nunca saem do computador.
         </p>
         <label className="flex items-center gap-2 text-sm">
+          <input type="checkbox" checked={settings.viva !== false} onChange={e => save({ viva: e.target.checked })} />
+          Cifra viva em 3D: ela anda pelas telas, senta nos cards, leva o balão junto e pode ser arrastada
+        </label>
+        <p className="text-xs text-faint">
+          Desligada, a Cifra volta a ser o desenho na faixa do topo. Solte a Cifra num lugar vazio e ela flutua na nota de R$ 100 até você pôr num card.
+        </p>
+        <label className="flex items-center gap-2 text-sm">
           <input type="checkbox" checked={settings.faixa !== false} onChange={e => save({ faixa: e.target.checked })} />
-          Mostrar a faixa da Cifra no topo das telas
+          Mostrar a faixa da Cifra no topo das telas (ou o balão, com a Cifra viva)
         </label>
         <div className="space-y-1.5">
           <p className="text-sm font-semibold">Balão da Cifra</p>
