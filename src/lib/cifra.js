@@ -714,9 +714,8 @@ export function pageTip(tab, f = {}) {
         const hello = `${greeting()}${f.name ? `, ${f.name}` : ''}.`;
         const prev = `Pelo previsto, ${monthName(f.month, false)} fecha em ${brl(f.projected)}`;
         const miss = missing.length ? `, e falta aportar ${brl(missing[0].planned - missing[0].actual)} no ${missing[0].name}` : '';
-        const hasBadges = Object.keys(badges(f)).length > 0;
         return {
-          text: `${hello} ${prev}${miss}.${open.length && !miss ? ` Faltam ${brl(toPay)} em contas.` : ''}${hasBadges ? '\nToque num selo roxo que eu explico ou resolvo.' : ''}`,
+          text: `${hello} ${prev}${miss}.${open.length && !miss ? ` Faltam ${brl(toPay)} em contas.` : ''}`,
           mood: f.projected < 0 || late ? 'alerta' : 'calma'
         };
       }

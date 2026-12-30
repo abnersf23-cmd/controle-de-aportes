@@ -7,11 +7,10 @@ import BucketForm from '@/components/forms/BucketForm';
 import { PageHeader } from '@/components/ui/Bits';
 import { useAction } from '@/components/ui/Toast';
 import useInvestments from '@/hooks/useInvestments';
-import BankCheckAll from '@/components/rendimento/BankCheckAll';
+import BankCheckAll, { saveBankChecks } from '@/components/rendimento/BankCheckAll';
 import QuickMoveForm from '@/components/rendimento/QuickMoveForm';
 import useQuickMove from '@/components/rendimento/useQuickMove';
 import { withdrawalCategories } from '@/lib/withdrawalCategories';
-import { withCheck } from '@/lib/bankCheck';
 import { brl, bucketBalance } from '@/lib/finance';
 import { isAccount } from '@/lib/account';
 import { portfolioNet } from '@/lib/goals';
@@ -149,12 +148,7 @@ export default function Investimentos({ data, goTo }) {
             ]}
             onCancel={() => setChecking(false)}
             onSave={async list => {
-              const ok = await run(async () => {
-                for (const { bucket, check, date } of list)
-                  await data.updateBucket(bucket.id, {
-                    bank_checks: withCheck(bucket, { date, bank: check.bank, app: check.app, diff: check.diff, status: check.status, adjusted: false })
-                  });
-              }, 'Conferência registrada.');
+              const ok = await run(() => saveBankChecks(list, data), list.some(x => x.adjust) ? 'Conferido e ajustado.' : 'Conferência registrada.');
               if (ok) setChecking(false);
             }}
           />

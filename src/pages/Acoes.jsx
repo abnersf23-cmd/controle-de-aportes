@@ -1,11 +1,13 @@
 import { useMemo, useState } from 'react';
-import { LayoutGrid, List, Minus, Pencil, Plus, RefreshCw, Trash2, TrendingDown, TrendingUp } from 'lucide-react';
+import { HandCoins, LayoutGrid, List, Minus, Pencil, Plus, RefreshCw, Trash2, TrendingDown, TrendingUp } from 'lucide-react';
 import Modal from '@/components/ui/Modal';
 import { Empty, PageHeader, Stat } from '@/components/ui/Bits';
 import { useAction } from '@/components/ui/Toast';
 import { useConfirm } from '@/components/ui/Confirm';
 import StockTradeForm from '@/components/forms/StockTradeForm';
 import StockForm from '@/components/forms/StockForm';
+import ProventoForm from '@/components/forms/ProventoForm';
+import { receiveProvento, undoProvento } from '@/db/proventos';
 import { dividendYield } from '@/lib/stocks';
 import { payMonth } from '@/lib/proventos';
 import Pager from '@/components/ui/Pager';
@@ -212,6 +214,9 @@ export default function Acoes({ data }) {
         <button onClick={refresh} disabled={quotesLoading} className="btn-secondary">
           <RefreshCw size={16} className={quotesLoading ? 'animate-spin' : ''} /> Atualizar cotações
         </button>
+        <button onClick={() => setModal({ kind: 'provento' })} disabled={!stocks.some(st => stockQuantity(st) > 0)} className="btn-secondary">
+          <HandCoins size={16} /> Recebi provento
+        </button>
         <button onClick={() => setModal({ kind: 'trade', mode: 'buy' })} disabled={!stocks.length} className="btn-primary">
           <Plus size={16} /> Registrar compra
         </button>
@@ -383,7 +388,9 @@ export default function Acoes({ data }) {
               : 'Registrar compra'
             : modal?.kind === 'edit'
               ? `Editar ${modal.stock.ticker}`
-              : 'Adicionar ativo'
+              : modal?.kind === 'provento'
+                ? 'Recebi provento'
+                : 'Adicionar ativo'
         }
         subtitle={modal?.stock?.ticker && modal?.kind === 'trade' ? modal.stock.ticker : undefined}
       >
@@ -400,6 +407,25 @@ export default function Acoes({ data }) {
                 modal.mode === 'sell' ? 'Venda registrada.' : 'Compra registrada.'
               )
             }
+          />
+        )}
+        {modal?.kind === 'provento' && (
+          <ProventoForm
+            stocks={stocks}
+            stock={modal.stock}
+            quotes={quotes}
+            onCancel={close}
+            onSave={async f => {
+              let res = null;
+              const ok = await run(
+                async () => {
+                  res = await receiveProvento(f);
+                },
+                'Provento lançado.',
+                { action: { label: 'Desfazer', onClick: () => res && undoProvento(res.stock.id, res.entry.id) } }
+              );
+              if (ok) close();
+            }}
           />
         )}
         {modal?.kind === 'new' && <StockForm onCancel={close} onSave={f => done(() => data.addStock(f), `${f.ticker} adicionado.`)} />}

@@ -3,7 +3,8 @@ import { AlertTriangle, ArrowDownLeft, ArrowUpRight, FileUp, HandCoins, Landmark
 import AccountActivation from '@/components/conta/AccountActivation';
 import IncomeForm from '@/components/conta/IncomeForm';
 import WorkForm from '@/components/conta/WorkForm';
-import { DueList } from '@/components/conta/MonthCalendar';
+import MonthCalendar, { DueList } from '@/components/conta/MonthCalendar';
+import BankCheckAll, { saveBankChecks } from '@/components/rendimento/BankCheckAll';
 import { Notice, PageHeader, Segmented } from '@/components/ui/Bits';
 import Modal from '@/components/ui/Modal';
 import Pager from '@/components/ui/Pager';
@@ -26,7 +27,7 @@ import {
   syncCredits,
   unlinkResgate
 } from '@/db/account';
-import { brl, dateLabel, DAY_COUNTS, dayCount, effectiveRate, monthLabel, pct } from '@/lib/finance';
+import { brl, bucketBalance, dateLabel, DAY_COUNTS, dayCount, effectiveRate, monthLabel, pct } from '@/lib/finance';
 import { dailyBalance, filterStatement, idleLots, paginate } from '@/lib/account';
 import { addMonths, today as todayKey } from '@/lib/dates';
 import Saques from '@/pages/Saques';
@@ -35,6 +36,8 @@ const TABS = [
   { value: 'extrato', label: 'Extrato' },
   { value: 'salario', label: 'Salário' },
   { value: 'rendimento', label: 'Rendimento' },
+  { value: 'calendario', label: 'Calendário' },
+  { value: 'conferencia', label: 'Conferência com o banco' },
   { value: 'revisar', label: 'Revisar' },
   { value: 'investimentos', label: 'Saques de investimentos' }
 ];
@@ -171,9 +174,53 @@ export default function ContaCorrente({ data, goTo }) {
       )}
       {tab === 'salario' && <Salary acc={acc} />}
       {tab === 'rendimento' && <Yield acc={acc} goTo={goTo} />}
+      {tab === 'calendario' && (
+        <div className="grid gap-4 lg:grid-cols-[minmax(0,1.3fr)_minmax(0,1fr)]">
+          <MonthCalendar month={acc.month} today={acc.today} incomes={acc.incomes} bills={acc.bills} />
+          <section className="card rise p-5">
+            <h2 className="mb-2 font-bold">Contas do mês</h2>
+            <DueList bills={acc.bills} today={acc.today} limit={30} onOpen={() => goTo('gastos')} />
+          </section>
+        </div>
+      )}
+      {tab === 'conferencia' && <MonthCheck data={data} run={run} />}
       {tab === 'revisar' && <Review acc={acc} data={data} />}
       {tab === 'investimentos' && <Saques data={data} goTo={goTo} />}
     </div>
+  );
+}
+
+// Conferência do mês com o banco: todos os saldos numa tela só (a conta corrente e os
+// investimentos de renda fixa; dólar e FIIs ficam de fora porque o banco mostra outro valor).
+function MonthCheck({ data, run }) {
+  const items = data.buckets
+    .filter(b => b.kind !== 'stocks' && b.rate_type !== 'fed' && !b.archived)
+    .sort((a, b) => (a.kind === 'account' ? -1 : b.kind === 'account' ? 1 : 0))
+    .map(b => ({ b, value: bucketBalance(b, data.records, data.extras, data.withdrawals).balance }));
+  const last = data.buckets
+    .flatMap(b => (b.bank_checks || []).map(c => c.date))
+    .sort()
+    .slice(-1)[0];
+  return (
+    <section className="card rise space-y-2 p-5" aria-label="Conferência com o banco">
+      <div className="flex flex-wrap items-baseline justify-between gap-2">
+        <h2 className="font-bold">Conferência com o banco</h2>
+        <span className="text-xs text-faint">{last ? `Última conferência: ${dateLabel(last)}` : 'Nenhuma conferência ainda'}</span>
+      </div>
+      <BankCheckAll
+        page
+        items={items}
+        onSave={list =>
+          run(
+            async () => {
+              const n = await saveBankChecks(list, data);
+              return n;
+            },
+            list.some(x => x.adjust) ? 'Conferido e ajustado: o app agora bate com o banco.' : 'Conferência registrada.'
+          )
+        }
+      />
+    </section>
   );
 }
 

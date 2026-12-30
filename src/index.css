@@ -645,3 +645,34 @@ input[type='number'] {
 .no-motion .cf .cf-coin-out {
   opacity: 0;
 }
+
+/* Botão de olho: esconde os valores do app inteiro (bom para print e para mostrar o app).
+   Tudo que é número de dinheiro usa a classe .num; gráficos marcam com .money. */
+.hide-values .num,
+.hide-values .money,
+.hide-values .recharts-cartesian-axis-tick-value,
+.hide-values .recharts-tooltip-wrapper,
+.hide-values .recharts-label {
+  filter: blur(7px);
+  user-select: none;
+}
+.hide-values input.num {
+  filter: none;
+}
+
+/* Modo compacto (Configurações > Aparência): menos espaço entre e dentro dos cards. */
+.compact .card:not(.p-0):not(.no-compact) {
+  padding: 14px 16px;
+}
+.compact .space-y-6 > :not([hidden]) ~ :not([hidden]),
+.compact .space-y-5 > :not([hidden]) ~ :not([hidden]) {
+  margin-top: 0.75rem;
+}
+.compact .num-hero {
+  font-size: 26px;
+}
+
+/* Avisos dentro do sininho: o texto ocupa a linha toda e os botões descem para baixo dele. */
+.notice-list .flex-1 {
+  flex-basis: calc(100% - 32px);
+}

@@ -19,9 +19,11 @@ describe('CSP do app desktop', () => {
 });
 
 describe('permissões', () => {
-  it('nega câmera, microfone, localização, notificações e leitura da área de transferência', () => {
-    for (const p of ['media', 'geolocation', 'notifications', 'clipboard-read', 'display-capture', 'openExternal'])
-      expect(ALLOWED_PERMISSIONS.has(p)).toBe(false);
+  it('nega câmera, microfone, localização e leitura da área de transferência', () => {
+    for (const p of ['media', 'geolocation', 'clipboard-read', 'display-capture', 'openExternal']) expect(ALLOWED_PERMISSIONS.has(p)).toBe(false);
+  });
+  it('deixa os lembretes do Windows aparecerem', () => {
+    expect(ALLOWED_PERMISSIONS.has('notifications')).toBe(true);
   });
   it('mantém a pasta do backup automático funcionando', () => {
     expect(ALLOWED_PERMISSIONS.has('fileSystem')).toBe(true);
