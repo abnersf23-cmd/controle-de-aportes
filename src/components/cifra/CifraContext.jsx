@@ -87,6 +87,17 @@ export function CifraProvider({ facts, tab, goTo, children }) {
       if (!opts.forceAI) {
         push({ role: 'user', text: q });
         showStrip();
+        // "sim" / "não" com uma ação esperando ok, e "desfaz" depois de uma ação feita (escrito ou falado).
+        const curta = q.split(/\s+/).length <= 3 ? respostaCurta(q) : null;
+        const pend = msgsRef.current.find(m => m.state === 'pending');
+        const feita = [...msgsRef.current].reverse().find(m => m.state === 'done' && m.undo);
+        if (curta === 'sim' && pend) return confirmRef.current(pend);
+        if (curta === 'nao' && pend) return cancelRef.current(pend);
+        if (curta === 'desfazer') {
+          if (feita) return undoRef.current(feita);
+          push({ role: 'cifra', text: 'Não tem nada para desfazer agora.', mood: 'calma', fonte: 'pronta' });
+          return;
+        }
         // Nível 1: calculadora (frase com todos os números) e glossário.
         const calc = parseCalc(q, facts) || parseGlossary(q);
         if (calc) {
@@ -119,6 +130,7 @@ export function CifraProvider({ facts, tab, goTo, children }) {
             goTo: local.goTo,
             glow: local.glow,
             quadro: local.quadro,
+            sugestoes: local.sugestoes,
             state: local.action ? 'pending' : null,
             fonte: 'pronta'
           });
@@ -265,6 +277,13 @@ export function CifraProvider({ facts, tab, goTo, children }) {
       patch(m.id, { state: 'error', result: e.message, mood: 'alerta' });
     }
   };
+  // Para o send (definido antes) chamar as versões atuais.
+  const confirmRef = useRef(confirm);
+  confirmRef.current = confirm;
+  const cancelRef = useRef(cancel);
+  cancelRef.current = cancel;
+  const undoRef = useRef(undo);
+  undoRef.current = undo;
   const clear = () => {
     pararVoz();
     setMsgs([]);

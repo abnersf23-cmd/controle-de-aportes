@@ -13,6 +13,10 @@ import { brl, pct as pctLabel, rebalanceForEdit, round } from './finance';
 import { nameKey } from './text';
 import { parseQuadro, quadroAnswer } from './cifraViva';
 import { EXTRA_TYPES, extraAnswer, parseExtra } from './cifraExtras';
+import { corrigirFrase } from './cifraFuzzy';
+import { COMANDOS } from '../../electron/cifraComandos.js';
+
+export { COMANDOS };
 
 // Mesmas categorias do Gasto rápido (components/conta/QuickExpense.jsx).
 export const EXPENSE_CATEGORIES = ['comer fora', 'lazer', 'mercado extra', 'transporte', 'compras', 'outros'];
@@ -80,8 +84,75 @@ const SCREENS = [
   ['inicio', ['inicio', 'painel']]
 ];
 
+// ---------- Lançamentos (aporte, depósito, saque, transferência, provento) ----------
+const V_APORTE = /\b(aportei|aportar|aporte|aporto|aporta|guardei|guardar|guarda|apliquei|aplicar|investi|investir|coloquei|botei|pus)\b/;
+const V_DEPOSITO = /\b(depositei|depositar|deposito|deposita|entrou|entraram|caiu|cairam|recebi|ganhei)\b/;
+const V_SAQUE = /\b(saquei|sacar|saque|resgatei|resgatar|resgate|tirei|tirar|retirei|retirar)\b/;
+const V_TRANSF = /\b(transferi|transferir|transfere|passei|movi|mandei)\b/;
+const isConta = w => /\b(conta( corrente)?|caixa|banco)\b/.test(w);
+
+// Bucket citado num pedaço da frase (nome inteiro ou palavra de 4+ letras do nome).
+function bucketEm(pedaco, facts) {
+  const lista = (facts.buckets || []).filter(b => b.kind !== 'account');
+  return findByName(lista, pedaco) || null;
+}
+
+export function parseMovimento(text, t, amount, facts = {}) {
+  if (!amount) return null;
+  // Pergunta não é lançamento: "quanto fico se resgatar 500?", "devo aportar 200 no tesouro?".
+  if (/\?\s*$/.test(text) || /^(quanto|qual|quais|como|onde|quando|por que|porque|devo|deveria|vale|compensa|se|e se|posso|consigo|da pra|da para)\b/.test(t))
+    return null;
+  // Provento: "recebi 12,50 de MXRF11", "caiu 30 de dividendo do itsa4".
+  const ativo = (facts.stocks || []).find(s => s.ticker && new RegExp(`\\b${nameKey(s.ticker)}\\b`).test(t));
+  if (ativo && (V_DEPOSITO.test(t) || /\b(provento|proventos|dividendo|dividendos|rendimento|jcp)\b/.test(t)))
+    return { type: 'provento', stockId: ativo.id, amount };
+  // Transferência: "transferi 100 do cofrinho para a conta", "passei 100 do cofrinho pro tesouro".
+  const tr = /\b(?:do|da|de)\s+(.+?)\s+(?:para|pra|pro|p\/)\s+(?:a |o )?(.+)$/.exec(t);
+  if (V_TRANSF.test(t) && tr) {
+    const de = isConta(tr[1]) ? 'conta' : bucketEm(tr[1], facts)?.id || null;
+    const para = isConta(tr[2]) ? 'conta' : bucketEm(tr[2], facts)?.id || null;
+    return { type: 'transferir', amount, de, para };
+  }
+  // Saque: "saquei 200 do cofrinho", "resgatei 200 do tesouro".
+  if (V_SAQUE.test(t)) {
+    const b = bucketEm(t, facts);
+    if (b || !isConta(t)) return { type: 'saque', amount, bucketId: b?.id || null };
+  }
+  // Aporte: "aportei 86 no cofrinho", "coloquei 50 na reserva", "aporte de 86 no Tesouro".
+  // (não confunde com "aporte mensal de 800" = plano, que já foi lido antes)
+  if (V_APORTE.test(t) && !/\b(mensal|por mes|todo mes|meta de aporte|plano)\b/.test(t)) {
+    if (isConta(t) && !bucketEm(t, facts)) return { type: 'deposito', amount, note: '' };
+    return { type: 'aporte', amount, bucketId: bucketEm(t, facts)?.id || null };
+  }
+  // Depósito na conta: "depositei 100 na conta", "entrou 100 na conta", "recebi 100 de pix".
+  if (V_DEPOSITO.test(t) && (isConta(t) || /\b(pix|transferencia|reembolso|presente|venda)\b/.test(t) || /^(depositei|deposito)\b/.test(t))) {
+    const tipo = /\bpix\b/.test(t)
+      ? 'Pix recebido'
+      : /reembolso/.test(t)
+        ? 'Reembolso'
+        : /presente/.test(t)
+          ? 'Presente'
+          : /venda|vendi/.test(t)
+            ? 'Venda de algo'
+            : 'Outro';
+    return { type: 'deposito', amount, category: tipo };
+  }
+  return null;
+}
+
 // Lê a frase e diz o que a pessoa quer. `facts` só é usado para achar nomes (contas, buckets).
+// Não entendeu? Tenta de novo com os erros de digitação corrigidos e os números por extenso em
+// algarismos; se assim entender, marca `corrigido` (a resposta mostra "Entendi: ...").
 export function parseIntent(input, facts = {}) {
+  const i = parseIntentBase(input, facts);
+  if (i.type !== 'ia') return i;
+  const fix = corrigirFrase(input, facts);
+  if (!fix.trocas.length) return i;
+  const j = parseIntentBase(fix.texto, facts);
+  return j.type === 'ia' || j.type === 'vazio' ? i : { ...j, corrigido: fix.texto, trocas: fix.trocas };
+}
+
+function parseIntentBase(input, facts = {}) {
   const text = String(input || '').trim();
   const t = nameKey(text);
   if (!t) return { type: 'vazio' };
@@ -124,11 +195,20 @@ export function parseIntent(input, facts = {}) {
   if (amount && changeVerb && /\b(plano|aporte mensal|aportar por mes|aporte por mes|meta de aporte)\b/.test(t))
     return { type: 'plano-valor', monthly: amount };
 
+  // "aporte mensal de 800", "plano de 700" (sem verbo de mudar).
+  if (amount && /^(o )?(aporte mensal|plano( mensal)?( de aporte)?|meta de aporte)\s+(de|para|pra|=)\s/.test(t))
+    return { type: 'plano-valor', monthly: amount };
   // Simular: "e se eu aportar 300?", "simula um aporte de 200".
   if (amount && /(e se (eu )?aport|simula|se eu aport|posso aportar \d|da (pra|para) aportar \d|consigo aportar \d)/.test(t))
     return { type: 'simular', value: amount };
   if (/quanto (eu )?(posso|da pra|da para|consigo|devo|vou poder) aportar|quanto (da|sobra) (pra|para) aportar|da (pra|para) aportar/.test(t))
     return { type: 'capacidade' };
+
+  // Lançamentos nos buckets e na conta (mesmas funções das telas; sempre com Confirmar):
+  // "recebi 12,50 de MXRF11", "transferi 100 do cofrinho para a conta", "saquei 200 do cofrinho",
+  // "aportei 86 no cofrinho", "depositei 100 na conta".
+  const mov = parseMovimento(text, t, amount, facts);
+  if (mov) return mov;
 
   // Pagar conta: "paguei a faculdade", "marca a internet como paga".
   if (/\b(paguei|pagar|pague|paga|quitei|quitar)\b/.test(t)) {
@@ -137,7 +217,9 @@ export function parseIntent(input, facts = {}) {
     if (bill) return { type: 'pagar', key: bill.key, amount: amount && amount < bill.left ? amount : null };
   }
   // Gasto: "gastei 20 no uber", "comprei um lanche de 15".
-  if (amount && /\b(gastei|comprei|paguei|gasto|saiu|torrei|lanca|lancar|lance|anota|anotar|anote)\b/.test(t)) {
+  // Também "uber 20" / "20 de ifood": frase curta só com valor e algo que é gasto.
+  const curtaGasto = amount && t.split(' ').length <= 4 && guessExpenseCategory(text) !== 'outros' && !/\?\s*$/.test(text);
+  if (curtaGasto || (amount && /\b(gastei|comprei|paguei|gasto|saiu|torrei|lanca|lancar|lance|anota|anotar|anote)\b/.test(t))) {
     const after = /(?:\b(?:no|na|nos|nas|em|com|de|do|da|pro|pra)\s+)([^\d]+?)\s*$/.exec(text.replace(/r\$\s*/gi, ''));
     const before = /\b(?:comprei|gastei)\s+(?:um|uma|uns|umas)?\s*([^\d]+?)\s+(?:de|por)\s+(?:r\$\s*)?\d/i.exec(text);
     const raw = (after?.[1] || before?.[1] || '').replace(/^(um|uma|o|a)\s+/i, '').trim();
@@ -425,11 +507,146 @@ export function planSplit(buckets = [], monthly = 0, percentages = null) {
 const splitText = rows => rows.map(r => `${r.name} ${pctLabel(r.percentage)} = ${brl(r.amount)}${r.stays ? ' (fica na conta)' : ''}`).join(' · ');
 
 export const HELP_TEXT =
-  'Posso responder na hora, sem IA: saldo, quanto sobra no fim do mês, o que vence, quanto dá para aportar, "e se eu aportar 300?", como estão os aportes, patrimônio, onde você mais gasta, quanto fica líquido se resgatar, ganho real acima da inflação, "quando chego em 10 mil?" e se a caixinha bate com o banco. Também faço, sempre pedindo Confirmar antes: "gastei 20 no uber", "paguei a internet", "muda o plano para 600", "muda o Tesouro para 40%", "meu salário cai no último dia do mês", "este mês o salário cai dia 28" e "o vale cai dia 20". Também digo se tem versão nova do app ("tem versão nova?") e atualizo com backup antes ("atualiza o app"). Nas datas comemorativas: "quanto posso gastar no presente?", "dá para comprar um fone de 300?", "quanto meu patrimônio cresceu?" e "revisar minhas metas". E ainda: "resumo do mês", "quanto vou receber de proventos?", "minha renda passiva cobre a meta?" e "como está minha reserva?". Para abrir uma tela: "abre gastos". Para ver um gráfico na hora, em qualquer tela: "mostra meus gastos por categoria", "mostra a evolução do patrimônio", "gráfico dos proventos" e "mostra minha carteira". Calculadora: "quanto rende 1000 em 12 meses a 1%?", "guardando 200 por mês, quando chego em 5 mil?", "quanto guardar por mês para ter 10 mil em 2 anos?", "parcela de 3000 em 10x a 2%" e "o que é CDI?".';
+  'Posso responder na hora, sem IA: saldo, quanto sobra no fim do mês, o que vence, quanto dá para aportar, "e se eu aportar 300?", como estão os aportes, patrimônio, onde você mais gasta, quanto fica líquido se resgatar, ganho real acima da inflação, "quando chego em 10 mil?" e se a caixinha bate com o banco. Também faço, sempre pedindo Confirmar antes: "gastei 20 no uber", "aportei 86 no cofrinho", "depositei 100 na conta", "saquei 200 do tesouro", "transferi 100 do cofrinho para a conta", "recebi 12,50 de MXRF11", "paguei a internet", "muda o plano para 600", "muda o Tesouro para 40%", "meu salário cai no último dia do mês", "este mês o salário cai dia 28" e "o vale cai dia 20". Depois, "desfaz" desfaz o último. Também digo se tem versão nova do app ("tem versão nova?") e atualizo com backup antes ("atualiza o app"). Nas datas comemorativas: "quanto posso gastar no presente?", "dá para comprar um fone de 300?", "quanto meu patrimônio cresceu?" e "revisar minhas metas". E ainda: "resumo do mês", "quanto vou receber de proventos?", "minha renda passiva cobre a meta?" e "como está minha reserva?". Para abrir uma tela: "abre gastos". Para ver um gráfico na hora, em qualquer tela: "mostra meus gastos por categoria", "mostra a evolução do patrimônio", "gráfico dos proventos" e "mostra minha carteira". Calculadora: "quanto rende 1000 em 12 meses a 1%?", "guardando 200 por mês, quando chego em 5 mil?", "quanto guardar por mês para ter 10 mil em 2 anos?", "parcela de 3000 em 10x a 2%" e "o que é CDI?".';
+
+// ---------- Respostas dos lançamentos ----------
+const MOV_TYPES = ['aporte', 'deposito', 'saque', 'transferir', 'provento'];
+const nomeBucket = (f, id) => (id === 'conta' ? 'Conta corrente' : (f.buckets || []).find(b => b.id === id)?.name || '');
+// "Em qual bucket?": opções clicáveis com a frase pronta (nada é gravado até o Confirmar).
+const escolherBucket = (f, frase, pergunta) => {
+  const lista = (f.buckets || []).filter(b => b.kind !== 'account' && b.kind !== 'stocks');
+  return {
+    text: lista.length ? pergunta : 'Você ainda não tem buckets. Crie um em Aportes.',
+    mood: 'pensando',
+    sugestoes: lista.slice(0, 6).map(b => [b.name, frase(b.name)]),
+    goTo: lista.length ? undefined : 'aportes'
+  };
+};
+
+function movimentoAnswer(intent, f) {
+  const v = brl(intent.amount);
+  const conta = f.hasAccount;
+  if (intent.type === 'aporte') {
+    if (!intent.bucketId) return escolherBucket(f, n => `aportei ${String(intent.amount).replace('.', ',')} no ${n}`, `Aporte de ${v} em qual bucket?`);
+    const b = (f.buckets || []).find(x => x.id === intent.bucketId);
+    if (b?.kind === 'stocks')
+      return { text: `Compra de FIIs e ações é lançada na tela de Ações (com quantidade e preço). Abro para você?`, mood: 'calma', goTo: 'acoes' };
+    return {
+      text: 'Lanço este aporte?',
+      mood: 'pensando',
+      glow: b?.id,
+      action: {
+        kind: 'aporte',
+        label: `Aporte: ${b?.name} · ${v}`,
+        details: [conta ? `Sai da conta corrente hoje. Saldo fica ${brl(round((f.balance || 0) - intent.amount))}.` : 'Lançado como aporte avulso de hoje.'],
+        bucketId: b?.id,
+        amount: intent.amount,
+        fromAccount: conta
+      }
+    };
+  }
+  if (intent.type === 'deposito') {
+    if (!conta) return { text: 'Para lançar depósito eu preciso da conta corrente ativa. Ative em Conta corrente.', mood: 'alerta', goTo: 'conta' };
+    return {
+      text: 'Lanço este depósito na conta corrente?',
+      mood: 'pensando',
+      glow: 'conta',
+      action: {
+        kind: 'deposito',
+        label: `Depósito: ${intent.category || 'Outro'} · ${v}`,
+        details: [`Entra na conta corrente hoje. Saldo fica ${brl(round((f.balance || 0) + intent.amount))}.`],
+        amount: intent.amount,
+        category: intent.category || 'Outro'
+      }
+    };
+  }
+  if (intent.type === 'saque') {
+    if (!intent.bucketId) return escolherBucket(f, n => `saquei ${String(intent.amount).replace('.', ',')} do ${n}`, `Saque de ${v} de qual bucket?`);
+    const b = (f.buckets || []).find(x => x.id === intent.bucketId);
+    if (b?.kind === 'stocks') return { text: 'Venda de FIIs e ações é lançada na tela de Ações. Abro para você?', mood: 'calma', goTo: 'acoes' };
+    if (b?.balance != null && intent.amount > b.balance + 0.005)
+      return { text: `${b.name} tem ${brl(b.balance)}: não dá para sacar ${v}.`, mood: 'alerta', glow: b.id };
+    return {
+      text: 'Lanço este saque?',
+      mood: 'pensando',
+      glow: b?.id,
+      action: {
+        kind: 'saque',
+        label: `Saque: ${b?.name} · ${v}`,
+        details: [conta ? `O dinheiro cai na conta corrente. Saldo fica ${brl(round((f.balance || 0) + intent.amount))}.` : 'Lançado como saque de hoje.'],
+        bucketId: b?.id,
+        amount: intent.amount,
+        toAccount: conta
+      }
+    };
+  }
+  if (intent.type === 'transferir') {
+    const { de, para } = intent;
+    if (!de || !para)
+      return {
+        text: `Não achei ${!de ? 'de onde sai' : 'para onde vai'} o dinheiro. Diga assim: "transferi ${String(intent.amount).replace('.', ',')} do cofrinho para a conta".`,
+        mood: 'pensando'
+      };
+    if (de === para) return { text: 'A origem e o destino são o mesmo lugar.', mood: 'alerta' };
+    if ((de === 'conta' || para === 'conta') && !conta)
+      return { text: 'Para mexer na conta corrente eu preciso dela ativa. Ative em Conta corrente.', mood: 'alerta', goTo: 'conta' };
+    const origem = (f.buckets || []).find(x => x.id === de);
+    if ([origem, (f.buckets || []).find(x => x.id === para)].some(x => x?.kind === 'stocks'))
+      return { text: 'FIIs e ações são lançados na tela de Ações (compra e venda).', mood: 'calma', goTo: 'acoes' };
+    if (origem?.balance != null && intent.amount > origem.balance + 0.005)
+      return { text: `${origem.name} tem ${brl(origem.balance)}: não dá para tirar ${v}.`, mood: 'alerta', glow: origem.id };
+    return {
+      text: 'Faço esta transferência?',
+      mood: 'pensando',
+      action: {
+        kind: 'transferir',
+        label: `${nomeBucket(f, de)} → ${nomeBucket(f, para)} · ${v}`,
+        details: [
+          de === 'conta'
+            ? 'Sai da conta corrente como aporte.'
+            : para === 'conta'
+              ? 'Sai como resgate e cai na conta corrente.'
+              : 'Sai como resgate de um e entra como aporte no outro.'
+        ],
+        de,
+        para,
+        amount: intent.amount
+      }
+    };
+  }
+  // provento
+  const s = (f.stocks || []).find(x => x.id === intent.stockId);
+  if (!s?.shares)
+    return { text: `Não achei cotas de ${s?.ticker || 'esse ativo'} na carteira. Lance a compra em Ações primeiro.`, mood: 'alerta', goTo: 'acoes' };
+  return {
+    text: `Registro este provento de ${s.ticker}?`,
+    mood: 'pensando',
+    action: {
+      kind: 'provento',
+      label: `Provento: ${s.ticker} · ${v}`,
+      details: [
+        `${String(s.shares).replace('.', ',')} cotas × ${brl(intent.amount / s.shares)} por cota.`,
+        conta ? 'Entra na conta corrente hoje.' : 'Fica registrado no ativo.'
+      ],
+      stockId: s.id,
+      shares: s.shares,
+      perShare: intent.amount / s.shares,
+      toAccount: conta
+    }
+  };
+}
 
 // Monta a resposta pronta. Devolve { text, mood, action?, goTo? }.
 // `action` é uma proposta: { kind, label, details[], ...dados }; só grava no Confirmar.
+// Frase corrigida (erro de digitação): a resposta começa dizendo o que foi entendido.
 export function respond(intent, f = {}) {
+  const r = respondBase(intent, f);
+  if (!r || !intent.corrigido) return r;
+  return { ...r, text: `Entendi: "${intent.corrigido}". ${r.text}`, corrigido: intent.corrigido };
+}
+
+function respondBase(intent, f = {}) {
+  if (MOV_TYPES.includes(intent.type)) return movimentoAnswer(intent, f);
   const needsAccount = !f.hasAccount && ['saldo', 'previsto', 'capacidade', 'simular', 'gasto', 'pagar', 'entradas'].includes(intent.type);
   if (needsAccount)
     return { text: 'Para isso eu preciso da conta corrente ativa. Ative em Conta corrente e eu passo a acompanhar o saldo.', mood: 'alerta', goTo: 'conta' };
