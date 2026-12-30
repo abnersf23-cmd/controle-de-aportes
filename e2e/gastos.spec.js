@@ -26,6 +26,7 @@ test('orçamento por categoria avisa no Início e saldo do mês é projetado', a
   await expect(page.getByTitle(/Passou R\$\s10,00 do limite/)).toBeVisible();
 
   await goTo(page, 'inicio');
+  await page.getByRole('button', { name: /^Avisos: [1-9]/ }).click();
   await expect(page.getByText('Orçamento do mês:')).toBeVisible();
   await expect(page.getByText('Assinaturas e contas passou R$ 10,00 do limite')).toBeVisible();
 

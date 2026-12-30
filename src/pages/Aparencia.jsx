@@ -1,5 +1,6 @@
 import { Fragment, useEffect, useState } from 'react';
-import { Ban, Moon, PartyPopper, PiggyBank, Sparkles, Sun, ZoomIn } from 'lucide-react';
+import { Ban, Eye, EyeOff, Maximize2, Minimize2, Moon, PartyPopper, PiggyBank, Sparkles, Sun, ZoomIn } from 'lucide-react';
+import { useCompact, useHideValues } from '@/hooks/useDisplayFlag';
 import { PageHeader } from '@/components/ui/Bits';
 import Cifra from '@/components/cifra/Cifra';
 import { TEMAS_DEFAULTS, TEMAS_KEY, useCifra } from '@/components/cifra/CifraContext';
@@ -121,6 +122,8 @@ export default function Aparencia() {
   const [dark, setDark] = useState(() => document.documentElement.classList.contains('dark'));
   const [motion, setMotion] = useState(() => read('animacoes', 'on') !== 'off');
   const [zoom, setZoom] = useZoom();
+  const [compact, setCompact] = useCompact();
+  const [hidden, setHidden] = useHideValues();
   useEffect(() => {
     document.documentElement.classList.toggle('dark', dark);
     write('tema', dark ? 'escuro' : 'claro');
@@ -145,7 +148,7 @@ export default function Aparencia() {
   );
   return (
     <div className="space-y-5">
-      <PageHeader title="Aparência" subtitle="Tema, animações, tamanho da tela e as datas comemorativas." />
+      <PageHeader title="Aparência" subtitle="Tema, animações, tamanho da tela, modo compacto, valores e as datas comemorativas." />
       <section className="space-y-2">
         <h2 className="text-sm font-bold uppercase tracking-wider text-muted">Tamanho da tela</h2>
         {isDesktop() ? (
@@ -175,6 +178,20 @@ export default function Aparencia() {
         <div className="grid gap-3 sm:grid-cols-2">
           {option(motion, setMotion, true, Sparkles, 'Ligadas', 'Cards sobem ao passar o mouse, telas entram suaves, gráficos se desenham.')}
           {option(motion, setMotion, false, Sparkles, 'Desligadas', 'Tudo parado: mais rápido em computador lento.')}
+        </div>
+      </section>
+      <section className="space-y-2">
+        <h2 className="text-sm font-bold uppercase tracking-wider text-muted">Espaço entre os cards</h2>
+        <div className="grid gap-3 sm:grid-cols-2">
+          {option(compact, setCompact, false, Maximize2, 'Com respiro', 'Mais espaço entre as seções. O padrão.')}
+          {option(compact, setCompact, true, Minimize2, 'Compacto', 'Cards mais juntos: cabe mais coisa na tela.')}
+        </div>
+      </section>
+      <section className="space-y-2">
+        <h2 className="text-sm font-bold uppercase tracking-wider text-muted">Valores</h2>
+        <div className="grid gap-3 sm:grid-cols-2">
+          {option(hidden, setHidden, false, Eye, 'Mostrar', 'Valores à vista em todas as telas.')}
+          {option(hidden, setHidden, true, EyeOff, 'Esconder', 'Valores borrados no app inteiro (o mesmo que o olho no topo). Bom para print.')}
         </div>
       </section>
       <Temas />

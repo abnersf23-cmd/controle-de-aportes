@@ -2,7 +2,7 @@
 // Sem conversa: uma dica calculada pelo app e atalhos. Com conversa: a pergunta, a resposta,
 // os passos e, se for uma ação, Confirmar / Cancelar e depois Desfazer, tudo aqui mesmo.
 import { useEffect, useState } from 'react';
-import { Calculator, EyeOff, Repeat2, Settings2, Sparkles, Undo2, X, Zap } from 'lucide-react';
+import { Calculator, ChevronLeft, ChevronRight, EyeOff, Repeat2, Settings2, Sparkles, Undo2, X, Zap } from 'lucide-react';
 import Cifra from './Cifra';
 import { useCifra } from './CifraContext';
 import { pageTip } from '@/lib/cifra';
@@ -98,6 +98,9 @@ export default function CifraStrip() {
   const c = useCifra();
   // Assinatura da dica que você abriu clicando no sinal (só nesta visita).
   const [openSig, setOpenSig] = useState(null);
+  // No Início, a Cifra fala num lugar só: uma frase por vez, com "1 de N" para ver as outras
+  // (o que antes eram os selos roxos espalhados pelos cards).
+  const [page, setPage] = useState(0);
   if (!c?.facts || c.settings?.faixa === false) return null;
   const { facts, tab, last, question, busy } = c;
   const tip = pageTip(tab, facts);
@@ -107,6 +110,10 @@ export default function CifraStrip() {
   if (!showing && !tip && !party) return null;
   const mood = busy ? 'pensando' : showing ? last.mood || 'calma' : party && !(tip && tip.mood === 'alerta') ? party.mood : tip?.mood || 'calma';
   const m = showing ? last : null;
+  const extras = tab === 'inicio' && !m && !busy ? Object.values(c.badges || {}).filter((b, i, all) => all.findIndex(x => x.text === b.text) === i) : [];
+  const pages = 1 + extras.length;
+  const at = Math.min(page, pages - 1);
+  const extra = at > 0 ? extras[at - 1] : null;
 
   // Balão: conversa sempre aparece inteira; a dica da tela pode ficar oculta ou discreta.
   const sig = tipSignature(tab, { party, tip });
@@ -216,6 +223,8 @@ export default function CifraStrip() {
             )}
             <Fonte m={m} />
           </>
+        ) : extra ? (
+          <p className="text-[15px] font-semibold leading-relaxed">{extra.text.replace(/^Cifra:\s*/, '').replace(/^./, ch => ch.toUpperCase())}.</p>
         ) : (
           <>
             {party && (
@@ -228,6 +237,19 @@ export default function CifraStrip() {
             )}
             {tip && <p className={`whitespace-pre-line font-semibold leading-relaxed ${party ? 'text-[13.5px] text-muted' : 'text-[15px]'}`}>{tip.text}</p>}
           </>
+        )}
+        {pages > 1 && (
+          <div className="flex items-center gap-1.5 pt-0.5 text-xs text-faint">
+            <button type="button" className="btn-ghost h-8 w-8 p-0" onClick={() => setPage((at + pages - 1) % pages)} aria-label="Frase anterior da Cifra">
+              <ChevronLeft size={15} />
+            </button>
+            <span className="num" aria-live="polite">
+              {at + 1} de {pages}
+            </span>
+            <button type="button" className="btn-ghost h-8 w-8 p-0" onClick={() => setPage((at + 1) % pages)} aria-label="Próxima frase da Cifra">
+              <ChevronRight size={15} />
+            </button>
+          </div>
         )}
       </div>
       <div className="flex flex-wrap items-center gap-2">
@@ -257,7 +279,12 @@ export default function CifraStrip() {
             )}
           </button>
         )}
-        {!m && !busy && party?.acao && (
+        {extra && (
+          <button className="btn-primary min-h-[40px] px-4 text-[13px]" onClick={() => c.send(extra.ask)}>
+            Me explica
+          </button>
+        )}
+        {!extra && !m && !busy && party?.acao && (
           <button
             className="min-h-[40px] rounded-xl px-4 text-[13px] font-bold text-slate-900 transition hover:brightness-110"
             style={{ background: party.cor }}
@@ -266,7 +293,8 @@ export default function CifraStrip() {
             {party.acao[0]}
           </button>
         )}
-        {!m &&
+        {!extra &&
+          !m &&
           !busy &&
           (SHORTCUTS[tab]?.(facts) || []).slice(0, party?.acao ? 1 : 2).map(([label, ask], i) => (
             <button

@@ -60,6 +60,26 @@ export function passiveIncome(stocks = [], quotes = {}, now = new Date()) {
   return { monthly, yearly: round(monthly * 12), cost, yieldMonthly: cost > 0 ? monthly / cost : 0, items };
 }
 
+// Proventos que você lançou à mão (botão "Recebi provento"), guardados no próprio ativo.
+export const receivedOf = stock =>
+  (stock?.received || []).filter(r => r?.date && Number(r.amount) > 0).map(r => ({ ...r, date: String(r.date).slice(0, 10), amount: Number(r.amount) }));
+
+// Um provento lançado à mão: valor por cota × cotas. Devolve o registro que vai para stock.received.
+export function receivedEntry({ id, date, perShare, shares }) {
+  const p = Number(perShare) || 0;
+  const q = Number(shares) || 0;
+  return { id, date, perShare: p, shares: q, amount: round(p * q) };
+}
+
+// Quantas cotas o provento compra de volta (com uma sobra que você queira somar).
+export function reinvestHint(amount, price, extra = 0) {
+  const total = round((Number(amount) || 0) + (Number(extra) || 0));
+  const p = Number(price) || 0;
+  if (!(p > 0) || !(total > 0)) return null;
+  const shares = Math.floor(total / p);
+  return { total, price: p, shares, cost: round(shares * p), left: round(total - shares * p) };
+}
+
 // Calendário: os últimos `back` meses (recebido) e os próximos `ahead` meses (previsto), por mês de pagamento.
 // Devolve [{ month, total, received, expected, items: [{ ticker, value, status: 'recebido'|'previsto', basis }] }].
 export function proventosCalendar(stocks = [], quotes = {}, { now = new Date(), back = 3, ahead = 12 } = {}) {
@@ -68,13 +88,29 @@ export function proventosCalendar(stocks = [], quotes = {}, { now = new Date(), 
   const byMonth = Object.fromEntries(months.map(m => [m, []]));
   for (const st of stocks) {
     const evs = (quotes[st.ticker]?.dividends || []).filter(ev => Number(ev.amount) > 0);
+    // Lançados por você ("Recebi provento"): valor e data reais do extrato. No mês em que você
+    // lançou, eles substituem a estimativa do Yahoo daquele ativo.
+    const manual = receivedOf(st);
+    const manualMonths = new Set(manual.map(r => r.date.slice(0, 7)));
     // Recebidos (ou já garantidos: a data ex passou e você tinha a cota antes dela).
-    const paidMonths = new Set();
+    const paidMonths = new Set(manualMonths);
+    for (const r of manual) {
+      const m = r.date.slice(0, 7);
+      if (byMonth[m])
+        byMonth[m].push({
+          ticker: st.ticker,
+          color: st.color,
+          value: round(r.amount),
+          status: 'recebido',
+          manual: true,
+          basis: `lançado por você · pago em ${r.date.slice(8, 10)}/${r.date.slice(5, 7)}`
+        });
+    }
     for (const ev of evs) {
       if (toDate(ev.date) > toDate(now)) continue;
       const m = payMonth(st, ev.date);
       paidMonths.add(m);
-      if (!byMonth[m]) continue;
+      if (!byMonth[m] || manualMonths.has(m)) continue;
       const value = round(heldOn(st, ev.date) * Number(ev.amount));
       if (value > 0)
         byMonth[m].push({

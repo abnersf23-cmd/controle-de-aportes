@@ -2,7 +2,10 @@ import { useEffect, useMemo, useState } from 'react';
 import { useLiveQuery } from 'dexie-react-hooks';
 import {
   BarChart3,
+  BellRing,
   Bot,
+  FileSpreadsheet,
+  Sparkles,
   Calculator,
   CalendarCheck,
   CalendarRange,
@@ -30,10 +33,12 @@ import useAccountSync from '@/hooks/useAccountSync';
 import useAutoBackup from '@/hooks/useAutoBackup';
 import useMonthClose from '@/hooks/useMonthClose';
 import usePatrimonySnapshot from '@/hooks/usePatrimonySnapshot';
-import BackupBanner from '@/components/BackupBanner';
-import UpdateBanner from '@/components/UpdateBanner';
 import CommandPalette from '@/components/CommandPalette';
-import MonthCloseBanner from '@/components/MonthCloseBanner';
+import TopTools from '@/components/top/TopTools';
+import Reminders from '@/components/top/Reminders';
+import Retrospectiva from '@/pages/Retrospectiva';
+import AjudanteIR from '@/pages/AjudanteIR';
+import Lembretes from '@/pages/Lembretes';
 import Inicio from '@/pages/Inicio';
 import Painel from '@/pages/Painel';
 import Investimentos from '@/pages/Investimentos';
@@ -83,12 +88,21 @@ const PAGES = [
   { id: 'fechamento', label: 'Fechamento do mês', icon: CalendarCheck, Component: Fechamento, keywords: 'resumo imprimir pdf' },
   { id: 'relatorio', label: 'Relatório', icon: BarChart3, Component: Relatorio, keywords: 'evolução csv lançamentos' },
   { id: 'projecao', label: 'Projeção', icon: LineChart, Component: Projecao, keywords: 'futuro crescimento inflação metas milhão' },
+  {
+    id: 'retrospectiva',
+    label: 'Retrospectiva',
+    icon: Sparkles,
+    Component: Retrospectiva,
+    keywords: 'ano retrospectiva resumo do ano quanto aportei rendeu 2026'
+  },
+  { id: 'ir', label: 'Ajudante do IR', icon: FileSpreadsheet, Component: AjudanteIR, keywords: 'imposto de renda declaração bens e direitos receita irpf' },
   { id: 'simuladores', label: 'Simuladores', icon: Calculator, Component: Simuladores, keywords: 'aposentadoria consignado comparador antecipar juros' },
   { id: 'gerenciar', label: 'Ativos', icon: Settings2, Component: Gerenciar, keywords: 'gerenciar buckets taxas percentuais' },
   { id: 'plano', label: 'Plano de aporte', icon: PieChart, Component: PlanoAporte, keywords: 'divisão percentuais aporte mensal valor' },
   { id: 'backup', label: 'Backup', icon: Database, Component: Backup, keywords: 'exportar importar senha' },
   { id: 'aparencia', label: 'Aparência', icon: Palette, Component: Aparencia, keywords: 'tema claro escuro animações datas comemorativas natal festa' },
   { id: 'perfil', label: 'Perfil', icon: UserRound, Component: Perfil, keywords: 'nome aniversário perfil' },
+  { id: 'lembretes', label: 'Lembretes', icon: BellRing, Component: Lembretes, keywords: 'notificação aviso windows vencimento lembrete salário' },
   { id: 'cifra', label: 'Cifra', icon: Bot, Component: CifraConfig, keywords: 'assistente ia inteligência artificial chave api teto agente cfo' },
   // #bucket/<id> é a página de um bucket (abre pela seção Investimentos).
   { id: 'bucket', label: 'Bucket', icon: Wallet, Component: Bucket }
@@ -112,8 +126,8 @@ const SECTIONS = [
     label: 'Análises',
     icon: BarChart3,
     go: 'evolucao',
-    has: t => ['evolucao', 'fechamento', 'relatorio', 'projecao', 'simuladores'].includes(t),
-    tabs: ['evolucao', 'fechamento', 'relatorio', 'projecao', 'simuladores']
+    has: t => ['evolucao', 'fechamento', 'relatorio', 'projecao', 'simuladores', 'retrospectiva', 'ir'].includes(t),
+    tabs: ['evolucao', 'fechamento', 'relatorio', 'projecao', 'simuladores', 'retrospectiva', 'ir']
   }
 ];
 const CONFIG = {
@@ -121,8 +135,8 @@ const CONFIG = {
   label: 'Configurações',
   icon: Settings,
   go: 'gerenciar',
-  has: t => ['gerenciar', 'plano', 'backup', 'aparencia', 'perfil', 'cifra'].includes(t),
-  tabs: ['gerenciar', 'plano', 'backup', 'aparencia', 'perfil', 'cifra']
+  has: t => ['gerenciar', 'plano', 'backup', 'aparencia', 'perfil', 'lembretes', 'cifra'].includes(t),
+  tabs: ['gerenciar', 'plano', 'backup', 'aparencia', 'perfil', 'lembretes', 'cifra']
 };
 const MOBILE = SECTIONS;
 
@@ -356,17 +370,11 @@ export default function App() {
 
         <main className="mx-auto max-w-6xl px-4 pb-44 pt-6 sm:px-6 lg:pb-28 lg:pt-8">
           <ThemeDeco />
-          <div className="print:hidden">
-            <UpdateBanner />
+          {/* Olho e sininho: avisos que antes ficavam empilhados aqui agora moram no sininho. */}
+          <div className="relative z-30 mb-3 flex justify-end print:hidden">
+            <TopTools data={data} tab={tab} goTo={goTo} />
           </div>
-          {tab !== 'backup' && (
-            <div className="print:hidden">
-              <BackupBanner goTo={goTo} />
-            </div>
-          )}
-          <div className="print:hidden">
-            <MonthCloseBanner />
-          </div>
+          <Reminders data={data} goTo={goTo} />
           {sectionTabs && <SectionTabs items={sectionTabs} active={isActiveTab} goTo={goTo} />}
           <CifraFallback />
           {/* key: ao trocar de aba a página remonta e a animação de entrada (.page-enter) roda de novo. */}

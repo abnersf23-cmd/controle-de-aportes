@@ -22,5 +22,6 @@ export const CSP = [
 ].join('; ');
 
 // Permissões do Chromium que o app realmente usa. Todo o resto (câmera, microfone,
-// localização, notificações, ler a área de transferência...) é negado, mesmo para o app.
-export const ALLOWED_PERMISSIONS = new Set(['fileSystem', 'persistent-storage', 'clipboard-sanitized-write', 'fullscreen']);
+// localização, ler a área de transferência...) é negado, mesmo para o app.
+// 'notifications': os lembretes de vencimento (Configurações > Lembretes) aparecem no Windows.
+export const ALLOWED_PERMISSIONS = new Set(['fileSystem', 'persistent-storage', 'clipboard-sanitized-write', 'fullscreen', 'notifications']);
