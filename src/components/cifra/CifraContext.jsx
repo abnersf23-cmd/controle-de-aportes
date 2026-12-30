@@ -21,6 +21,7 @@ import { onCifraEvent } from '@/lib/cifraEvents';
 import { climate, fatFor } from '@/lib/cifraLook';
 import { activeTheme } from '@/lib/temas';
 import { today as todayKey } from '@/lib/dates';
+import { hasWebGL } from '@/lib/cifraViva';
 
 // Depois de quanto tempo sem mexer no app a Cifra cochila (acorda no primeiro clique ou tecla).
 const SLEEP_AFTER_MS = 3 * 60 * 1000;
@@ -46,6 +47,8 @@ export function CifraProvider({ facts, tab, goTo, children }) {
   // Lugares marcados para a faixa (abaixo do título). Só o primeiro mostra a faixa.
   const [slots, setSlots] = useState([]);
   const stripRef = useRef(null);
+  // A Cifra viva (3D) se registra aqui para mostrar o que está fazendo (andar até o menu, apertar).
+  const vivaRef = useRef(null);
   const msgsRef = useRef(msgs);
   msgsRef.current = msgs;
 
@@ -111,10 +114,12 @@ export function CifraProvider({ facts, tab, goTo, children }) {
             action: local.action,
             goTo: local.goTo,
             glow: local.glow,
+            quadro: local.quadro,
             state: local.action ? 'pending' : null,
             fonte: 'pronta'
           });
-          if (intent.type === 'abrir') goTo(local.goTo);
+          // Com a Cifra viva, ela anda até o menu e aperta; a tela abre quando ela aperta.
+          if (intent.type === 'abrir') (vivaRef.current?.pressNav || ((id, go) => go()))(local.goTo, () => goTo(local.goTo));
           countFree();
           return;
         }
@@ -314,6 +319,8 @@ export function CifraProvider({ facts, tab, goTo, children }) {
       undo,
       clear,
       stripRef,
+      vivaRef,
+      viva: Boolean(settings && settings.viva !== false && hasWebGL()),
       slots,
       addSlot: id => setSlots(list => [...list, id]),
       removeSlot: id => setSlots(list => list.filter(x => x !== id))

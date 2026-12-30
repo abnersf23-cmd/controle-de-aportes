@@ -5,7 +5,7 @@ export const CIFRA_KEY = 'cifra';
 // balao: 'aberto' (a dica aparece inteira) ou 'discreto' (a Cifra só mostra um sinal quando tem
 // algo novo; você clica para ler). ocultas/vistas: por tela, a "assinatura" da dica que você
 // ocultou ou já leu (lib/cifraBalao.js).
-export const CIFRA_DEFAULTS = { ia: false, tetoUsd: 4, faixa: true, balao: 'aberto', ocultas: {}, vistas: {}, uso: {} };
+export const CIFRA_DEFAULTS = { ia: false, tetoUsd: 4, faixa: true, viva: true, balao: 'aberto', ocultas: {}, vistas: {}, uso: {} };
 // Folga para não estourar o teto com a próxima pergunta (uma pergunta grande custa ~US$ 0,10).
 export const NEXT_QUESTION_USD = 0.15;
 

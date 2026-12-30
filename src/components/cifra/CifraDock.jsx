@@ -20,7 +20,7 @@ export default function CifraDock() {
         }}
         className="card no-lift pointer-events-auto mx-auto flex max-w-2xl items-center gap-2 rounded-2xl px-2.5 py-2 shadow-xl focus-within:border-violet-500/50"
       >
-        <Cifra size={34} mood={c.mood} />
+        {!c.viva && <Cifra size={34} mood={c.mood} />}
         <input
           value={text}
           onChange={e => setText(e.target.value)}

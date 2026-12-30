@@ -11,6 +11,7 @@ import { aporteCapacity, simulateAporte } from './aporte';
 import { PAY_RULES, salaryDate } from './account';
 import { brl, pct as pctLabel, rebalanceForEdit, round } from './finance';
 import { nameKey } from './text';
+import { parseQuadro, quadroAnswer } from './cifraViva';
 import { EXTRA_TYPES, extraAnswer, parseExtra } from './cifraExtras';
 
 // Mesmas categorias do Gasto rápido (components/conta/QuickExpense.jsx).
@@ -88,6 +89,11 @@ export function parseIntent(input, facts = {}) {
   const buckets = (facts.buckets || []).filter(b => b.kind !== 'account' || Number(b.percentage) > 0);
 
   if (/^(ajuda|socorro|o que voce (faz|sabe fazer)|como (voce )?funciona|oi|ola|bom dia|boa tarde|boa noite)\b/.test(t)) return { type: 'ajuda' };
+
+  // Quadro com gráfico na hora, em qualquer tela: "mostra meus gastos por categoria".
+  // ("abre gastos" continua indo até a aba.)
+  const quadro = parseQuadro(text);
+  if (quadro) return { type: 'quadro', kind: quadro };
 
   // Navegar: "abre gastos", "ir para aportes".
   const nav = /^(abre|abrir|abra|ir para|ir pra|vai para|vai pra|mostra|mostrar|leva para|leva pra)\s+(a |o |as |os |tela |aba )*(.+)$/.exec(t);
@@ -419,7 +425,7 @@ export function planSplit(buckets = [], monthly = 0, percentages = null) {
 const splitText = rows => rows.map(r => `${r.name} ${pctLabel(r.percentage)} = ${brl(r.amount)}${r.stays ? ' (fica na conta)' : ''}`).join(' · ');
 
 export const HELP_TEXT =
-  'Posso responder na hora, sem IA: saldo, quanto sobra no fim do mês, o que vence, quanto dá para aportar, "e se eu aportar 300?", como estão os aportes, patrimônio, onde você mais gasta, quanto fica líquido se resgatar, ganho real acima da inflação, "quando chego em 10 mil?" e se a caixinha bate com o banco. Também faço, sempre pedindo Confirmar antes: "gastei 20 no uber", "paguei a internet", "muda o plano para 600", "muda o Tesouro para 40%", "meu salário cai no último dia do mês", "este mês o salário cai dia 28" e "o vale cai dia 20". Também digo se tem versão nova do app ("tem versão nova?") e atualizo com backup antes ("atualiza o app"). Nas datas comemorativas: "quanto posso gastar no presente?", "dá para comprar um fone de 300?", "quanto meu patrimônio cresceu?" e "revisar minhas metas". E ainda: "resumo do mês", "quanto vou receber de proventos?", "minha renda passiva cobre a meta?" e "como está minha reserva?". Para abrir uma tela: "abre gastos". Calculadora: "quanto rende 1000 em 12 meses a 1%?", "guardando 200 por mês, quando chego em 5 mil?", "quanto guardar por mês para ter 10 mil em 2 anos?", "parcela de 3000 em 10x a 2%" e "o que é CDI?".';
+  'Posso responder na hora, sem IA: saldo, quanto sobra no fim do mês, o que vence, quanto dá para aportar, "e se eu aportar 300?", como estão os aportes, patrimônio, onde você mais gasta, quanto fica líquido se resgatar, ganho real acima da inflação, "quando chego em 10 mil?" e se a caixinha bate com o banco. Também faço, sempre pedindo Confirmar antes: "gastei 20 no uber", "paguei a internet", "muda o plano para 600", "muda o Tesouro para 40%", "meu salário cai no último dia do mês", "este mês o salário cai dia 28" e "o vale cai dia 20". Também digo se tem versão nova do app ("tem versão nova?") e atualizo com backup antes ("atualiza o app"). Nas datas comemorativas: "quanto posso gastar no presente?", "dá para comprar um fone de 300?", "quanto meu patrimônio cresceu?" e "revisar minhas metas". E ainda: "resumo do mês", "quanto vou receber de proventos?", "minha renda passiva cobre a meta?" e "como está minha reserva?". Para abrir uma tela: "abre gastos". Para ver um gráfico na hora, em qualquer tela: "mostra meus gastos por categoria", "mostra a evolução do patrimônio", "gráfico dos proventos" e "mostra minha carteira". Calculadora: "quanto rende 1000 em 12 meses a 1%?", "guardando 200 por mês, quando chego em 5 mil?", "quanto guardar por mês para ter 10 mil em 2 anos?", "parcela de 3000 em 10x a 2%" e "o que é CDI?".';
 
 // Monta a resposta pronta. Devolve { text, mood, action?, goTo? }.
 // `action` é uma proposta: { kind, label, details[], ...dados }; só grava no Confirmar.
@@ -445,6 +451,8 @@ export function respond(intent, f = {}) {
       return { text: HELP_TEXT, mood: 'feliz' };
     case 'abrir':
       return { text: 'Abrindo.', mood: 'calma', goTo: intent.tab };
+    case 'quadro':
+      return quadroAnswer(intent.kind, f);
     case 'saldo':
       return { text: `Sua conta corrente tem ${brl(f.balance)} hoje.`, mood: f.balance < 0 ? 'alerta' : 'calma' };
     case 'previsto': {
