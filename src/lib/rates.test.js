@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { parseSgs, rateSuggestions, ratesStale } from './rates';
+import { ipcaMonthlyPath, parseSgs, rateSuggestions, ratesStale } from './rates';
 
 describe('taxas do Banco Central', () => {
   it('lê a resposta da API SGS (último ponto, data no formato do app)', () => {
@@ -32,5 +32,13 @@ describe('taxas do Banco Central', () => {
     expect(ratesStale(null)).toBe(true);
     expect(ratesStale({ fetched_at: 0 }, 13 * 3600 * 1000)).toBe(true);
     expect(ratesStale({ fetched_at: 0 }, 3600 * 1000)).toBe(false);
+  });
+});
+
+describe('IPCA mês a mês (série 433)', () => {
+  it('pede por datas os 24 meses até hoje (a API recusa "ultimos/24": máximo 20)', () => {
+    expect(ipcaMonthlyPath(new Date(2026, 11, 30))).toBe('/api/bcb/bcdata.sgs.433/dados?formato=json&dataInicial=01/12/2024&dataFinal=30/12/2026');
+    expect(ipcaMonthlyPath(new Date(2027, 0, 5))).toBe('/api/bcb/bcdata.sgs.433/dados?formato=json&dataInicial=01/01/2025&dataFinal=05/01/2027');
+    expect(ipcaMonthlyPath(new Date(2026, 11, 30))).not.toMatch(/ultimos/);
   });
 });

@@ -25,3 +25,14 @@ export const CSP = [
 // localização, ler a área de transferência...) é negado, mesmo para o app.
 // 'notifications': os lembretes de vencimento (Configurações > Lembretes) aparecem no Windows.
 export const ALLOWED_PERMISSIONS = new Set(['fileSystem', 'persistent-storage', 'clipboard-sanitized-write', 'fullscreen', 'notifications']);
+
+// Microfone ("pedir com voz"): 'media' fica FORA da lista acima e só é liberado aqui, para o
+// próprio app e só áudio (câmera e captura de tela continuam negadas). Quem abre o microfone é
+// a página, e só quando você clica no 🎤 do Cifra ou aperta Ctrl+Espaço.
+export function permissaoPermitida(permission, details = {}, ehDoApp = false) {
+  if (!ehDoApp) return false;
+  if (ALLOWED_PERMISSIONS.has(permission)) return true;
+  if (permission !== 'media') return false;
+  const tipos = Array.isArray(details.mediaTypes) ? details.mediaTypes : [];
+  return tipos.length > 0 && tipos.every(t => t === 'audio');
+}

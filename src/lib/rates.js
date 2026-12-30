@@ -20,6 +20,13 @@ export function parseSgs(json) {
 
 // Série inteira (ex.: IPCA de cada mês, série 433): [{ date: 'AAAA-MM-DD', value }].
 export const IPCA_MONTHLY = 433;
+// Caminho do IPCA mês a mês dos últimos `meses` meses, por datas. A API do Banco Central só
+// aceita até 20 valores em ".../ultimos/N" (acima disso responde 400); por datas não há esse limite.
+export function ipcaMonthlyPath(now = new Date(), meses = 24) {
+  const dd = d => `${String(d.getDate()).padStart(2, '0')}/${String(d.getMonth() + 1).padStart(2, '0')}/${d.getFullYear()}`;
+  const inicio = new Date(now.getFullYear(), now.getMonth() - meses, 1);
+  return `/api/bcb/bcdata.sgs.${IPCA_MONTHLY}/dados?formato=json&dataInicial=${dd(inicio)}&dataFinal=${dd(now)}`;
+}
 export function parseSgsList(json) {
   if (!Array.isArray(json)) throw new Error('Resposta inesperada do Banco Central.');
   return json
