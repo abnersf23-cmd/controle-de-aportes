@@ -1,5 +1,5 @@
-// Regras da Cifra viva (3D), sem tela: onde ela pousa, onde o balão fica e os quadros com
-// gráfico que ela monta na hora ("mostra meus gastos por categoria"). Tudo com os números
+// Regras do Cifra vivo (3D), sem tela: onde ele pousa, onde o balão fica e os quadros com
+// gráfico que ele monta na hora ("mostra meus gastos por categoria"). Tudo com os números
 // que o app já calcula (facts do useCifra), sem IA.
 import { brl } from './finance';
 import { nameKey } from './text';
@@ -18,8 +18,8 @@ export function surfaceBelow(rects, x, y, tol = 6) {
   return best;
 }
 
-// Onde a Cifra mora numa tela nova: no canto direito do card visível mais alto que deixa espaço
-// para ela acima (minTop) e não fica escondido embaixo (maxTop). Devolve { i, dx } ou null.
+// Onde o Cifra mora numa tela nova: no canto direito do card visível mais alto que deixa espaço
+// para ele acima (minTop) e não fica escondido embaixo (maxTop). Devolve { i, dx } ou null.
 export function homeSpot(rects, { minTop = 110, maxTop = 600, width = 150 } = {}) {
   let best = -1;
   rects.forEach((r, i) => {
@@ -31,7 +31,7 @@ export function homeSpot(rects, { minTop = 110, maxTop = 600, width = 150 } = {}
   return { i: best, dx: Math.max(width / 2, r.right - r.left - Math.min(70, (r.right - r.left) / 2)) };
 }
 
-// Balão ao lado da Cifra (o lado com mais espaço); sem espaço dos lados, em cima ou embaixo.
+// Balão ao lado do Cifra (o lado com mais espaço); sem espaço dos lados, em cima ou embaixo.
 // pig: { x, y, w, h } (canto de cima à esquerda do desenho). Devolve { x, y, side, tail }.
 export function balloonSpot(pig, { bw, bh }, { vw, vh, top = 8, bottom = 8 }) {
   const headY = pig.y + pig.h * 0.42;
@@ -130,7 +130,7 @@ export function quadroData(kind, f = {}) {
   return null;
 }
 
-// Frase da Cifra junto com o quadro.
+// Frase do Cifra junto com o quadro.
 export function quadroAnswer(kind, f) {
   const q = quadroData(kind, f);
   if (!q) {
@@ -145,10 +145,10 @@ export function quadroAnswer(kind, f) {
   return { text: `Montei este quadro com os números do app. ${q.resumo}`, mood: 'feliz', quadro: q, goTo: q.aba };
 }
 
-// O navegador consegue desenhar em 3D? Se não, o app usa a faixa e a Cifra de sempre.
+// O navegador consegue desenhar em 3D? Se não, o app usa a faixa e o Cifra de sempre.
 let webgl = null;
 // Placa de vídeo "de mentira" (desenho pelo processador): o 3D fica pesado e trava o app.
-// Nesse caso a Cifra volta para a versão 2D.
+// Nesse caso o Cifra volta para a versão 2D.
 export function isSoftwareRenderer(name) {
   return /swiftshader|llvmpipe|softpipe|software|basic render|mesa offscreen/i.test(String(name || ''));
 }

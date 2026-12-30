@@ -1,4 +1,4 @@
-// Calculadora financeira da Cifra: contas puras, sem IA e sem dados do app.
+// Calculadora financeira do Cifra: contas puras, sem IA e sem dados do app.
 //
 // Fica em electron/ porque é usada nos dois lados:
 // - na página (src/lib/cifraTriagem.js), para responder "quanto rende 1000 em 12 meses a 1%?" de graça;

@@ -1,4 +1,4 @@
-// Como a Cifra aparece agora: qual cara, qual efeito, quão gordinha. Só regras, sem tela.
+// Como o Cifra aparece agora: qual cara, qual efeito, quão gordinho. Só regras, sem tela.
 import { brl } from './finance';
 
 // Metas que deixam o porquinho um pouco mais gordinho (sutil, até 16% mais largo).

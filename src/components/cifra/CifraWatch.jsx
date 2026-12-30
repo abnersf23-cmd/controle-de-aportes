@@ -1,4 +1,4 @@
-// Card da Cifra no menu, logo abaixo do saldo (como na prévia v3): status e "de olho em".
+// Card do Cifra no menu, logo abaixo do saldo (como na prévia v3): status e "de olho em".
 import Cifra from './Cifra';
 import { useCifra } from './CifraContext';
 

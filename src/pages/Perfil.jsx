@@ -1,4 +1,4 @@
-// Configurações > Perfil: como a Cifra te chama e o dia do seu aniversário (para a festa da semana).
+// Configurações > Perfil: como o Cifra te chama e o dia do seu aniversário (para a festa da semana).
 // Fica só neste computador, junto com os outros dados, e entra no backup. Não tem login.
 import { useEffect, useState } from 'react';
 import Cifra from '@/components/cifra/Cifra';
@@ -34,11 +34,11 @@ export default function Perfil() {
 
   return (
     <div className="space-y-5">
-      <PageHeader title="Perfil" subtitle="Como a Cifra te chama e quando é o seu aniversário. Fica só neste computador e vai junto no backup." />
+      <PageHeader title="Perfil" subtitle="Como o Cifra te chama e quando é o seu aniversário. Fica só neste computador e vai junto no backup." />
       <form onSubmit={onSave} className="card rise grid gap-4 rounded-[20px] px-[22px] py-5 sm:grid-cols-[auto_minmax(0,1fr)]">
         <Cifra size={88} mood="feliz" look={{ outfit: dia && mes ? 'niver' : null }} />
         <div className="grid gap-4 sm:grid-cols-2">
-          <Field label="Como a Cifra te chama" className="sm:col-span-2">
+          <Field label="Como o Cifra te chama" className="sm:col-span-2">
             <input id="perfil-nome" className="field" value={nome} maxLength={40} onChange={e => setNome(e.target.value)} placeholder="Seu nome ou apelido" />
           </Field>
           <Field label="Dia do aniversário">

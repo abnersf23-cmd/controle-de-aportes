@@ -677,7 +677,7 @@ input[type='number'] {
   flex-basis: calc(100% - 32px);
 }
 
-/* Cifra viva (3D): porquinho por cima das telas, balão que acompanha e quadro com gráfico. */
+/* Cifra vivo (3D): porquinho por cima das telas, balão que acompanha e quadro com gráfico. */
 .cv-pig {
   position: fixed;
   left: 0;

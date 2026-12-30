@@ -1,4 +1,4 @@
-// Triagem da Cifra: decide, sem gastar nada, qual pergunta precisa da IA.
+// Triagem do Cifra: decide, sem gastar nada, qual pergunta precisa da IA.
 //
 // Níveis (do mais barato para o mais caro):
 //   1. pronta    → o leitor de frases (lib/cifra.js) reconheceu: resposta do app, grátis.
@@ -245,7 +245,7 @@ export function parseGlossary(input) {
 }
 
 // ---------- "Você quis dizer?" (nível 3) ----------
-// Perguntas prontas com as palavras que as lembram. O texto em `ask` é o que a Cifra já responde sem IA.
+// Perguntas prontas com as palavras que as lembram. O texto em `ask` é o que o Cifra já responde sem IA.
 export const CATALOGO = [
   ['Saldo da conta', 'qual meu saldo?', 'saldo conta banco dinheiro tenho agora'],
   ['Quanto sobra no fim do mês', 'quanto sobra no fim do mês?', 'sobra sobrar fim final mes previsto terminar fechar'],

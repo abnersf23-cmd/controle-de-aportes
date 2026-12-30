@@ -255,7 +255,7 @@ export function lastKnownItems(records = [], month) {
   return prev?.items || [];
 }
 
-// Avisos da Cifra para as férias marcadas, a partir de hoje. Só cálculo, sem IA.
+// Avisos do Cifra para as férias marcadas, a partir de hoje. Só cálculo, sem IA.
 export function vacationReminders(plan = {}, records = [], today) {
   const out = [];
   const days = (a, b) => Math.round((fromKey(a) - fromKey(b)) / 86400000);

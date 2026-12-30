@@ -1,6 +1,6 @@
-// Cifra: a assistente do app. Funções puras, sem IA.
+// Cifra: o assistente do app. Funções puras, sem IA.
 //
-// Regra principal: a Cifra NUNCA faz conta própria. Todo número vem das funções que o app
+// Regra principal: o Cifra NUNCA faz conta própria. Todo número vem das funções que o app
 // já usa nas telas (projectedEnd, aporteCapacity, simulateAporte, contributionPlan...),
 // montadas em `facts` pelo hook useCifra. Aqui só se lê a frase, escolhe a resposta
 // pronta e prepara as ações (que só gravam depois do Confirmar).
@@ -198,7 +198,7 @@ export function parseIntent(input, facts = {}) {
 }
 
 // ---------- Versão do app ----------
-// `u`: situação do atualizador (services/appUpdate). O hook da Cifra procura de novo antes
+// `u`: situação do atualizador (services/appUpdate). O hook do Cifra procura de novo antes
 // de responder, então "nenhuma versão nova" é de agora.
 function versionAnswer(intent, u) {
   if (!u?.desktop) return { text: 'Atualização automática só existe no app instalado no computador.', mood: 'calma' };
@@ -221,7 +221,7 @@ function versionAnswer(intent, u) {
   if (u.status === 'error')
     return { text: 'Não consegui falar com o GitHub agora (sem internet?). Seus dados estão bem. Tente de novo daqui a pouco.', mood: 'alerta' };
   return {
-    text: `Você já está na versão mais nova (${u.current}). Procuro de novo sozinha ao abrir o app, a cada hora e quando você volta para a janela.`,
+    text: `Você já está na versão mais nova (${u.current}). Procuro de novo sozinho ao abrir o app, a cada hora e quando você volta para a janela.`,
     mood: 'feliz'
   };
 }
@@ -698,7 +698,7 @@ export function watchList(f = {}) {
   return out.slice(0, 4);
 }
 
-// Mês duvidoso (regra "último dia"): a Cifra pergunta a partir de 3 dias antes da data.
+// Mês duvidoso (regra "último dia"): o Cifra pergunta a partir de 3 dias antes da data.
 export function salaryDoubt(f = {}) {
   if (!f.hasAccount || !f.income || !f.today || !f.month) return null;
   const sal = (f.incomes || []).find(i => i.kind === 'salario');
@@ -844,7 +844,7 @@ export function aiContext(f = {}, tab = '') {
   };
 }
 
-// Selos roxos nos cards. Cada um é uma pergunta pronta que a Cifra responde sem IA.
+// Selos roxos nos cards. Cada um é uma pergunta pronta que o Cifra responde sem IA.
 // Devolve { [chave]: { text, ask } } só para o que merece atenção.
 export function badges(f = {}) {
   const out = {};

@@ -145,7 +145,7 @@ describe('mês de férias', () => {
     expect(s.rows[0].entra).toBe(980); // vale normal, salário zerado
     expect(s.total).toBe(1120);
   });
-  it('lembretes da Cifra', () => {
+  it('lembretes do Cifra', () => {
     const p = plan({ '2027-04': { start: '2027-04-05' } });
     expect(vacationReminders(p, [], '2027-03-20')[0]).toMatchObject({ kind: 'antes', holes: ['2027-05', '2027-06'] });
     expect(vacationReminders(p, [], '2027-04-02')[0].kind).toBe('caiu');

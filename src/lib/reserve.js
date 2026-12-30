@@ -1,5 +1,5 @@
 // Reserva de emergência: quanto você tem, quantos meses de gastos isso cobre e o nível do
-// termômetro. Usada pelo card da reserva, pelo termômetro do Início e pela Cifra.
+// termômetro. Usada pelo card da reserva, pelo termômetro do Início e pelo Cifra.
 import { reserveStatus } from './assistant';
 import { bucketBalance, bucketCategory, round } from './finance';
 import { reserveLevel } from './cifraExtras';

@@ -1,4 +1,4 @@
-// Balão da Cifra: quando a dica aparece inteira e quando vira só um sinal discreto.
+// Balão do Cifra: quando a dica aparece inteira e quando vira só um sinal discreto.
 //
 // "Assinatura" da dica = tela + tema do dia + humor + texto sem os números. Assim, ocultar a
 // dica do Início não volta a abrir só porque o saldo mudou alguns reais; ela volta quando

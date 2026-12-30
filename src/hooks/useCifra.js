@@ -1,4 +1,4 @@
-// Junta, num objeto só, os números que a Cifra usa. Tudo vem das mesmas funções das telas
+// Junta, num objeto só, os números que o Cifra usa. Tudo vem das mesmas funções das telas
 // (conta corrente, plano de aporte, investimentos, categorias), nada é calculado de novo aqui.
 import { useMemo } from 'react';
 import useAccount from '@/hooks/useAccount';
@@ -178,7 +178,7 @@ export default function useCifraFacts(data) {
       goalsPlus: goalsPanel({ ...goalArgs, monthly: monthly + GOALS_STEP }),
       goalsPlusStep: GOALS_STEP,
       growth,
-      // Últimos 12 meses do patrimônio investido, para o quadro da Cifra ("mostra a evolução").
+      // Últimos 12 meses do patrimônio investido, para o quadro do Cifra ("mostra a evolução").
       timeline: points.slice(-12).map(p => ({ month: p.month, balance: p.balance })),
       monthGrowth: prevPoint ? { delta: round(inv.total - prevPoint.balance) } : null,
       closing: closingOf(month),

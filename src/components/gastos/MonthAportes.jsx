@@ -201,7 +201,7 @@ function PartialForm({ bucket, suggested, hasAccount, onSave, onCancel }) {
   );
 }
 
-// Linha de um bucket nos Aportes do mês; brilha quando a Cifra mexe no plano.
+// Linha de um bucket nos Aportes do mês; brilha quando o Cifra mexe no plano.
 function AporteRow({ children }) {
   const glow = useGlow('plano');
   return (

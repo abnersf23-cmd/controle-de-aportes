@@ -10,13 +10,13 @@ import { APP_NIVER, NIVER, TEMAS, nextOccurrence } from '@/lib/temas';
 const fmtDay = d => d.toLocaleDateString('pt-BR', { day: '2-digit', month: '2-digit', year: 'numeric' });
 function when(t) {
   if (t.id === 'niver') return 'Data em Configurações > Perfil';
-  if (t.id === 'app') return 'Dia em que a Cifra nova chegou no seu app';
+  if (t.id === 'app') return 'Dia em que o Cifra novo chegou no seu app';
   const n = nextOccurrence(t, new Date());
   if (!n) return '';
   return n.agora ? `Agora, até ${fmtDay(n.fim)}` : `${fmtDay(n.inicio)} a ${fmtDay(n.fim)}`;
 }
 
-// Temas comemorativos: liga para o app inteiro, só para a roupa da Cifra, ou desliga.
+// Temas comemorativos: liga para o app inteiro, só para a roupa do Cifra, ou desliga.
 // Fica em db.settings (entra no backup).
 function Temas() {
   const c = useCifra();
@@ -41,9 +41,9 @@ function Temas() {
     <section className="space-y-2">
       <h2 className="text-sm font-bold uppercase tracking-wider text-muted">Datas comemorativas</h2>
       <div className="grid gap-3 sm:grid-cols-3">
-        {pick('app', PartyPopper, 'App inteiro', 'Decoração no topo, frase do dia no Início e roupa da Cifra.')}
-        {pick('cifra', PiggyBank, 'Só a Cifra', 'Só a roupa do porquinho muda. O resto fica igual.')}
-        {pick('off', Ban, 'Desligado', 'Sem temas: a Cifra fica sempre igual.')}
+        {pick('app', PartyPopper, 'App inteiro', 'Decoração no topo, frase do dia no Início e roupa do Cifra.')}
+        {pick('cifra', PiggyBank, 'Só o Cifra', 'Só a roupa do porquinho muda. O resto fica igual.')}
+        {pick('off', Ban, 'Desligado', 'Sem temas: o Cifra fica sempre igual.')}
       </div>
       <label className="flex min-h-[44px] items-center gap-3 text-sm">
         <input type="checkbox" id="temas-halloween" checked={!!temas.halloween} onChange={e => save({ halloween: e.target.checked })} className="h-4 w-4" />
@@ -63,7 +63,7 @@ function Temas() {
         ))}
       </ul>
       <p className="text-xs text-faint">
-        Se duas datas caírem juntas, vale a mais especial: seu aniversário, depois o da Cifra, depois as datas de poucos dias e por último as de mês inteiro
+        Se duas datas caírem juntas, vale a mais especial: seu aniversário, depois o do Cifra, depois as datas de poucos dias e por último as de mês inteiro
         (Natal e Festa Junina).
       </p>
     </section>

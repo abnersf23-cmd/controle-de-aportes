@@ -1,6 +1,6 @@
-// A Cifra viva em 3D. Ela:
-// - fica sentada em cima dos cards (perto dos números) e acompanha a rolagem da tela;
-// - pode ser arrastada com o mouse; solta num lugar sem card, tira a nota de R$ 100 e flutua nela;
+// O Cifra vivo em 3D. Ele:
+// - fica sentado em cima dos cards (perto dos números) e acompanha a rolagem da tela;
+// - pode ser arrastado com o mouse; solta num lugar sem card, tira a nota de R$ 100 e flutua nela;
 // - olha para o mouse, reage a cliques, cochila e usa as roupas das datas comemorativas;
 // - leva o balão junto: a dica da tela e as respostas aparecem nele (CifraStrip variant="balao");
 // - quando você pede para abrir uma tela, anda até o menu e aperta;
@@ -250,7 +250,7 @@ export default function CifraVivaScene({ navFor }) {
       hopTo({ x: clamp(r.left + Math.min(r.width / 2, 90), W / 2, window.innerWidth - W / 2), y: r.top + 4 }, finish);
       setTimeout(finish, 1200 + Math.hypot(r.left - S.x, r.top - S.y) * 2.6);
     };
-    // Quadro novo: ela pula para cima dele.
+    // Quadro novo: ele pula para cima dele.
     const sitOnQuadro = () => {
       const el = refs.quadro.current;
       const r = visible(el);
@@ -323,7 +323,7 @@ export default function CifraVivaScene({ navFor }) {
         f.y
       );
       if (i < 0 || list[i].r.top - f.y > 28) {
-        // Longe da barra de baixo, para não ficar escondida atrás dela.
+        // Longe da barra de baixo, para não ficar escondido atrás dela.
         const maxY = window.innerHeight - 110;
         if (f.y > maxY) hopTo({ x: f.x, y: maxY }, () => flyHere('Sem chão? Sem problema: tapete voador de R$ 100!', true));
         else flyHere('Sem chão? Sem problema: tapete voador de R$ 100!', true);
@@ -387,7 +387,7 @@ export default function CifraVivaScene({ navFor }) {
         }
         if (ev.type === 'meta') three.spin();
       }
-      // Você apertou Confirmar no balão: ela "aperta" junto.
+      // Você apertou Confirmar no balão: ele "aperta" junto.
       const st = cx?.last ? `${cx.last.id}:${cx.last.state}` : '';
       if (st !== S.lastState) {
         if (cx?.last?.state === 'running') {
@@ -441,7 +441,7 @@ export default function CifraVivaScene({ navFor }) {
             S.off = 0;
             rehome();
           }
-          // A tela mudou e apareceu um botão embaixo dela? Ela chega para o lado.
+          // A tela mudou e apareceu um botão embaixo dele? Ele chega para o lado.
           S.chk = (S.chk || 0) + dt;
           if (S.chk > 0.4 && !S.busy) {
             S.chk = 0;
@@ -478,7 +478,7 @@ export default function CifraVivaScene({ navFor }) {
           }
         }
       }
-      // Olhar: mouse, ou o card de que ela está falando (brilho roxo).
+      // Olhar: mouse, ou o card de que ele está falando (brilho roxo).
       let lk = [0, 0];
       const f = feet();
       const cy = S.y + H * 0.6;
@@ -502,7 +502,7 @@ export default function CifraVivaScene({ navFor }) {
         reduced: reduced()
       });
       if (S.down) S.down.vx *= 0.9;
-      // Posição na tela (o tapete desce a câmera; aqui compensa para ela não pular).
+      // Posição na tela (o tapete desce a câmera; aqui compensa para ele não pular).
       const bob = S.mode === 'fly' && !reduced() ? Math.sin(t * 2.2) * 5 : 0;
       let sx = 0;
       if (S.shake > 0) {
@@ -511,14 +511,14 @@ export default function CifraVivaScene({ navFor }) {
       }
       const csPx = (out.camShift * H) / 4.3;
       pigEl.style.transform = `translate(${S.x + sx}px, ${S.y + bob + csPx}px)`;
-      // Sombra no card de baixo (some quando ela está no tapete).
+      // Sombra no card de baixo (some quando ele está no tapete).
       const sh = refs.shadow.current;
       if (sh) {
         const flying = S.mode === 'fly' || S.mode === 'drag';
         sh.style.opacity = flying ? '0' : '1';
         sh.style.transform = `translate(${f.x - 55}px, ${f.y - 9}px) scale(${W / 150}, 1)`;
       }
-      // Balão junto dela.
+      // Balão junto dele.
       const b = refs.balao.current;
       if (b) {
         // Com o quadro aberto, o próprio quadro é a resposta: o balão descansa.
@@ -568,7 +568,7 @@ export default function CifraVivaScene({ navFor }) {
     };
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
-  // Trocou de tela: fecha o quadro e ela procura um card novo.
+  // Trocou de tela: fecha o quadro e ele procura um card novo.
   const tab = c?.tab;
   useEffect(() => {
     setQuadro(null);
@@ -576,7 +576,7 @@ export default function CifraVivaScene({ navFor }) {
     return () => clearTimeout(tm);
   }, [tab]);
 
-  // Resposta com quadro: monta o quadro perto dela.
+  // Resposta com quadro: monta o quadro perto dele.
   const last = c?.last;
   useEffect(() => {
     if (last?.quadro && last.id !== quadroRef.current?.id) setQuadro({ id: last.id, ...last.quadro });
@@ -622,7 +622,7 @@ export default function CifraVivaScene({ navFor }) {
           ref={refs.quadro}
           data-cifra-pouso=""
           className="cv-quadro card no-lift rounded-[20px] p-4 shadow-xl"
-          aria-label={`Quadro da Cifra: ${quadro.titulo}`}
+          aria-label={`Quadro do Cifra: ${quadro.titulo}`}
         >
           <div className="flex items-start justify-between gap-2">
             <div>

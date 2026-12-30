@@ -13,7 +13,7 @@ const dayLabel = date => {
 };
 const RULE_HINT = {
   ultimo_dia:
-    'Cai no último dia do mês. Se ele for segunda, sábado ou domingo, cai na sexta antes (nunca na segunda). Se essa sexta ou o último dia for feriado, a Cifra pergunta antes; sem resposta, entra no dia útil anterior.',
+    'Cai no último dia do mês. Se ele for segunda, sábado ou domingo, cai na sexta antes (nunca na segunda). Se essa sexta ou o último dia for feriado, o Cifra pergunta antes; sem resposta, entra no dia útil anterior.',
   fim_mes: 'Dia 30 (ou o último dia em fevereiro). Em fim de semana ou feriado, entra no dia útil anterior.',
   quinto_dia_util: 'Conta segunda a sexta, sem feriados nacionais.'
 };
@@ -28,7 +28,7 @@ function MonthDate({ plan, month, onSaveDate }) {
       <legend className="label px-1">Só este mês (mês atípico)</legend>
       <p className="text-xs text-muted">
         Pela regra, o salário deste mês cai {dayLabel(rule.date)}
-        {rule.doubt ? ' (a Cifra vai te perguntar)' : ''}.{fixed ? ` Você trocou para ${dayLabel(fixed)}.` : ''}
+        {rule.doubt ? ' (o Cifra vai te perguntar)' : ''}.{fixed ? ` Você trocou para ${dayLabel(fixed)}.` : ''}
       </p>
       <div className="mt-2 flex flex-wrap items-center gap-2">
         <input

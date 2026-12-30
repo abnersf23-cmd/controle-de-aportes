@@ -1,4 +1,4 @@
-// A Cifra: o porquinho cofrinho do ícone do app (desenho em src/lib/cifraArt.js).
+// O Cifra: o porquinho cofrinho do ícone do app (desenho em src/lib/cifraArt.js).
 // `mood` vem da tela: calma | pensando | alerta | feliz | comemorando.
 // O resto (roupa da data comemorativa, moeda entrando ou saindo, dormindo, olhando o card,
 // gordinho com o patrimônio) vem do CifraProvider, então aparece igual em todo lugar.
@@ -8,13 +8,13 @@ import { resolveFace } from '@/lib/cifraLook';
 import { useCifra } from './CifraContext';
 
 const LABEL = {
-  feliz: 'Cifra tranquila',
+  feliz: 'Cifra tranquilo',
   pensando: 'Cifra pensando',
   alerta: 'Cifra avisando',
   comemorando: 'Cifra comemorando',
   dormindo: 'Cifra cochilando',
   ai: 'Cifra: saiu dinheiro',
-  suor: 'Cifra preocupada com o mês',
+  suor: 'Cifra preocupado com o mês',
   olhando: 'Cifra olhando o card'
 };
 

@@ -1,6 +1,6 @@
 // Termômetro da reserva de emergência: quantos meses de gastos a reserva cobre, com faixas
 // Perigo (< 1 mês), Atenção (1 a 3), Quase lá (3 até a meta) e Protegido (meta atingida).
-// Os números vêm de lib/reserve.js (os mesmos do card da reserva e da Cifra).
+// Os números vêm de lib/reserve.js (os mesmos do card da reserva e do Cifra).
 import { ShieldCheck } from 'lucide-react';
 import { GLOW, useGlow } from '@/components/cifra/CifraContext';
 import { brl } from '@/lib/finance';

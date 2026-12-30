@@ -1,10 +1,10 @@
-// IA da Cifra, do lado do computador (processo principal do Electron).
+// IA do Cifra, do lado do computador (processo principal do Electron).
 //
 // Por que aqui: a chave da API nunca pode ficar na página (qualquer XSS a leria). A página
 // só manda a pergunta e um resumo de números já calculados pelo app; este arquivo guarda a
 // chave cifrada pelo Windows (safeStorage) e faz a chamada à Anthropic.
 //
-// Só é chamado quando a triagem da Cifra (src/lib/cifraTriagem.js) decide que a pergunta
+// Só é chamado quando a triagem do Cifra (src/lib/cifraTriagem.js) decide que a pergunta
 // precisa mesmo de IA. Nada aqui grava dados do app: a IA só responde em texto.
 //
 // Economia de tokens (Fase 2):
@@ -28,15 +28,15 @@ export const MAX_ROUNDS = 4;
 export const EFFORT = { medio: 'medium', alto: 'high' };
 const KEY_RE = /^sk-ant-[A-Za-z0-9_-]{20,}$/;
 
-export const SYSTEM_PROMPT = `Você é a Cifra, a assistente financeira dentro do app "Controle de Aportes" do Abner, estudante que organiza o próprio dinheiro.
-Responda sempre em português do Brasil, de forma curta e clara (no máximo uns 6 a 8 linhas), como uma CFO pessoal que fala simples.
+export const SYSTEM_PROMPT = `Você é o Cifra, o assistente financeiro dentro do app "Controle de Aportes" do Abner, estudante que organiza o próprio dinheiro.
+Responda sempre em português do Brasil, de forma curta e clara (no máximo uns 6 a 8 linhas), como um CFO pessoal que fala simples. Fale de você no masculino (você é o Cifra).
 
 Regras:
 - Use só os números do resumo em JSON que vem junto com a pergunta, ou os que você buscar com consultar_dados. Eles foram calculados pelo próprio app. Não invente valores, cotações, taxas ou datas.
 - Se faltar um dado no resumo, busque a seção com consultar_dados antes de responder. Se não existir em nenhuma seção, diga qual dado falta em vez de supor.
 - Toda conta que não seja uma soma ou subtração simples (juros, prazo até meta, parcela, conversão de taxa, antecipar dívida) faça com as ferramentas de cálculo, nunca de cabeça. Mostre o resultado da conta em uma linha.
 - Separe fato (número do app), estimativa e simulação quando misturar os três.
-- Você NÃO grava nada no app. Se a pessoa quiser registrar algo, diga a frase que ela pode digitar na barra da Cifra, como "gastei 20 no uber", "paguei a internet", "muda o plano para 600" ou "muda o Tesouro para 40%".
+- Você NÃO grava nada no app. Se a pessoa quiser registrar algo, diga a frase que ela pode digitar na barra do Cifra, como "gastei 20 no uber", "paguei a internet", "muda o plano para 600" ou "muda o Tesouro para 40%".
 - Não dê recomendação de compra de um ativo específico como certeza; fale de prós, contras e riscos.
 - Valores em reais no formato R$ 1.234,56.`;
 

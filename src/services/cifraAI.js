@@ -1,14 +1,14 @@
-// Conversa da página com a IA da Cifra. Quem guarda a chave e chama a Anthropic é o
+// Conversa da página com a IA do Cifra. Quem guarda a chave e chama a Anthropic é o
 // processo principal do app desktop (electron/main.js > /__cifra/...). A página nunca vê a chave.
 const call = async (path, options = {}) => {
   let res;
   try {
     res = await fetch(`/__cifra/${path}`, { ...options, headers: { 'X-Cifra': '1', 'Content-Type': 'application/json', ...options.headers } });
   } catch {
-    throw new Error('A IA da Cifra só funciona no app desktop.');
+    throw new Error('A IA do Cifra só funciona no app desktop.');
   }
   const type = res.headers.get('content-type') || '';
-  if (!type.includes('application/json')) throw new Error('A IA da Cifra só funciona no app desktop.');
+  if (!type.includes('application/json')) throw new Error('A IA do Cifra só funciona no app desktop.');
   const body = await res.json();
   if (!res.ok) throw new Error(body?.error || 'Não consegui falar com a IA agora.');
   return body;

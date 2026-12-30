@@ -31,7 +31,7 @@ export async function saveIncomePlan(plan) {
   await syncCredits();
 }
 
-// Troca o dia de uma coisa do plano sem mexer no resto (usado pela Cifra). Devolve o plano
+// Troca o dia de uma coisa do plano sem mexer no resto (usado pelo Cifra). Devolve o plano
 // anterior, para o Desfazer.
 export async function patchIncomePlan(changes) {
   const before = await getIncomePlan();
@@ -47,7 +47,7 @@ export async function restoreIncomePlan(plan) {
   await syncCredits();
 }
 
-// Data do salário só num mês (mês atípico, ou a resposta a uma pergunta da Cifra).
+// Data do salário só num mês (mês atípico, ou a resposta a uma pergunta do Cifra).
 // `date` vazio volta para a regra. O lançamento daquele mês muda de data, não duplica.
 export async function setSalaryDate(month, date) {
   if (date && date.slice(0, 7) !== month) throw new Error('A data precisa ser do próprio mês.');
@@ -213,7 +213,7 @@ export async function debitAccount({ key, amount, date = todayKey(), type = 'gas
   };
   await db.withdrawals.add(row);
   await invalidateSnapshots(date);
-  // A Cifra reage: aporte faz a moeda entrar na fenda; o resto (conta, gasto) faz a moeda sair.
+  // O Cifra reage: aporte faz a moeda entrar na fenda; o resto (conta, gasto) faz a moeda sair.
   cifraEvent(type === 'aporte' ? 'aporte' : 'gasto');
   return row;
 }

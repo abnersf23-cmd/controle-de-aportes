@@ -1,4 +1,4 @@
-// Avisos rápidos para a Cifra reagir: 'aporte' (moeda entra na fenda), 'gasto' (moeda sai)
+// Avisos rápidos para o Cifra reagir: 'aporte' (moeda entra na fenda), 'gasto' (moeda sai)
 // e 'meta' (comemora). Quem grava chama cifraEvent; o CifraProvider escuta.
 const listeners = new Set();
 const last = {};

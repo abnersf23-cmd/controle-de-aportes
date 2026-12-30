@@ -1,5 +1,5 @@
-// O "cérebro" da Cifra na tela: a conversa, o que está esperando Confirmar e qual card
-// ela está mexendo (brilho roxo). A faixa do topo, a barra de baixo, os selos dos cards
+// O "cérebro" do Cifra na tela: a conversa, o que está esperando Confirmar e qual card
+// ele está mexendo (brilho roxo). A faixa do topo, a barra de baixo, os selos dos cards
 // e o card do menu leem daqui.
 //
 // Triagem (lib/cifraTriagem.js), do mais barato para o mais caro:
@@ -23,7 +23,7 @@ import { activeTheme } from '@/lib/temas';
 import { today as todayKey } from '@/lib/dates';
 import { hasWebGL } from '@/lib/cifraViva';
 
-// Depois de quanto tempo sem mexer no app a Cifra cochila (acorda no primeiro clique ou tecla).
+// Depois de quanto tempo sem mexer no app o Cifra cochila (acorda no primeiro clique ou tecla).
 const SLEEP_AFTER_MS = 3 * 60 * 1000;
 export const PERFIL_KEY = 'perfil';
 export const TEMAS_KEY = 'temas';
@@ -47,7 +47,7 @@ export function CifraProvider({ facts, tab, goTo, children }) {
   // Lugares marcados para a faixa (abaixo do título). Só o primeiro mostra a faixa.
   const [slots, setSlots] = useState([]);
   const stripRef = useRef(null);
-  // A Cifra viva (3D) se registra aqui para mostrar o que está fazendo (andar até o menu, apertar).
+  // O Cifra vivo (3D) se registra aqui para mostrar o que está fazendo (andar até o menu, apertar).
   const vivaRef = useRef(null);
   const msgsRef = useRef(msgs);
   msgsRef.current = msgs;
@@ -118,7 +118,7 @@ export function CifraProvider({ facts, tab, goTo, children }) {
             state: local.action ? 'pending' : null,
             fonte: 'pronta'
           });
-          // Com a Cifra viva, ela anda até o menu e aperta; a tela abre quando ela aperta.
+          // Com o Cifra vivo, ele anda até o menu e aperta; a tela abre quando ele aperta.
           if (intent.type === 'abrir') (vivaRef.current?.pressNav || ((id, go) => go()))(local.goTo, () => goTo(local.goTo));
           countFree();
           return;
@@ -191,12 +191,12 @@ export function CifraProvider({ facts, tab, goTo, children }) {
     [busy, facts, settings, tab, goTo] // eslint-disable-line react-hooks/exhaustive-deps
   );
 
-  // Data da primeira vez que o app abriu com a Cifra nova: vira o "aniversário da Cifra".
+  // Data da primeira vez que o app abriu com o Cifra novo: vira o "aniversário do Cifra".
   useEffect(() => {
     if (instalado && !instalado.em) saveInstalado({ em: todayKey() });
   }, [instalado]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  // Aporte, gasto, meta: a Cifra reage por uns 2,6 s e volta ao normal.
+  // Aporte, gasto, meta: o Cifra reage por uns 2,6 s e volta ao normal.
   useEffect(() => {
     let timer;
     const off = onCifraEvent(e => {
@@ -332,14 +332,14 @@ export function CifraProvider({ facts, tab, goTo, children }) {
 
 export const useCifra = () => useContext(Ctx);
 
-// Classe do brilho roxo quando a Cifra está falando deste card.
+// Classe do brilho roxo quando o Cifra está falando deste card.
 export const GLOW = 'ring-2 ring-violet-500/60 shadow-[0_0_24px_rgba(139,92,246,0.25)]';
 export function useGlow(key) {
   const c = useCifra();
   return Boolean(c && key && c.glow === key);
 }
 
-// Selo roxo num card: uma pergunta pronta para a Cifra (responde sem IA).
+// Selo roxo num card: uma pergunta pronta para o Cifra (responde sem IA).
 export function CifraBadge({ id, className = '' }) {
   const c = useCifra();
   const b = c?.badges?.[id];

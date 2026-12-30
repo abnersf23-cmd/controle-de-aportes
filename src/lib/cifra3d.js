@@ -1,5 +1,5 @@
-// A Cifra em 3D: o porquinho cofrinho montado com formas do three.js (sem arquivo de modelo,
-// sem internet). Este arquivo só desenha: quem decide onde ela está, o humor e a roupa é o
+// O Cifra em 3D: o porquinho cofrinho montado com formas do three.js (sem arquivo de modelo,
+// sem internet). Este arquivo só desenha: quem decide onde ele está, o humor e a roupa é o
 // CifraViva.jsx. Tudo roda no próprio computador.
 //
 // createCifra3D(canvas) devolve { resize, set, react, coinIn, coinOut, frame, dispose }.

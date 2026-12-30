@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { balloonState, tipSignature } from './cifraBalao';
 
-describe('Balão da Cifra', () => {
+describe('Balão do Cifra', () => {
   it('a assinatura ignora os números', () => {
     const a = tipSignature('inicio', { tip: { text: 'Saldo R$ 100,00, faltam 3 contas.', mood: 'calma' } });
     const b = tipSignature('inicio', { tip: { text: 'Saldo R$ 98,50, faltam 2 contas.', mood: 'calma' } });

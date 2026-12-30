@@ -39,7 +39,7 @@ describe('Cifra: frases dos temas', () => {
     expect(parseIntent('minha renda passiva cobre a meta?', base).type).toBe('renda-passiva');
     expect(parseIntent('como está minha reserva?', base).type).toBe('reserva');
   });
-  it('todo tema tem uma ação que a Cifra sabe responder sem IA', () => {
+  it('todo tema tem uma ação que o Cifra sabe responder sem IA', () => {
     for (const t of [...TEMAS, NIVER, APP_NIVER]) {
       expect(t.acao, t.id).toHaveLength(2);
       expect(parseIntent(t.acao[1], base).type, t.id).not.toBe('ia');
@@ -76,7 +76,7 @@ describe('Termômetro da reserva', () => {
     expect(reserveLevel(6, 6).id).toBe('protegido');
     expect(reserveLevel(3, 3).id).toBe('protegido');
   });
-  it('a Cifra explica o termômetro', () => {
+  it('o Cifra explica o termômetro', () => {
     const f = { ...base, reserve: { balance: 2000, average: 1000, months: 6, covered: 2, target: 6000, missing: 4000, monthsToGoal: 20 } };
     expect(respond({ type: 'reserva' }, f).text).toMatch(/Atenção.*cobrem 2 meses/);
   });

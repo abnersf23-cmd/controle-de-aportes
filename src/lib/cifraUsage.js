@@ -1,8 +1,8 @@
-// Configurações e gasto da IA da Cifra (guardados em settings 'cifra', que entra no backup;
+// Configurações e gasto da IA do Cifra (guardados em settings 'cifra', que entra no backup;
 // a chave da API NÃO fica aqui: ela mora cifrada no processo principal do app desktop).
 export const CIFRA_KEY = 'cifra';
 // tetoUsd: o mesmo limite que o Abner pôs no painel da Anthropic (US$ 4/mês).
-// balao: 'aberto' (a dica aparece inteira) ou 'discreto' (a Cifra só mostra um sinal quando tem
+// balao: 'aberto' (a dica aparece inteira) ou 'discreto' (o Cifra só mostra um sinal quando tem
 // algo novo; você clica para ler). ocultas/vistas: por tela, a "assinatura" da dica que você
 // ocultou ou já leu (lib/cifraBalao.js).
 export const CIFRA_DEFAULTS = { ia: false, tetoUsd: 4, faixa: true, viva: true, balao: 'aberto', ocultas: {}, vistas: {}, uso: {} };
