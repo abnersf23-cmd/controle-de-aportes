@@ -44,6 +44,10 @@ describe('corrigirFala: erros típicos do reconhecedor', () => {
     ['Castei 32 e 50 no almoço.', 'gastei 32,50 no almoço'],
     ['Quanto falta para a meta de 20 mil?', 'Quanto falta para a meta de 20000'],
     ['tem versão nova', 'tem versão nova'],
-    ['parcela de doze meses', 'parcela de 12 meses']
+    ['parcela de doze meses', 'parcela de 12 meses'],
+    ['a porta e 86 no cofre', 'aportei 86 no cofrinho'],
+    ['a porta e oitenta e seis no cofrinho', 'aportei 86 no cofrinho'],
+    ['porta e 86 no cofrinho', 'aportei 86 no cofrinho'],
+    ['a porta da geladeira', 'a porta da geladeira']
   ])('%s', (fala, esperado) => expect(corrigirFala(fala)).toBe(esperado));
 });

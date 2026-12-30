@@ -171,7 +171,12 @@ export async function ouvir({ modo = 'livre' } = {}) {
     });
     if (encerrado) throw new Error('fechado');
     const AC = window.AudioContext || window.webkitAudioContext;
-    ctx = new AC();
+    // 16 kHz direto: o próprio Chromium converte do microfone, com filtro melhor que o nosso.
+    try {
+      ctx = new AC({ sampleRate: 16000 });
+    } catch {
+      ctx = new AC();
+    }
     const fonte = ctx.createMediaStreamSource(stream);
     const proc = ctx.createScriptProcessor(4096, 1, 1);
     const mudo = ctx.createGain();

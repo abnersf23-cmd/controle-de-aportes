@@ -25,7 +25,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { ask, friendlyError, isValidKey } from './cifraAI.js';
 import { iniciarOuvir, ouvirRoute } from './cifraOuvir.js';
-import { iniciarVoz, vozRoute } from './cifraVoz.js';
+import { fecharVoz, iniciarVoz, vozRoute } from './cifraVoz.js';
 import { MAX_BYTES, testFolder, writeBackupFile } from './cloudFolder.js';
 import { resolveProxyUrl } from './proxyRoutes.js';
 import { checkOnFocus, initUpdater, updateRoute } from './updater.js';
@@ -442,6 +442,7 @@ if (!app.requestSingleInstanceLock()) {
     initUpdater(); // procura versão nova no GitHub (não instala sem você clicar e sem backup)
   });
 
+  app.on('will-quit', () => fecharVoz());
   app.on('window-all-closed', () => {
     if (process.platform !== 'darwin') app.quit();
   });

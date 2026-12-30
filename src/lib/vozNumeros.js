@@ -186,6 +186,10 @@ const CORRECOES = [
   [/\bquanto\s+tempo\s+(na|no|em)\s+(conta|caixa|reserva)\b/i, 'quanto tenho $1 $2'],
   [/\bquanto\s+tem\s+uma\s+conta\b/i, 'quanto tenho na conta'],
   [/^(castei|gastej|gaste)\b/i, 'gastei'],
+  // "aportei" sai como "a porta e" / "a porte"; "cofrinho" como "cofre".
+  [/^((a\s+)?porta\s+e|a\s+porte\s+i|a\s+porte|aporta\s+e)\b/i, 'aportei'],
+  [/\b(no|do|pro)\s+cofre\b/i, '$1 cofrinho'],
+  [/^(e\s+)?(saque\s+e|sake)\b/i, 'saquei'],
   [/\bver\s+são\s+nova\b/i, 'versão nova']
 ];
 

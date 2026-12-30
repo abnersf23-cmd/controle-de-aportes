@@ -267,7 +267,7 @@ function parseIntentBase(input, facts = {}) {
     t.split(' ').length > 14
   )
     return { type: 'ia' };
-  if (/\b(saldo|quanto (eu )?tenho (na|em) conta|quanto tem na conta|quanto (eu )?tenho agora)\b/.test(t)) return { type: 'saldo' };
+  if (/\b(saldo|quanto (eu )?tenho (na|em) conta|quanto tem na conta|quanto (ha |tem )?na conta|quanto (eu )?tenho agora)\b/.test(t)) return { type: 'saldo' };
   if (/(sobra|fim do mes|final do mes|previsto|fecho o mes|termino o mes|vai sobrar|vou terminar)/.test(t)) return { type: 'previsto' };
   if (/(vence|vencimento|falta pagar|contas (do mes|abertas|em aberto|pendentes)|(tenho|preciso) (que |de )?pagar|atrasad|o que (eu )?pago)/.test(t))
     return { type: 'vencimentos' };

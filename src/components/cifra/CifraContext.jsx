@@ -348,7 +348,8 @@ export function CifraProvider({ facts, tab, goTo, children }) {
       return cancel(pend);
     }
     if (pend) return setOuvido({ erro: `Ouvi "${bruto}". Para esta ação, diga "sim" ou "não" (ou use os botões).` });
-    if (curta === 'desfazer' && desfazivel) {
+    // Logo depois de uma ação, o reconhecedor costuma ouvir "desfazer" como "fazer" / "de fazer".
+    if (desfazivel && (curta === 'desfazer' || /^((de|des|dis|e)\s*)?(fazer|faz|faze)$|^(desfaz\w*|refazer)$/i.test(bruto.trim()))) {
       setOuvido({ texto: 'desfazer' });
       return undo(desfazivel);
     }

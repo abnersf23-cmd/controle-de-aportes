@@ -101,8 +101,12 @@ test('Cifra: triagem decide o que é grátis e o que vai para a IA', async ({ pa
   await expect(conversa(page).getByText(/vira R\$\s?1\.126,83/)).toBeVisible();
   await expect(conversa(page).getByText('calculadora do app · grátis')).toBeVisible();
 
-  // Pergunta curta com erro: "Você quis dizer?", e a sugestão responde sem IA.
+  // Erro de digitação: o app corrige sozinho e responde sem IA, dizendo o que entendeu.
   await pedir(page, 'saldoo da contaa');
+  await expect(conversa(page).getByText(/Entendi: "saldo da conta"/)).toBeVisible();
+
+  // Pergunta curta e vaga: "Você quis dizer?", e a sugestão responde sem IA.
+  await pedir(page, 'meu dinheirinho');
   await expect(conversa(page).getByText(/É alguma destas/)).toBeVisible();
   await expect(conversa(page).getByRole('button', { name: 'Perguntar à IA' })).toBeVisible();
   await conversa(page).getByRole('button', { name: 'Saldo da conta' }).click();
