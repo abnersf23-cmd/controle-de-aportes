@@ -6,7 +6,8 @@ const last = {};
 export function cifraEvent(type) {
   const now = Date.now();
   // O mesmo aviso repetido em seguida (ex.: aporte que também debita a conta) conta uma vez só.
-  if (last[type] && now - last[type] < 1500) return;
+  // 'planilha' (o Cifra mexeu em Gastos mensais) sempre passa: a tela precisa reler.
+  if (type !== 'planilha' && last[type] && now - last[type] < 1500) return;
   last[type] = now;
   for (const fn of listeners) {
     try {

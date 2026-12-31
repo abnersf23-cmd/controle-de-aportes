@@ -81,7 +81,14 @@ export function parseCalc(input, facts = {}) {
   const t = nameKey(input);
   if (!t || !/\d/.test(t)) return null;
   // Frase de ação ("gastei 300 em 3x", "muda o plano para 600") é do leitor de frases, não da calculadora.
-  if (/\b(gastei|comprei|paguei|quitei|lanca|lancar|lance|anota|anotar|anote|muda|mudar|mude|coloca|colocar|deixa|passa|altera|ajusta)\b/.test(t)) return null;
+  if (
+    /\b(gastei|comprei|paguei|quitei|parcelei|financiei|dividi|lanca|lancar|lance|anota|anotar|anote|muda|mudar|mude|coloca|colocar|deixa|passa|altera|ajusta)\b/.test(
+      t
+    )
+  )
+    return null;
+  // Consignado tem simulador próprio (com a margem do salário): quem responde é o lib/cifraApp.js.
+  if (/consignado/.test(t)) return null;
   const rate = parseRate(t, facts);
   const months = parseMonths(t);
   const n = parseInstallments(t);
@@ -265,7 +272,23 @@ export const CATALOGO = [
   ['Resumo do mês', 'resumo do mês', 'resumo mes fechamento balanco foi'],
   ['Quanto posso gastar', 'quanto posso gastar?', 'gastar comprar compra presente cabe livre'],
   ['Crescimento do patrimônio', 'quanto meu patrimônio cresceu?', 'cresceu crescimento evolucao evoluiu'],
-  ['Versão do app', 'tem versão nova?', 'versao atualizacao atualizar update']
+  ['Versão do app', 'tem versão nova?', 'versao atualizacao atualizar update'],
+  ['Sobra do vale e do pagamento', 'quanto sobra do vale?', 'vale pagamento sobra quinze trinta metade data'],
+  ['Gastos de um período', 'quanto gastei esta semana?', 'gastei semana ontem hoje periodo uber ifood mercado'],
+  ['Contas fixas e parcelas', 'quantas parcelas faltam?', 'fixa fixas parcela parcelas parcelado parcelamento acaba'],
+  ['Orçamento por categoria', 'estourei o orçamento?', 'orcamento limite estourei estourou categoria'],
+  ['Onde economizar', 'onde posso economizar?', 'economizar cortar reduzir economia'],
+  ['Mês de férias', 'quanto vou receber de férias?', 'ferias descoberto separar vender dias'],
+  ['Divisão do plano', 'qual a divisão do plano?', 'divisao dividir plano cada percentual parte'],
+  ['Rendimento dos investimentos', 'quanto rendi este mês?', 'rendi rendeu rendimento juros ganhei investimentos'],
+  ['Qual investimento rende mais', 'qual investimento rende mais?', 'melhor rende mais ranking taxa maior'],
+  ['FIIs e ações', 'estou no lucro nos fiis?', 'cotas cotacao preco medio lucro prejuizo dy yield fii acao'],
+  ['Saques', 'quanto saquei este mês?', 'saquei saques resgatei retirei'],
+  ['Projeção', 'quanto terei em 10 anos?', 'projecao futuro anos terei vou ter crescer'],
+  ['Simuladores', 'abre os simuladores', 'simular simulador consignado emprestimo antecipar aposentar aposentadoria'],
+  ['Imposto de renda', 'o que declarar no imposto de renda?', 'imposto renda declarar declaracao irpf bens direitos isentos'],
+  ['Taxas do mercado', 'qual a selic hoje?', 'selic cdi ipca dolar taxa juros banco central'],
+  ['Backup', 'quando foi o último backup?', 'backup copia seguranca salvar']
 ];
 
 const stem = w => w.slice(0, 5);

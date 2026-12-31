@@ -39,7 +39,7 @@ const memo = new Map();
 const MEMO_MAX = 30;
 const newId = () => Math.random().toString(36).slice(2);
 
-export function CifraProvider({ facts, tab, goTo, children }) {
+export function CifraProvider({ facts, ops = null, tab, goTo, children }) {
   const [settings, saveSettings] = useSetting(CIFRA_KEY, CIFRA_DEFAULTS);
   const [perfil] = useSetting(PERFIL_KEY, { nome: '', aniversario: '' });
   const [temas] = useSetting(TEMAS_KEY, TEMAS_DEFAULTS);
@@ -107,6 +107,13 @@ export function CifraProvider({ facts, tab, goTo, children }) {
           return;
         }
         const intent = parseIntent(q, facts);
+        // "repete" fala de novo a última resposta; "cancela" com ação esperando ok cancela ela.
+        if (intent.type === 'conversa' && intent.kind === 'repete') {
+          const ultima = [...msgsRef.current].reverse().find(m => m.role === 'cifra' && m.text);
+          push({ role: 'cifra', text: ultima ? ultima.result || ultima.text : 'Ainda não falei nada nesta conversa.', mood: 'calma', fonte: 'pronta' });
+          return;
+        }
+        if (intent.type === 'conversa' && intent.kind === 'cancela' && pend) return cancelRef.current(pend);
         // Versão do app: lê a situação do atualizador (e procura de novo, se não achou nada ainda).
         let update = null;
         if (intent.type === 'versao' || intent.type === 'versao-atualizar') {
@@ -122,7 +129,8 @@ export function CifraProvider({ facts, tab, goTo, children }) {
         // Nível 2: resposta pronta (a não ser que a frase peça análise sobre aquele número).
         const local = pedeAnalise(q, intent) ? null : respond(intent, update ? { ...facts, update } : facts);
         if (local) {
-          push({
+          const msg = {
+            id: newId(),
             role: 'cifra',
             text: local.text,
             mood: local.mood,
@@ -133,7 +141,11 @@ export function CifraProvider({ facts, tab, goTo, children }) {
             sugestoes: local.sugestoes,
             state: local.action ? 'pending' : null,
             fonte: 'pronta'
-          });
+          };
+          push(msg);
+          // Ações de tela (tema, zoom, buscar cotações) não precisam de Confirmar: rodam na hora
+          // e a resposta mostra o Desfazer.
+          if (local.action?.auto) confirmRef.current(msg);
           // Com o Cifra vivo, ele anda até o menu e aperta; a tela abre quando ele aperta.
           if (intent.type === 'abrir') (vivaRef.current?.pressNav || ((id, go) => go()))(local.goTo, () => goTo(local.goTo));
           countFree();
@@ -216,6 +228,7 @@ export function CifraProvider({ facts, tab, goTo, children }) {
   useEffect(() => {
     let timer;
     const off = onCifraEvent(e => {
+      if (e.type === 'planilha') return; // aviso para a tela de Gastos mensais, não é reação
       clearTimeout(timer);
       setEvent(e);
       setSleeping(false);
@@ -261,7 +274,7 @@ export function CifraProvider({ facts, tab, goTo, children }) {
   const confirm = async m => {
     patch(m.id, { state: 'running' });
     try {
-      const done = await runCifraAction(m.action, { bills: facts.bills, month: facts.month });
+      const done = await runCifraAction(m.action, { bills: facts.bills, month: facts.month, ops });
       patch(m.id, { state: 'done', result: done.message, undo: done.undo, mood: 'feliz' });
     } catch (e) {
       patch(m.id, { state: 'error', result: e.message, mood: 'alerta' });

@@ -167,7 +167,7 @@ export function corrigirFrase(input, facts = {}) {
   const trocas = [];
   const base = falaParaTexto(String(input || ''));
   if (base !== String(input || '').trim()) trocas.push([String(input || '').trim(), base]);
-  const texto = base.replace(/[A-Za-zÀ-ÿ]{4,}/g, palavra => {
+  const texto = base.replace(/(?<![A-Za-zÀ-ÿ0-9])[A-Za-zÀ-ÿ]{4,}(?![A-Za-zÀ-ÿ0-9])/g, palavra => {
     const k = nameKey(palavra);
     if (conhecidas.has(k) || NAO_MEXER.has(k)) return palavra;
     const max = limiteErros(k);
