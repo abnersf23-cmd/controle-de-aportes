@@ -133,7 +133,12 @@ export function parseMovimento(text, t, amount, facts = {}) {
     return { type: 'aporte', amount, bucketId: bucketEm(t, facts)?.id || null };
   }
   // Depósito na conta: "depositei 100 na conta", "entrou 100 na conta", "recebi 100 de pix".
-  if (V_DEPOSITO.test(t) && (isConta(t) || /\b(pix|transferencia|reembolso|presente|venda|hora extra|horas extras|bonus|bonificacao|freela|comissao|gorjeta)\b/.test(t) || /^(depositei|deposito)\b/.test(t))) {
+  if (
+    V_DEPOSITO.test(t) &&
+    (isConta(t) ||
+      /\b(pix|transferencia|reembolso|presente|venda|hora extra|horas extras|bonus|bonificacao|freela|comissao|gorjeta)\b/.test(t) ||
+      /^(depositei|deposito)\b/.test(t))
+  ) {
     const tipo = /\bpix\b/.test(t)
       ? 'Pix recebido'
       : /reembolso/.test(t)
@@ -144,7 +149,12 @@ export function parseMovimento(text, t, amount, facts = {}) {
             ? 'Venda de algo'
             : 'Outro';
     const extra = /(hora extra|horas extras|bonus|bonificacao|freela|comissao|gorjeta)/.exec(t);
-    return { type: 'deposito', amount, category: tipo, ...(extra ? { note: extra[1] === 'horas extras' ? 'Hora extra' : extra[1][0].toUpperCase() + extra[1].slice(1) } : {}) };
+    return {
+      type: 'deposito',
+      amount,
+      category: tipo,
+      ...(extra ? { note: extra[1] === 'horas extras' ? 'Hora extra' : extra[1][0].toUpperCase() + extra[1].slice(1) } : {})
+    };
   }
   return null;
 }
@@ -823,7 +833,10 @@ function respondBase(intent, f = {}) {
     case 'entradas': {
       const next = (f.incomes || []).filter(i => i.date > f.today);
       if (!next.length) return { text: 'Não há mais entradas programadas neste mês.', mood: 'calma' };
-      return { text: `Ainda entram: ${next.map(i => `${i.label || 'entrada'} ${brl(i.amount)} em ${dayLabel(i.date)}`).join(' · ')}.${metadesTexto(f)}`, mood: 'calma' };
+      return {
+        text: `Ainda entram: ${next.map(i => `${i.label || 'entrada'} ${brl(i.amount)} em ${dayLabel(i.date)}`).join(' · ')}.${metadesTexto(f)}`,
+        mood: 'calma'
+      };
     }
     case 'gasto': {
       const note = intent.note || intent.category[0].toUpperCase() + intent.category.slice(1);
@@ -835,7 +848,10 @@ function respondBase(intent, f = {}) {
         action: {
           kind: 'gasto',
           label: `Gasto: ${note} · ${brl(intent.amount)}`,
-          details: [`Categoria: ${intent.category}`, `Sai da conta corrente ${intent.date ? `em ${intent.date.slice(8, 10)}/${intent.date.slice(5, 7)}` : 'hoje'}. Saldo fica ${brl(after)}.`],
+          details: [
+            `Categoria: ${intent.category}`,
+            `Sai da conta corrente ${intent.date ? `em ${intent.date.slice(8, 10)}/${intent.date.slice(5, 7)}` : 'hoje'}. Saldo fica ${brl(after)}.`
+          ],
           amount: intent.amount,
           note,
           category: intent.category,

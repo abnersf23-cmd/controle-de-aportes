@@ -101,7 +101,17 @@ export const APP_TYPES = [
 ];
 
 // Precisam da conta corrente ativa.
-const PRECISA_CONTA = ['sobra-metade', 'ajuste-saldo', 'gasto-editar', 'gasto-apagar', 'conta-rendeu', 'entrou-periodo', 'saldo-dia', 'colchao', 'colchao-mudar'];
+const PRECISA_CONTA = [
+  'sobra-metade',
+  'ajuste-saldo',
+  'gasto-editar',
+  'gasto-apagar',
+  'conta-rendeu',
+  'entrou-periodo',
+  'saldo-dia',
+  'colchao',
+  'colchao-mudar'
+];
 
 // ---------- Ajudantes ----------
 const plural = (n, one, many) => `${n.toLocaleString('pt-BR')} ${n === 1 ? one : many}`;
@@ -190,7 +200,10 @@ const RESP = {
     const nome = raw(f).perfil?.nome ? `, ${raw(f).perfil.nome}` : '';
     if (i.kind === 'obrigado') return { text: `De nada${nome}! Precisando, é só falar.`, mood: 'feliz' };
     if (i.kind === 'tudo-bem')
-      return { text: `Tudo certo por aqui${nome}. ${f.hasAccount ? `Sua conta está com ${brl(f.balance)} hoje.` : ''} Quer ver algo?`.replace(/\s+/g, ' ').trim(), mood: 'feliz' };
+      return {
+        text: `Tudo certo por aqui${nome}. ${f.hasAccount ? `Sua conta está com ${brl(f.balance)} hoje.` : ''} Quer ver algo?`.replace(/\s+/g, ' ').trim(),
+        mood: 'feliz'
+      };
     if (i.kind === 'quem')
       return {
         text: 'Sou o Cifra, o assistente deste app. Leio os seus números, respondo na hora sem IA e faço lançamentos sempre pedindo Confirmar. Digite "ajuda" para ver tudo o que eu sei.',
@@ -210,34 +223,70 @@ const RESP = {
     if (i.qual === 'dolar') {
       const fed = (data(f).buckets || []).find(b => b.rate_type === 'fed' && Number(b.current_dollar_rate) > 0);
       if (!fed) return { text: 'Não tenho a cotação do dólar guardada (só guardo quando há um investimento em dólar).', mood: 'calma' };
-      return { text: `Dólar: R$ ${Number(fed.current_dollar_rate).toFixed(2).replace('.', ',')}, atualizado em ${ddmm(fed.dollar_rate_updated_date || '')}. Diga "atualiza o dólar" para buscar de novo.`, mood: 'calma' };
+      return {
+        text: `Dólar: R$ ${Number(fed.current_dollar_rate).toFixed(2).replace('.', ',')}, atualizado em ${ddmm(fed.dollar_rate_updated_date || '')}. Diga "atualiza o dólar" para buscar de novo.`,
+        mood: 'calma'
+      };
     }
     const s = m[i.qual];
     const nome = { selic: 'Selic (meta)', cdi: 'CDI', ipca: 'IPCA dos últimos 12 meses' }[i.qual];
-    if (!s?.value && s?.value !== 0) return { text: `Ainda não tenho a ${nome} guardada. Diga "atualiza as taxas" que eu busco no Banco Central.`, mood: 'calma' };
-    return { text: `${nome}: ${pct(s.value)}${i.qual === 'ipca' ? '' : ' ao ano'}${s.date ? `, dado de ${s.date.split('-').reverse().join('/')}` : ''} (Banco Central).`, mood: 'calma' };
+    if (!s?.value && s?.value !== 0)
+      return { text: `Ainda não tenho a ${nome} guardada. Diga "atualiza as taxas" que eu busco no Banco Central.`, mood: 'calma' };
+    return {
+      text: `${nome}: ${pct(s.value)}${i.qual === 'ipca' ? '' : ' ao ano'}${s.date ? `, dado de ${s.date.split('-').reverse().join('/')}` : ''} (Banco Central).`,
+      mood: 'calma'
+    };
   },
-  'dolar-atualizar': () => ({ text: 'Buscando a cotação do dólar.', mood: 'pensando', action: { kind: 'dolar-atualizar', label: 'Atualizar a cotação do dólar', details: ['Busca na internet e grava nos investimentos em dólar.'], auto: true } }),
-  'cotacoes-atualizar': () => ({ text: 'Buscando as cotações dos FIIs e ações.', mood: 'pensando', action: { kind: 'cotacoes-atualizar', label: 'Atualizar cotações', details: [], auto: true } }),
-  'taxas-atualizar': () => ({ text: 'Buscando Selic, CDI e IPCA no Banco Central.', mood: 'pensando', action: { kind: 'taxas-atualizar', label: 'Atualizar taxas', details: [], auto: true } }),
+  'dolar-atualizar': () => ({
+    text: 'Buscando a cotação do dólar.',
+    mood: 'pensando',
+    action: { kind: 'dolar-atualizar', label: 'Atualizar a cotação do dólar', details: ['Busca na internet e grava nos investimentos em dólar.'], auto: true }
+  }),
+  'cotacoes-atualizar': () => ({
+    text: 'Buscando as cotações dos FIIs e ações.',
+    mood: 'pensando',
+    action: { kind: 'cotacoes-atualizar', label: 'Atualizar cotações', details: [], auto: true }
+  }),
+  'taxas-atualizar': () => ({
+    text: 'Buscando Selic, CDI e IPCA no Banco Central.',
+    mood: 'pensando',
+    action: { kind: 'taxas-atualizar', label: 'Atualizar taxas', details: [], auto: true }
+  }),
 
   config(i) {
-    return { text: CONFIG_LABEL[i.kind](i.value), mood: 'feliz', action: { kind: 'config', label: CONFIG_LABEL[i.kind](i.value), details: [], key: i.kind, value: i.value, auto: true } };
+    return {
+      text: CONFIG_LABEL[i.kind](i.value),
+      mood: 'feliz',
+      action: { kind: 'config', label: CONFIG_LABEL[i.kind](i.value), details: [], key: i.kind, value: i.value, auto: true }
+    };
   },
   perfil(i) {
     if (i.nome)
-      return { text: `Passo a te chamar de ${i.nome}?`, mood: 'pensando', action: { kind: 'perfil', label: `Nome: ${i.nome}`, details: ['Fica em Configurações > Perfil.'], patch: { nome: i.nome } } };
+      return {
+        text: `Passo a te chamar de ${i.nome}?`,
+        mood: 'pensando',
+        action: { kind: 'perfil', label: `Nome: ${i.nome}`, details: ['Fica em Configurações > Perfil.'], patch: { nome: i.nome } }
+      };
     const [m, d] = i.aniversario.split('-').map(Number);
     return {
       text: `Guardo seu aniversário em ${d} de ${MESES[m - 1].replace('marco', 'março')}?`,
       mood: 'pensando',
-      action: { kind: 'perfil', label: `Aniversário: ${d}/${String(m).padStart(2, '0')}`, details: ['No dia, o app ganha o tema de aniversário.'], patch: { aniversario: i.aniversario } }
+      action: {
+        kind: 'perfil',
+        label: `Aniversário: ${d}/${String(m).padStart(2, '0')}`,
+        details: ['No dia, o app ganha o tema de aniversário.'],
+        patch: { aniversario: i.aniversario }
+      }
     };
   },
   'backup-agora': () => ({
     text: 'Faço um backup agora nas pastas que você escolheu?',
     mood: 'pensando',
-    action: { kind: 'backup-agora', label: 'Backup agora', details: ['Grava na pasta de backup do computador e na pasta do Google Drive, se estiverem configuradas.'] }
+    action: {
+      kind: 'backup-agora',
+      label: 'Backup agora',
+      details: ['Grava na pasta de backup do computador e na pasta do Google Drive, se estiverem configuradas.']
+    }
   }),
   'backup-quando'(i, f) {
     const last = raw(f).lastBackup;
@@ -259,19 +308,36 @@ const RESP = {
     const cfg = raw(f).lembretes || {};
     if (i.salario)
       return {
-        text: cfg.salario ? 'O aviso de salário e vale já está ligado: aviso no dia em que cada um cai.' : 'Ligo o aviso do dia em que o salário e o vale caem?',
+        text: cfg.salario
+          ? 'O aviso de salário e vale já está ligado: aviso no dia em que cada um cai.'
+          : 'Ligo o aviso do dia em que o salário e o vale caem?',
         mood: 'calma',
         ...(cfg.salario ? {} : { action: { kind: 'lembretes', label: 'Avisar quando o salário/vale cair', details: [], patch: { salario: true } } })
       };
-    if (!i.bill) return { text: 'Eu aviso das contas da planilha no dia do vencimento (e na véspera, se ligar). Diga o nome da conta, ex.: "me lembra de pagar a luz".', mood: 'calma', goTo: 'lembretes' };
+    if (!i.bill)
+      return {
+        text: 'Eu aviso das contas da planilha no dia do vencimento (e na véspera, se ligar). Diga o nome da conta, ex.: "me lembra de pagar a luz".',
+        mood: 'calma',
+        goTo: 'lembretes'
+      };
     const due = i.due || i.bill.due;
     const details = [`Aviso no dia do vencimento${cfg.vespera ? ' e na véspera' : ''}, no horário de Lembretes (${cfg.hora || '09:00'}).`];
     if (i.due && i.due !== i.bill.due) details.unshift(`Muda o vencimento de ${i.bill.name} para o dia ${i.due}.`);
-    if (!due) return { text: `${i.bill.name} não tem dia de vencimento. Diga, por exemplo, "me lembra de pagar a ${i.bill.name.toLowerCase()} dia 10".`, mood: 'calma' };
+    if (!due)
+      return {
+        text: `${i.bill.name} não tem dia de vencimento. Diga, por exemplo, "me lembra de pagar a ${i.bill.name.toLowerCase()} dia 10".`,
+        mood: 'calma'
+      };
     return {
       text: `Te aviso do ${i.bill.name} no dia ${due}?`,
       mood: 'pensando',
-      action: { kind: 'lembrete-conta', label: `Lembrete: ${i.bill.name} dia ${due}`, details, itemId: i.bill.id, due: i.due && i.due !== i.bill.due ? i.due : null }
+      action: {
+        kind: 'lembrete-conta',
+        label: `Lembrete: ${i.bill.name} dia ${due}`,
+        details,
+        itemId: i.bill.id,
+        due: i.due && i.due !== i.bill.due ? i.due : null
+      }
     };
   },
 
@@ -291,16 +357,30 @@ const RESP = {
     return {
       text: `Mudo o pagamento (dia 30) de ${brl(atual)} para ${brl(i.net)}?`,
       mood: 'pensando',
-      action: { kind: 'renda', label: `Pagamento: ${brl(i.net)}`, details: ['Vale para os próximos meses (o que já entrou não muda).', f.income?.hasVale ? `O vale continua ${brl(f.income.vale)}.` : 'Sem vale.'], patch: { net: i.net } }
+      action: {
+        kind: 'renda',
+        label: `Pagamento: ${brl(i.net)}`,
+        details: ['Vale para os próximos meses (o que já entrou não muda).', f.income?.hasVale ? `O vale continua ${brl(f.income.vale)}.` : 'Sem vale.'],
+        patch: { net: i.net }
+      }
     };
   },
   'vale-valor'(i, f) {
     if (i.vale === 0)
-      return { text: 'Tiro o vale do plano? O pagamento continua igual.', mood: 'pensando', action: { kind: 'renda', label: 'Sem vale', details: ['Vale para os próximos meses.'], patch: { hasVale: false } } };
+      return {
+        text: 'Tiro o vale do plano? O pagamento continua igual.',
+        mood: 'pensando',
+        action: { kind: 'renda', label: 'Sem vale', details: ['Vale para os próximos meses.'], patch: { hasVale: false } }
+      };
     return {
       text: `Mudo o vale (dia ${f.income?.valeDay || 15}) para ${brl(i.vale)}?`,
       mood: 'pensando',
-      action: { kind: 'renda', label: `Vale: ${brl(i.vale)}`, details: ['Vale para os próximos meses (o que já entrou não muda).', `O pagamento continua ${brl(f.income?.net || 0)}.`], patch: { hasVale: true, vale: i.vale } }
+      action: {
+        kind: 'renda',
+        label: `Vale: ${brl(i.vale)}`,
+        details: ['Vale para os próximos meses (o que já entrou não muda).', `O pagamento continua ${brl(f.income?.net || 0)}.`],
+        patch: { hasVale: true, vale: i.vale }
+      }
     };
   },
   'ajuste-saldo'(i, f) {
@@ -326,7 +406,13 @@ const RESP = {
     return {
       text: `Corrijo "${row.label}" de ${ddmm(row.date)}?`,
       mood: 'pensando',
-      action: { kind: 'gasto-editar', label: `${row.label}: ${brl(de)} → ${brl(i.amount)}`, details: [`Saldo da conta fica ${brl(round(f.balance + de - i.amount))}.`], id: row.id, amount: i.amount }
+      action: {
+        kind: 'gasto-editar',
+        label: `${row.label}: ${brl(de)} → ${brl(i.amount)}`,
+        details: [`Saldo da conta fica ${brl(round(f.balance + de - i.amount))}.`],
+        id: row.id,
+        amount: i.amount
+      }
     };
   },
   'gasto-apagar'(i, f) {
@@ -335,27 +421,53 @@ const RESP = {
     return {
       text: `Apago "${row.label}" de ${ddmm(row.date)} (${brl(Math.abs(row.amount))})?`,
       mood: 'pensando',
-      action: { kind: 'gasto-apagar', label: `Apagar: ${row.label} · ${brl(Math.abs(row.amount))}`, details: [`O valor volta para a conta: saldo fica ${brl(round(f.balance + Math.abs(row.amount)))}.`], id: row.id }
+      action: {
+        kind: 'gasto-apagar',
+        label: `Apagar: ${row.label} · ${brl(Math.abs(row.amount))}`,
+        details: [`O valor volta para a conta: saldo fica ${brl(round(f.balance + Math.abs(row.amount)))}.`],
+        id: row.id
+      }
     };
   },
   'conta-rendeu'(i, f) {
     const y = Number(raw(f).accountYield) || 0;
-    return { text: y > 0.004 ? `A conta corrente já rendeu ${brl(y)} (pela regra de rendimento cadastrada nela).` : 'A conta corrente não rendeu nada até agora (confira a taxa dela em Ativos).', mood: 'calma' };
+    return {
+      text:
+        y > 0.004
+          ? `A conta corrente já rendeu ${brl(y)} (pela regra de rendimento cadastrada nela).`
+          : 'A conta corrente não rendeu nada até agora (confira a taxa dela em Ativos).',
+      mood: 'calma'
+    };
   },
   'entrou-periodo'(i, f) {
     const rows = filterStatement(raw(f).statement || [], { from: i.period.from, to: i.period.to, type: 'entradas' });
     if (!rows.length) return { text: `Não entrou nada na conta ${i.period.label}.`, mood: 'calma' };
     const total = round(rows.reduce((s, r) => s + r.amount, 0));
-    return { text: `Entrou ${brl(total)} ${i.period.label}: ${top(rows, 5, r => `${r.label} ${brl(r.amount)} (${ddmm(r.date)})`)}${rows.length > 5 ? ' …' : ''}.`, mood: 'calma', goTo: 'conta' };
+    return {
+      text: `Entrou ${brl(total)} ${i.period.label}: ${top(rows, 5, r => `${r.label} ${brl(r.amount)} (${ddmm(r.date)})`)}${rows.length > 5 ? ' …' : ''}.`,
+      mood: 'calma',
+      goTo: 'conta'
+    };
   },
   'saldo-dia'(i, f) {
     const m = f.month;
     const d = `${m}-${String(i.day).padStart(2, '0')}`;
-    const daily = dailyBalance({ statement: raw(f).statement || [], month: m, today: f.today, balance: f.balance, incomes: f.incomes || [], bills: f.bills || [] });
+    const daily = dailyBalance({
+      statement: raw(f).statement || [],
+      month: m,
+      today: f.today,
+      balance: f.balance,
+      incomes: f.incomes || [],
+      bills: f.bills || []
+    });
     const real = daily.real.find(x => x.date === d);
     const plan = daily.planned.find(x => x.date === d);
     if (real && d <= f.today) return { text: `No dia ${i.day} a conta fechou com ${brl(real.balance)}.`, mood: 'calma' };
-    if (plan) return { text: `Previsto para o dia ${i.day}: ${brl(plan.balance)} (saldo de hoje + o que entra − as contas que vencem até lá).`, mood: plan.balance < 0 ? 'alerta' : 'calma' };
+    if (plan)
+      return {
+        text: `Previsto para o dia ${i.day}: ${brl(plan.balance)} (saldo de hoje + o que entra − as contas que vencem até lá).`,
+        mood: plan.balance < 0 ? 'alerta' : 'calma'
+      };
     return { text: 'Esse dia não existe neste mês.', mood: 'calma' };
   },
   'abrir-explicando'(i) {
@@ -372,7 +484,8 @@ const RESP = {
     const st = raw(f).statement || [];
     const p = i.period;
     const q = nameKey(i.query || '');
-    const bate = r => !q || nameKey(`${r.label} ${r.category || ''}`).includes(q) || q.split(' ').every(w => nameKey(`${r.label} ${r.category || ''}`).includes(w));
+    const bate = r =>
+      !q || nameKey(`${r.label} ${r.category || ''}`).includes(q) || q.split(' ').every(w => nameKey(`${r.label} ${r.category || ''}`).includes(w));
     if (f.hasAccount && st.length) {
       const gastos = filterStatement(st, { from: p.from, to: p.to, type: 'gastos' }).filter(bate);
       const contas = filterStatement(st, { from: p.from, to: p.to, type: 'contas' }).filter(bate);
@@ -390,7 +503,13 @@ const RESP = {
     const m = p.month || f.month;
     const its = itemsOf(f, m).filter(x => !q || nameKey(x.name).includes(q));
     const total = round(its.reduce((s, x) => s + halfValue(x, 15) + halfValue(x, 30), 0));
-    return { text: its.length ? `Na planilha de ${mesNome(m)}: ${brl(total)} em ${plural(its.length, 'conta', 'contas')}.` : `Não há contas na planilha de ${mesNome(m)}.`, mood: 'calma', goTo: 'gastos' };
+    return {
+      text: its.length
+        ? `Na planilha de ${mesNome(m)}: ${brl(total)} em ${plural(its.length, 'conta', 'contas')}.`
+        : `Não há contas na planilha de ${mesNome(m)}.`,
+      mood: 'calma',
+      goTo: 'gastos'
+    };
   },
   'comparar-mes'(i, f) {
     const c = closingOf(f, f.month);
@@ -400,7 +519,9 @@ const RESP = {
       const last = m === f.month ? f.today : `${m}-31`;
       return round(-filterStatement(st, { from: `${m}-01`, to: last, type: 'gastos' }).reduce((s, r) => s + r.amount, 0));
     };
-    const partes = [`Contas da planilha: ${brl(c.sheet.bills)} agora x ${brl(c.sheet.prevBills)} em ${mesNome(prev)} (${c.sheet.billsDelta >= 0 ? '+' : '−'}${brl(Math.abs(c.sheet.billsDelta))}).`];
+    const partes = [
+      `Contas da planilha: ${brl(c.sheet.bills)} agora x ${brl(c.sheet.prevBills)} em ${mesNome(prev)} (${c.sheet.billsDelta >= 0 ? '+' : '−'}${brl(Math.abs(c.sheet.billsDelta))}).`
+    ];
     if (f.hasAccount) {
       const a = saida(f.month),
         b = saida(prev);
@@ -415,7 +536,11 @@ const RESP = {
     if (!its.length) return { text: 'Nenhuma conta deste mês está marcada como fixa (o pin em Gastos mensais).', mood: 'calma', goTo: 'gastos' };
     const val = x => round(halfValue(x, 15) + halfValue(x, 30));
     const total = round(its.reduce((s, x) => s + val(x), 0));
-    const parc = new Set(fixedOf(f).filter(x => x.parcels).map(x => x.id));
+    const parc = new Set(
+      fixedOf(f)
+        .filter(x => x.parcels)
+        .map(x => x.id)
+    );
     return {
       text: `Contas fixas deste mês: ${brl(total)} em ${plural(its.length, 'conta', 'contas')}${its.some(x => parc.has(x.fixed_id)) ? ' (inclui as parceladas)' : ''}. ${top(
         [...its].sort((a, b) => val(b) - val(a)),
@@ -431,7 +556,11 @@ const RESP = {
     if (!its.length) return { text: 'Ainda não há contas na planilha deste mês.', mood: 'calma' };
     const val = x => round(halfValue(x, 15) + halfValue(x, 30));
     const s = [...its].sort((a, b) => val(b) - val(a));
-    return { text: `A maior conta do mês é ${s[0].name}: ${brl(val(s[0]))}. Depois: ${top(s.slice(1), 3, x => `${x.name} ${brl(val(x))}`)}.`, mood: 'calma', goTo: 'gastos' };
+    return {
+      text: `A maior conta do mês é ${s[0].name}: ${brl(val(s[0]))}. Depois: ${top(s.slice(1), 3, x => `${x.name} ${brl(val(x))}`)}.`,
+      mood: 'calma',
+      goTo: 'gastos'
+    };
   },
   parcelas(i, f) {
     const its = itemsOf(f);
@@ -457,10 +586,19 @@ const RESP = {
   orcamento(i, f) {
     const c = closingOf(f, f.month);
     const com = c.categories.filter(x => x.limit > 0);
-    if (!com.length) return { text: 'Você ainda não definiu orçamento por categoria. Dá para definir em Gastos mensais, no card de categorias.', mood: 'calma', goTo: 'gastos' };
+    if (!com.length)
+      return {
+        text: 'Você ainda não definiu orçamento por categoria. Dá para definir em Gastos mensais, no card de categorias.',
+        mood: 'calma',
+        goTo: 'gastos'
+      };
     const alvo = i.cat ? com.find(x => nameKey(x.label).includes(nameKey(i.cat)) || nameKey(x.id || '').includes(nameKey(i.cat))) : null;
     if (i.cat && !alvo)
-      return { text: `Não há orçamento definido para ${i.cat}. Os que existem: ${top(com, 4, x => `${x.label} ${brl(x.value)} de ${brl(x.limit)}`)}. Dá para definir em Gastos mensais.`, mood: 'calma', goTo: 'gastos' };
+      return {
+        text: `Não há orçamento definido para ${i.cat}. Os que existem: ${top(com, 4, x => `${x.label} ${brl(x.value)} de ${brl(x.limit)}`)}. Dá para definir em Gastos mensais.`,
+        mood: 'calma',
+        goTo: 'gastos'
+      };
     if (alvo)
       return {
         text: `${alvo.label}: ${brl(alvo.value)} de ${brl(alvo.limit)} (${Math.round((alvo.ratio || 0) * 100)}%). ${alvo.level === 'over' ? `Passou ${brl(-alvo.left)}.` : `Ainda cabem ${brl(alvo.left)}.`}`,
@@ -468,7 +606,8 @@ const RESP = {
       };
     const over = com.filter(x => x.level === 'over'),
       warn = com.filter(x => x.level === 'warn');
-    if (!over.length && !warn.length) return { text: `Tudo dentro do orçamento: ${top(com, 4, x => `${x.label} ${brl(x.value)} de ${brl(x.limit)}`)}.`, mood: 'feliz', goTo: 'gastos' };
+    if (!over.length && !warn.length)
+      return { text: `Tudo dentro do orçamento: ${top(com, 4, x => `${x.label} ${brl(x.value)} de ${brl(x.limit)}`)}.`, mood: 'feliz', goTo: 'gastos' };
     return {
       text: `${over.length ? `Estourou: ${top(over, 4, x => `${x.label} ${brl(x.value)} de ${brl(x.limit)} (+${brl(-x.left)})`)}. ` : ''}${warn.length ? `Perto do limite: ${top(warn, 3, x => `${x.label} (faltam ${brl(x.left)})`)}.` : ''}`.trim(),
       mood: 'alerta',
@@ -558,7 +697,15 @@ const RESP = {
     return {
       text: `Mudo o vencimento de ${it.name} para o dia ${i.due}?`,
       mood: 'pensando',
-      action: { kind: 'conta-editar', label: `${it.name}: vence dia ${i.due}`, details: [it.fixed_id ? 'É conta fixa: vale também para os próximos meses.' : `Só em ${mesNome(f.month)}.`], month: f.month, itemId: it.id, patch: { due: i.due }, sempre: true }
+      action: {
+        kind: 'conta-editar',
+        label: `${it.name}: vence dia ${i.due}`,
+        details: [it.fixed_id ? 'É conta fixa: vale também para os próximos meses.' : `Só em ${mesNome(f.month)}.`],
+        month: f.month,
+        itemId: it.id,
+        patch: { due: i.due },
+        sempre: true
+      }
     };
   },
   'conta-desmarcar'(i, f) {
@@ -568,7 +715,14 @@ const RESP = {
     return {
       text: `Desmarco ${i.bill.name} como paga?`,
       mood: 'pensando',
-      action: { kind: 'conta-desmarcar', label: `${i.bill.name}: volta a ficar em aberto`, details: [f.hasAccount ? `${brl(total)} voltam para a conta corrente.` : 'Volta a aparecer em "falta pagar".'], month: f.month, itemId: i.bill.id, halves: bs.map(b => b.half) }
+      action: {
+        kind: 'conta-desmarcar',
+        label: `${i.bill.name}: volta a ficar em aberto`,
+        details: [f.hasAccount ? `${brl(total)} voltam para a conta corrente.` : 'Volta a aparecer em "falta pagar".'],
+        month: f.month,
+        itemId: i.bill.id,
+        halves: bs.map(b => b.half)
+      }
     };
   },
   'conta-remover'(i, f) {
@@ -604,8 +758,12 @@ const RESP = {
         kind: 'conta-editar',
         label: `${it.name}: ${brl(i.value)}`,
         details: [
-          v15 > 0 && v30 > 0 ? `Vale ${brl(patch.vale)} + pagamento ${brl(patch.pagamento)} (mesma proporção).` : `No ${v15 > 0 ? 'vale (dia 15)' : 'pagamento (dia 30)'}.`,
-          i.sempre && it.fixed_id ? 'Vale também para os próximos meses.' : `Só em ${mesNome(f.month)}${it.fixed_id ? ' (para os próximos também, diga "todo mês")' : ''}.`
+          v15 > 0 && v30 > 0
+            ? `Vale ${brl(patch.vale)} + pagamento ${brl(patch.pagamento)} (mesma proporção).`
+            : `No ${v15 > 0 ? 'vale (dia 15)' : 'pagamento (dia 30)'}.`,
+          i.sempre && it.fixed_id
+            ? 'Vale também para os próximos meses.'
+            : `Só em ${mesNome(f.month)}${it.fixed_id ? ' (para os próximos também, diga "todo mês")' : ''}.`
         ],
         month: f.month,
         itemId: it.id,
@@ -625,7 +783,13 @@ const RESP = {
     return {
       text: `Copio as contas de ${mesNome(from)} para ${mesNome(to)}?`,
       mood: 'pensando',
-      action: { kind: 'duplicar-mes', label: `${mesNome(from)} → ${mesNome(to)}`, details: [`Entram ${plural(novas.length, 'conta', 'contas')} que faltam (as que já existem lá ficam como estão), sem marcar nada como pago.`], from, to }
+      action: {
+        kind: 'duplicar-mes',
+        label: `${mesNome(from)} → ${mesNome(to)}`,
+        details: [`Entram ${plural(novas.length, 'conta', 'contas')} que faltam (as que já existem lá ficam como estão), sem marcar nada como pago.`],
+        from,
+        to
+      }
     };
   },
 
@@ -633,7 +797,12 @@ const RESP = {
     const plan = f.income || {};
     const marcados = vacationMonths ? vacationMonths(plan) : Object.keys(plan.ferias || {});
     const futuros = marcados.filter(m => m >= f.month).sort();
-    if (!futuros.length) return { text: 'Nenhum mês está marcado como férias. Diga, por exemplo, "vou tirar férias em março" que eu marco e calculo.', mood: 'calma', goTo: 'ferias' };
+    if (!futuros.length)
+      return {
+        text: 'Nenhum mês está marcado como férias. Diga, por exemplo, "vou tirar férias em março" que eu marco e calculo.',
+        mood: 'calma',
+        goTo: 'ferias'
+      };
     const m = futuros[0];
     const vp = vacationPlan(m, plan);
     if (i.kind === 'separar' || i.kind === 'quando') {
@@ -655,7 +824,11 @@ const RESP = {
   'ferias-marcar'(i, f) {
     const plan = f.income || {};
     let month = i.month;
-    if (!month && i.soOpcoes) month = Object.keys(plan.ferias || {}).filter(m => m >= f.month).sort()[0] || null;
+    if (!month && i.soOpcoes)
+      month =
+        Object.keys(plan.ferias || {})
+          .filter(m => m >= f.month)
+          .sort()[0] || null;
     if (!month) return { text: 'Em que mês? Ex.: "vou tirar férias em março vendendo 10 dias".', mood: 'calma' };
     const atual = plan.ferias?.[month] || {};
     const patch = { ...(i.vender ? { vender: true } : {}), ...(i.adiant13 ? { adiant13: true } : {}), ...(i.dias ? { dias: i.dias } : {}) };
@@ -673,9 +846,17 @@ const RESP = {
   },
   'ferias-remover'(i, f) {
     const plan = f.income || {};
-    const month = i.month || Object.keys(plan.ferias || {}).filter(m => m >= f.month).sort()[0];
+    const month =
+      i.month ||
+      Object.keys(plan.ferias || {})
+        .filter(m => m >= f.month)
+        .sort()[0];
     if (!month || !plan.ferias?.[month]) return { text: 'Não há férias marcadas nesse mês.', mood: 'calma' };
-    return { text: `Desmarco as férias de ${mesNome(month)}?`, mood: 'pensando', action: { kind: 'ferias-remover', label: `Desmarcar férias: ${mesNome(month)}`, details: ['O salário volta ao normal na previsão.'], month } };
+    return {
+      text: `Desmarco as férias de ${mesNome(month)}?`,
+      mood: 'pensando',
+      action: { kind: 'ferias-remover', label: `Desmarcar férias: ${mesNome(month)}`, details: ['O salário volta ao normal na previsão.'], month }
+    };
   },
 
   'compra-cotas'(i, f) {
@@ -688,7 +869,13 @@ const RESP = {
     return {
       text: `Cadastro ${i.ticker} em FIIs e Ações?`,
       mood: 'pensando',
-      action: { kind: 'ativo-novo', label: `${i.ticker} (${i.tipo === 'fii' ? 'FII' : 'ação'})`, details: ['Sem cotas por enquanto. Depois diga "comprei 10 cotas de ' + i.ticker + ' a 9,80".'], ticker: i.ticker, tipo: i.tipo }
+      action: {
+        kind: 'ativo-novo',
+        label: `${i.ticker} (${i.tipo === 'fii' ? 'FII' : 'ação'})`,
+        details: ['Sem cotas por enquanto. Depois diga "comprei 10 cotas de ' + i.ticker + ' a 9,80".'],
+        ticker: i.ticker,
+        tipo: i.tipo
+      }
     };
   },
   dy(i, f) {
@@ -698,7 +885,10 @@ const RESP = {
     if (!rows.length) return { text: 'Não tenho os proventos dos últimos 12 meses desses ativos ainda. Diga "atualiza as cotações".', mood: 'calma' };
     const passive = passiveIncome(data(f).stocks || [], data(f).quotes || {});
     const mkt = round(lista.reduce((s, x) => s + (stockMarketValue(x, quoteOf(f, x)) || 0), 0));
-    const geral = !i.stockId && mkt > 0 ? ` Carteira: ${brl(passive.yearly)} por ano ÷ ${brl(mkt)} = DY ${pct(round((passive.yearly / mkt) * 100))}; sobre o que você pagou, ${pct(round(passive.yieldMonthly * 1200))}.` : '';
+    const geral =
+      !i.stockId && mkt > 0
+        ? ` Carteira: ${brl(passive.yearly)} por ano ÷ ${brl(mkt)} = DY ${pct(round((passive.yearly / mkt) * 100))}; sobre o que você pagou, ${pct(round(passive.yieldMonthly * 1200))}.`
+        : '';
     return {
       text: `${rows.map(({ s, y }) => `${s.ticker}: DY ${y.dy != null ? pct(y.dy) : '—'} (pela cotação de hoje), ${y.yoc != null ? pct(y.yoc) : '—'} sobre seu preço médio`).join(' · ')}.${geral} Conta: proventos dos últimos 12 meses ÷ preço.`,
       mood: 'calma',
@@ -723,7 +913,10 @@ const RESP = {
     if (!rows.length) return { text: 'Não tenho os proventos dos últimos 12 meses desses ativos. Diga "atualiza as cotações".', mood: 'calma' };
     return {
       text: `Para ${brl(alvo)} por mês (pela média dos últimos 12 meses): ${rows
-        .map(r => `${r.s.ticker} ${r.cotas.toLocaleString('pt-BR')} cotas (paga ~${brl(round(r.porMes * 100) / 100)} por cota/mês; faltam ${r.falta.toLocaleString('pt-BR')}${r.custo != null ? `, ~${brl(r.custo)} hoje` : ''})`)
+        .map(
+          r =>
+            `${r.s.ticker} ${r.cotas.toLocaleString('pt-BR')} cotas (paga ~${brl(round(r.porMes * 100) / 100)} por cota/mês; faltam ${r.falta.toLocaleString('pt-BR')}${r.custo != null ? `, ~${brl(r.custo)} hoje` : ''})`
+        )
         .join(' · ')}. Provento passado não garante o futuro.`,
       mood: 'calma',
       goTo: 'acoes'
@@ -740,15 +933,23 @@ const RESP = {
     const meses = (s.dividend_months || []).map(m => MESES[m - 1].slice(0, 3)).join(', ');
     const partes = {
       cotas: `Você tem ${qtd.toLocaleString('pt-BR')} cotas de ${s.ticker}.`,
-      pm: qtd > 0 ? `Preço médio de ${s.ticker}: ${brl(pm)} (${brl(custo)} pagos por ${qtd.toLocaleString('pt-BR')} cotas).` : `Você não tem cotas de ${s.ticker} agora.`,
-      cotacao: q?.price ? `${s.ticker} está a ${brl(q.price)}${q.updated ? '' : ''} (última cotação buscada).` : `Não tenho cotação de ${s.ticker}. Diga "atualiza as cotações".`,
+      pm:
+        qtd > 0
+          ? `Preço médio de ${s.ticker}: ${brl(pm)} (${brl(custo)} pagos por ${qtd.toLocaleString('pt-BR')} cotas).`
+          : `Você não tem cotas de ${s.ticker} agora.`,
+      cotacao: q?.price
+        ? `${s.ticker} está a ${brl(q.price)}${q.updated ? '' : ''} (última cotação buscada).`
+        : `Não tenho cotação de ${s.ticker}. Diga "atualiza as cotações".`,
       meses: meses ? `${s.ticker} paga em: ${meses}.` : `Os meses de pagamento de ${s.ticker} não estão cadastrados (edite o ativo em FIIs e Ações).`,
       resultado:
         mkt != null && qtd > 0
           ? `${s.ticker}: vale ${brl(mkt)} hoje, você pagou ${brl(custo)} → ${mkt >= custo ? 'lucro' : 'prejuízo'} de ${brl(Math.abs(round(mkt - custo)))} (${pct(round(((mkt - custo) / custo) * 100))}), sem contar os proventos. Só vira de verdade se vender.`
           : `Sem cotação de hoje para calcular o resultado de ${s.ticker}.`
     };
-    const txt = i.aspect === 'tudo' ? [partes.cotas, qtd > 0 ? partes.pm : '', partes.cotacao, qtd > 0 && mkt != null ? partes.resultado : '', partes.meses].filter(Boolean).join(' ') : partes[i.aspect];
+    const txt =
+      i.aspect === 'tudo'
+        ? [partes.cotas, qtd > 0 ? partes.pm : '', partes.cotacao, qtd > 0 && mkt != null ? partes.resultado : '', partes.meses].filter(Boolean).join(' ')
+        : partes[i.aspect];
     return { text: txt, mood: 'calma', goTo: 'acoes' };
   },
   'ativos-resultado'(i, f) {
@@ -770,7 +971,9 @@ const RESP = {
     if (!b) return null;
     if (!(i.value > 0)) return { text: `Qual a nova taxa de ${b.name}? Ex.: "a taxa do ${b.name.toLowerCase()} agora é 102% do CDI".`, mood: 'calma' };
     const asCdi = i.cdi || (b.rate_type === 'cdi' && i.value > 30);
-    const patch = asCdi ? { rate_type: 'cdi', cdi_percentage: i.value, ...(b.rate_type === 'cdi' ? {} : { base_rate: Number(f.cdi) || Number(b.base_rate) || 0 }) } : { base_rate: i.value };
+    const patch = asCdi
+      ? { rate_type: 'cdi', cdi_percentage: i.value, ...(b.rate_type === 'cdi' ? {} : { base_rate: Number(f.cdi) || Number(b.base_rate) || 0 }) }
+      : { base_rate: i.value };
     const antes = b.rate_type === 'cdi' ? `${pct(b.cdi_percentage ?? 100)} do CDI` : `${pct(b.base_rate)} ao ano`;
     const depois = asCdi ? `${pct(i.value)} do CDI` : `${pct(i.value)} ao ano`;
     const novaAnual = effectiveRate({ ...b, ...patch });
@@ -778,7 +981,13 @@ const RESP = {
       text: `Mudo a taxa de ${b.name} de ${antes} para ${depois}?`,
       mood: 'pensando',
       glow: b.id,
-      action: { kind: 'taxa-bucket', label: `${b.name}: ${depois}`, details: [`Dá ${pct(novaAnual)} ao ano. Vale a partir de hoje: o que já rendeu continua com a taxa antiga.`], bucketId: b.id, patch }
+      action: {
+        kind: 'taxa-bucket',
+        label: `${b.name}: ${depois}`,
+        details: [`Dá ${pct(novaAnual)} ao ano. Vale a partir de hoje: o que já rendeu continua com a taxa antiga.`],
+        bucketId: b.id,
+        patch
+      }
     };
   },
   'conferir-registrar'(i, f) {
@@ -787,7 +996,9 @@ const RESP = {
     const diff = round(i.bank - b.gross);
     const ok = Math.abs(diff) <= 0.1;
     return {
-      text: ok ? `Bate: o app tem ${brl(b.gross)} e o banco ${brl(i.bank)}. Registro a conferência?` : `O app tem ${brl(b.gross)} e o banco ${brl(i.bank)}: diferença de ${diff > 0 ? '+' : '−'}${brl(Math.abs(diff))}. Registro a conferência?`,
+      text: ok
+        ? `Bate: o app tem ${brl(b.gross)} e o banco ${brl(i.bank)}. Registro a conferência?`
+        : `O app tem ${brl(b.gross)} e o banco ${brl(i.bank)}: diferença de ${diff > 0 ? '+' : '−'}${brl(Math.abs(diff))}. Registro a conferência?`,
       mood: ok ? 'feliz' : 'pensando',
       glow: b.id,
       action: {
@@ -804,16 +1015,27 @@ const RESP = {
     const b = bucketRaw(f, i.bucketId);
     if (!b) return null;
     const saldo = (f.buckets || []).find(x => x.id === b.id)?.balance || 0;
-    if (Math.abs(saldo) > 0.5) return { text: `${b.name} ainda tem ${brl(saldo)}. Só dá para arquivar um bucket zerado (saque ou transfira antes).`, mood: 'alerta' };
-    if (Number(b.percentage) > 0) return { text: `${b.name} ainda tem ${pct(b.percentage)} no plano. Tire o % dele antes (ex.: "muda o ${b.name} para 0%").`, mood: 'alerta' };
-    return { text: `Arquivo ${b.name}?`, mood: 'pensando', action: { kind: 'bucket-arquivar', label: `Arquivar: ${b.name}`, details: ['Some das listas; o histórico continua nas análises.'], bucketId: b.id } };
+    if (Math.abs(saldo) > 0.5)
+      return { text: `${b.name} ainda tem ${brl(saldo)}. Só dá para arquivar um bucket zerado (saque ou transfira antes).`, mood: 'alerta' };
+    if (Number(b.percentage) > 0)
+      return { text: `${b.name} ainda tem ${pct(b.percentage)} no plano. Tire o % dele antes (ex.: "muda o ${b.name} para 0%").`, mood: 'alerta' };
+    return {
+      text: `Arquivo ${b.name}?`,
+      mood: 'pensando',
+      action: { kind: 'bucket-arquivar', label: `Arquivar: ${b.name}`, details: ['Some das listas; o histórico continua nas análises.'], bucketId: b.id }
+    };
   },
   'bucket-info'(i, f) {
     const b = bucketRaw(f, i.bucketId);
     const v = (f.buckets || []).find(x => x.id === i.bucketId);
     if (!b || !v) return null;
     const anual = effectiveRate(b);
-    const taxa = b.rate_type === 'cdi' ? `${pct(b.cdi_percentage ?? 100)} do CDI (${pct(anual)} ao ano)` : b.rate_type === 'fed' ? `Fed Funds menos a taxa de gestão (${pct(anual)} ao ano, em dólar)` : `${pct(anual)} ao ano`;
+    const taxa =
+      b.rate_type === 'cdi'
+        ? `${pct(b.cdi_percentage ?? 100)} do CDI (${pct(anual)} ao ano)`
+        : b.rate_type === 'fed'
+          ? `Fed Funds menos a taxa de gestão (${pct(anual)} ao ano, em dólar)`
+          : `${pct(anual)} ao ano`;
     const mensal = v.balance > 0 && anual > 0 ? round(v.balance * (Math.pow(1 + anual / 100, 1 / 12) - 1)) : 0;
     const txt = {
       taxa: `${b.name} rende ${taxa}${mensal ? `: com ${brl(v.balance)}, cerca de ${brl(mensal)} por mês antes do IR` : ''}.`,
@@ -863,7 +1085,11 @@ const RESP = {
       return { b, usd: bal.usdBalance ?? bal.usd ?? null, brl: (f.buckets || []).find(x => x.id === b.id)?.balance || 0 };
     });
     return {
-      text: `${rows.map(r => `${r.b.name}: ${r.usd != null ? `US$ ${Number(r.usd).toFixed(2).replace('.', ',')} ≈ ` : ''}${brl(r.brl)}`).join(' · ')} (dólar a R$ ${Number(list[0].current_dollar_rate || 0).toFixed(2).replace('.', ',')}).`,
+      text: `${rows.map(r => `${r.b.name}: ${r.usd != null ? `US$ ${Number(r.usd).toFixed(2).replace('.', ',')} ≈ ` : ''}${brl(r.brl)}`).join(' · ')} (dólar a R$ ${Number(
+        list[0].current_dollar_rate || 0
+      )
+        .toFixed(2)
+        .replace('.', ',')}).`,
       mood: 'calma'
     };
   },
@@ -884,7 +1110,11 @@ const RESP = {
     for (const w of ws) porCat[w.category || 'outros'] = round((porCat[w.category || 'outros'] || 0) + withdrawalBrl(w));
     const total = round(ws.reduce((s, w) => s + withdrawalBrl(w), 0));
     return {
-      text: `Saiu dos investimentos ${i.period.label}: ${brl(total)} em ${plural(ws.length, 'saque', 'saques')}. Por categoria: ${top(Object.entries(porCat).sort((a, b) => b[1] - a[1]), 5, ([k, v]) => `${k} ${brl(v)}`)}.`,
+      text: `Saiu dos investimentos ${i.period.label}: ${brl(total)} em ${plural(ws.length, 'saque', 'saques')}. Por categoria: ${top(
+        Object.entries(porCat).sort((a, b) => b[1] - a[1]),
+        5,
+        ([k, v]) => `${k} ${brl(v)}`
+      )}.`,
       mood: 'calma',
       goTo: 'saques'
     };
@@ -905,7 +1135,10 @@ const RESP = {
   sequencia(i, f) {
     const byMonth = Object.fromEntries(Array.from({ length: 36 }, (_, k) => addMonths(f.month, -k)).map(m => [m, aportadoNoMes(f, m)]));
     const n = streak(byMonth, f.month);
-    return { text: n ? `Você está há ${plural(n, 'mês', 'meses')} seguidos aportando. 💪` : 'Ainda não tem aporte neste mês para começar a sequência.', mood: n ? 'feliz' : 'calma' };
+    return {
+      text: n ? `Você está há ${plural(n, 'mês', 'meses')} seguidos aportando. 💪` : 'Ainda não tem aporte neste mês para começar a sequência.',
+      mood: n ? 'feliz' : 'calma'
+    };
   },
   'mes-forte'(i, f) {
     const y = f.month.slice(0, 4);
@@ -928,7 +1161,9 @@ const RESP = {
   'divisao-plano'(i, f) {
     const valor = i.amount || Number(f.plan?.monthly) || 0;
     if (!valor) return { text: 'Você ainda não tem valor de plano. Diga "divide 500 pelo plano" ou "muda o plano para 500".', mood: 'calma' };
-    const rows = (f.buckets || []).filter(b => Number(b.percentage) > 0).map(b => ({ name: b.name, p: Number(b.percentage), v: round((valor * Number(b.percentage)) / 100), conta: b.kind === 'account' }));
+    const rows = (f.buckets || [])
+      .filter(b => Number(b.percentage) > 0)
+      .map(b => ({ name: b.name, p: Number(b.percentage), v: round((valor * Number(b.percentage)) / 100), conta: b.kind === 'account' }));
     return {
       text: `${brl(valor)} pelo plano: ${rows.map(r => `${r.name} ${pct(r.p)} = ${brl(r.v)}${r.conta ? ' (fica na conta)' : ''}`).join(' · ')}.`,
       mood: 'calma',
@@ -950,25 +1185,46 @@ const RESP = {
     const total = round(fazer.reduce((s, r) => s + r.planned, 0));
     const cap = f.hasAccount ? aporteCapacity({ projected: f.projected, keepPct: f.keepPct, keepMin: f.keepMin, accountPct: f.accountPct }) : null;
     const det = [fazer.map(r => `${r.name} ${brl(r.planned)}`).join(' · ')];
-    if (f.hasAccount) det.push(`Sai da conta corrente. Previsto do mês fica ${brl(round(f.projected - total))}${cap && total > cap.canLeave ? ` (passa do colchão de ${brl(cap.cushion)})` : ''}.`);
+    if (f.hasAccount)
+      det.push(
+        `Sai da conta corrente. Previsto do mês fica ${brl(round(f.projected - total))}${cap && total > cap.canLeave ? ` (passa do colchão de ${brl(cap.cushion)})` : ''}.`
+      );
     if (parciais.length) det.push(`Já têm parte aportada e ficam de fora: ${parciais.map(r => r.name).join(', ')}.`);
     if (acoes.length) det.push(`FIIs e ações ficam de fora: lance a compra das cotas.`);
     return {
       text: `Lanço o aporte do mês pelo plano (${brl(total)})?`,
       mood: cap && total > cap.canLeave ? 'alerta' : 'pensando',
       glow: 'aporte-mes',
-      action: { kind: 'aporte-mes', label: `Aporte do mês: ${brl(total)}`, details: det, total: monthly, itens: fazer.map(r => ({ id: r.id, amount: r.planned })) }
+      action: {
+        kind: 'aporte-mes',
+        label: `Aporte do mês: ${brl(total)}`,
+        details: det,
+        total: monthly,
+        itens: fazer.map(r => ({ id: r.id, amount: r.planned }))
+      }
     };
   },
   'aporte-desfazer'(i, f) {
     const rec = (data(f).records || []).find(r => r.month === f.month);
     const a = (rec?.allocations || []).find(x => x.bucket_id === i.bucketId);
     const b = bucketRaw(f, i.bucketId);
-    if (!a) return { text: `Não há aporte do mês (botão "Aportei") em ${b?.name || 'esse bucket'}. Aporte avulso se apaga na página do bucket.`, mood: 'calma', goTo: b ? `bucket/${b.id}` : undefined };
+    if (!a)
+      return {
+        text: `Não há aporte do mês (botão "Aportei") em ${b?.name || 'esse bucket'}. Aporte avulso se apaga na página do bucket.`,
+        mood: 'calma',
+        goTo: b ? `bucket/${b.id}` : undefined
+      };
     return {
       text: `Desfaço o aporte de ${brl(a.amount)} em ${b.name} deste mês?`,
       mood: 'pensando',
-      action: { kind: 'aporte-desfazer', label: `Desfazer aporte: ${b.name} ${brl(a.amount)}`, details: [f.hasAccount ? 'O valor volta para a conta corrente.' : 'Some do plano do mês.'], bucketId: b.id, alloc: a, planned: rec.planned_total }
+      action: {
+        kind: 'aporte-desfazer',
+        label: `Desfazer aporte: ${b.name} ${brl(a.amount)}`,
+        details: [f.hasAccount ? 'O valor volta para a conta corrente.' : 'Some do plano do mês.'],
+        bucketId: b.id,
+        alloc: a,
+        planned: rec.planned_total
+      }
     };
   },
   colchao(i, f) {
@@ -984,14 +1240,24 @@ const RESP = {
     return {
       text: i.keepPct != null ? `Mudo o colchão para ${pct(i.keepPct)} do previsto?` : `Mudo o mínimo que fica na conta para ${brl(i.keepMin)}?`,
       mood: 'pensando',
-      action: { kind: 'colchao', label: i.keepPct != null ? `Colchão: ${pct(i.keepPct)}` : `Mínimo na conta: ${brl(i.keepMin)}`, details: [`Antes: ${pct(f.keepPct)}, mínimo ${brl(f.keepMin)}.`], patch }
+      action: {
+        kind: 'colchao',
+        label: i.keepPct != null ? `Colchão: ${pct(i.keepPct)}` : `Mínimo na conta: ${brl(i.keepMin)}`,
+        details: [`Antes: ${pct(f.keepPct)}, mínimo ${brl(f.keepMin)}.`],
+        patch
+      }
     };
   },
   'meta-renda'(i, f) {
     return {
       text: `Mudo a meta de renda passiva para ${brl(i.target)} por mês?`,
       mood: 'pensando',
-      action: { kind: 'meta-renda', label: `Renda passiva: ${brl(i.target)}/mês${i.label ? ` (cobrir ${i.label})` : ''}`, details: [f.passiveGoal ? `Antes: ${brl(f.passiveGoal.target)}.` : 'Ainda não havia meta.'], patch: { target: i.target, ...(i.label ? { label: i.label } : {}) } }
+      action: {
+        kind: 'meta-renda',
+        label: `Renda passiva: ${brl(i.target)}/mês${i.label ? ` (cobrir ${i.label})` : ''}`,
+        details: [f.passiveGoal ? `Antes: ${brl(f.passiveGoal.target)}.` : 'Ainda não havia meta.'],
+        patch: { target: i.target, ...(i.label ? { label: i.label } : {}) }
+      }
     };
   },
   'meta-nova'(i, f) {
@@ -1000,14 +1266,29 @@ const RESP = {
     return {
       text: `Crio a meta de ${brl(i.target)}${i.name ? ` (${i.name})` : ''}?`,
       mood: 'pensando',
-      action: { kind: 'meta-nova', label: `Meta: ${brl(i.target)}${i.name ? ` · ${i.name}` : ''}`, details: ['Aparece em Metas, com a previsão de quando chega.'], target: i.target, name: i.name || `Meta de ${brl(i.target)}` }
+      action: {
+        kind: 'meta-nova',
+        label: `Meta: ${brl(i.target)}${i.name ? ` · ${i.name}` : ''}`,
+        details: ['Aparece em Metas, com a previsão de quando chega.'],
+        target: i.target,
+        name: i.name || `Meta de ${brl(i.target)}`
+      }
     };
   },
   'meta-remover'(i, f) {
     const gs = data(f).goals || [];
     const g = i.target ? gs.find(x => Math.abs(Number(x.target_amount) - i.target) < 0.5) : null;
-    if (!g) return { text: i.target ? `Não achei meta de ${brl(i.target)}.` : `Qual meta? ${gs.map(x => brl(x.target_amount)).join(', ') || 'Não há metas próprias.'}`, mood: 'calma', goTo: 'carteira/metas' };
-    return { text: `Apago a meta de ${brl(g.target_amount)}?`, mood: 'pensando', action: { kind: 'meta-remover', label: `Apagar meta: ${brl(g.target_amount)}`, details: [], goal: g } };
+    if (!g)
+      return {
+        text: i.target ? `Não achei meta de ${brl(i.target)}.` : `Qual meta? ${gs.map(x => brl(x.target_amount)).join(', ') || 'Não há metas próprias.'}`,
+        mood: 'calma',
+        goTo: 'carteira/metas'
+      };
+    return {
+      text: `Apago a meta de ${brl(g.target_amount)}?`,
+      mood: 'pensando',
+      action: { kind: 'meta-remover', label: `Apagar meta: ${brl(g.target_amount)}`, details: [], goal: g }
+    };
   },
 
   'previsto-realizado'(i, f) {
@@ -1050,8 +1331,15 @@ const RESP = {
   },
   projecao(i, f) {
     const mensal = i.mensal != null ? i.mensal : Number(f.plan?.monthly) || 0;
-    const a = calcAnswer({ type: 'calc', kind: 'rende', inicial: round(Number(f.invested) || 0), mensal, meses: i.meses, rate: null, usandoPatrimonio: true }, f);
-    return { text: `${a.text} Valores de hoje, sem descontar inflação nem IR. A tela Projeção mostra com inflação.`, mood: a.mood || 'calma', goTo: 'projecao' };
+    const a = calcAnswer(
+      { type: 'calc', kind: 'rende', inicial: round(Number(f.invested) || 0), mensal, meses: i.meses, rate: null, usandoPatrimonio: true },
+      f
+    );
+    return {
+      text: `${a.text} Valores de hoje, sem descontar inflação nem IR. A tela Projeção mostra com inflação.`,
+      mood: a.mood || 'calma',
+      goTo: 'projecao'
+    };
   },
   consignado(i, f) {
     if (!i.months || !i.rate)
@@ -1074,10 +1362,19 @@ const RESP = {
       .map(x => {
         const n = monthsDiff(x.first, f.month) + 1;
         const linha = itemsOf(f).find(it => it.fixed_id === x.id);
-        return { name: x.name, faltam: Math.max(0, x.parcels - n), valor: linha ? round(halfValue(linha, 15) + halfValue(linha, 30)) : round((Number(x.vale) || 0) + (Number(x.pagamento) || 0)) };
+        return {
+          name: x.name,
+          faltam: Math.max(0, x.parcels - n),
+          valor: linha ? round(halfValue(linha, 15) + halfValue(linha, 30)) : round((Number(x.vale) || 0) + (Number(x.pagamento) || 0))
+        };
       })
       .filter(x => x.faltam > 0 && (!i.name || nameKey(x.name) === nameKey(i.name)));
-    if (!parc.length) return { text: 'Não achei conta parcelada com parcelas pela frente. O simulador de antecipar aceita qualquer dívida.', mood: 'calma', goTo: 'simuladores/antecipar' };
+    if (!parc.length)
+      return {
+        text: 'Não achei conta parcelada com parcelas pela frente. O simulador de antecipar aceita qualquer dívida.',
+        mood: 'calma',
+        goTo: 'simuladores/antecipar'
+      };
     const d = parc[0];
     if (!i.rate)
       return {
@@ -1098,10 +1395,23 @@ const RESP = {
   aposentadoria(i, f) {
     const cfg = raw(f).retirement || {};
     const age = Number(cfg.age) || null;
-    if (!age) return { text: 'Para calcular preciso da sua idade: preencha no simulador de aposentadoria (fica salva) e me pergunte de novo.', mood: 'calma', goTo: 'simuladores/aposentadoria' };
+    if (!age)
+      return {
+        text: 'Para calcular preciso da sua idade: preencha no simulador de aposentadoria (fica salva) e me pergunte de novo.',
+        mood: 'calma',
+        goTo: 'simuladores/aposentadoria'
+      };
     const income = i.income || Number(cfg.income) || 3000;
     const retireAge = i.retireAge || Number(cfg.retireAge) || 60;
-    const r = retirementPlan({ age, retireAge, income, current: Number(f.invested) || 0, monthly: Number(f.plan?.monthly) || 0, realRate: Number(cfg.realRate) || 4, withdrawRate: Number(cfg.withdrawRate) || 4 });
+    const r = retirementPlan({
+      age,
+      retireAge,
+      income,
+      current: Number(f.invested) || 0,
+      monthly: Number(f.plan?.monthly) || 0,
+      realRate: Number(cfg.realRate) || 4,
+      withdrawRate: Number(cfg.withdrawRate) || 4
+    });
     return {
       text: `Para ter ${brl(income)} por mês aos ${retireAge} anos (valores de hoje, juro real de ${pct(Number(cfg.realRate) || 4)} e retirada de ${pct(Number(cfg.withdrawRate) || 4)} ao ano): precisa juntar ${brl(r.target)}. Guardando ${brl(r.monthlyNeeded)} por mês chega lá. Com o plano atual (${brl(f.plan?.monthly || 0)}), chegaria a ${brl(r.projected)}${r.ageReached ? ` e bateria a meta aos ${Math.round(r.ageReached)} anos` : ''}.`,
       mood: 'calma',
@@ -1112,7 +1422,8 @@ const RESP = {
     const m = raw(f).market || {};
     const selic = Number(m.selic?.value) || 0,
       cdi = Number(m.cdi?.value) || 0;
-    if (!selic || !cdi) return { text: 'Preciso da Selic e do CDI de hoje. Diga "atualiza as taxas" e pergunte de novo.', mood: 'calma', goTo: 'simuladores/comparador' };
+    if (!selic || !cdi)
+      return { text: 'Preciso da Selic e do CDI de hoje. Diga "atualiza as taxas" e pergunte de novo.', mood: 'calma', goTo: 'simuladores/comparador' };
     const amount = i.amount || 1000,
       months = i.months || 12;
     const rows = compareInvestments({ amount, months, selic, cdi, cdbPct: i.cdbPct || 100, lciPct: i.lciPct || 90 }).filter(r => !r.risk);
@@ -1129,9 +1440,14 @@ const RESP = {
     const bens = i.bucketId ? rep.bens.filter(b => b.id === i.bucketId) : rep.bens;
     const partes = [];
     if (i.kind !== 'rendimentos') partes.push(`Bens e direitos em 31/12/${year}: ${top(bens, 6, b => `${b.name} ${brl(b.end)} (cód. ${b.code})`)}.`);
-    if (i.kind !== 'bens' && rep.rendimentos.length) partes.push(`Rendimentos: ${top(rep.rendimentos, 5, r => `${r.text.split(' (')[0]} ${brl(r.value)} → ${r.ficha}`)}.`);
+    if (i.kind !== 'bens' && rep.rendimentos.length)
+      partes.push(`Rendimentos: ${top(rep.rendimentos, 5, r => `${r.text.split(' (')[0]} ${brl(r.value)} → ${r.ficha}`)}.`);
     if (!bens.length && !rep.rendimentos.length) return { text: `Não há nada para declarar em ${year} no app.`, mood: 'calma', goTo: 'ir' };
-    return { text: `${partes.join(' ')}${rep.partial ? ' O ano ainda não acabou: os valores mudam.' : ''} Use sempre o informe do banco como valor oficial.`, mood: 'calma', goTo: 'ir' };
+    return {
+      text: `${partes.join(' ')}${rep.partial ? ' O ano ainda não acabou: os valores mudam.' : ''} Use sempre o informe do banco como valor oficial.`,
+      mood: 'calma',
+      goTo: 'ir'
+    };
   }
 };
 
@@ -1144,7 +1460,9 @@ const monthsDiff = (a, b) => {
 };
 // O gasto do extrato que a frase cita: o mais recente com aquele texto (ou o mais recente de todos).
 function achaGasto(f, query) {
-  const st = (raw(f).statement || []).filter(r => r.source === 'withdrawal' && r.amount < 0 && ['gasto', 'saque'].includes(r.kind) && !r.transferTo && !r.row?.origin);
+  const st = (raw(f).statement || []).filter(
+    r => r.source === 'withdrawal' && r.amount < 0 && ['gasto', 'saque'].includes(r.kind) && !r.transferTo && !r.row?.origin
+  );
   const q = nameKey(query || '');
   return st.find(r => !q || nameKey(`${r.label} ${r.category || ''}`).includes(q)) || null;
 }
@@ -1162,19 +1480,38 @@ function tradeAnswer(i, f, kind) {
   }
   if (!total) return { text: `Por quanto? Ex.: "${kind === 'buy' ? 'comprei' : 'vendi'} ${i.quantity} cotas de ${s.ticker} a 9,80".`, mood: 'calma' };
   const preco = round((total / i.quantity) * 100) / 100;
-  if (kind === 'sell' && i.quantity > stockQuantity(s)) return { text: `Você tem só ${stockQuantity(s).toLocaleString('pt-BR')} cotas de ${s.ticker}.`, mood: 'alerta' };
-  const det = [`${i.quantity.toLocaleString('pt-BR')} × ${brl(preco)}${porHoje ? ' (cotação de hoje; se foi outro preço, diga "a 9,80")' : ''} = ${brl(total)}.`];
-  if (f.hasAccount) det.push(kind === 'buy' ? `Sai da conta corrente: saldo fica ${brl(round(f.balance - total))}.` : `Entra na conta corrente: saldo fica ${brl(round(f.balance + total))}.`);
+  if (kind === 'sell' && i.quantity > stockQuantity(s))
+    return { text: `Você tem só ${stockQuantity(s).toLocaleString('pt-BR')} cotas de ${s.ticker}.`, mood: 'alerta' };
+  const det = [
+    `${i.quantity.toLocaleString('pt-BR')} × ${brl(preco)}${porHoje ? ' (cotação de hoje; se foi outro preço, diga "a 9,80")' : ''} = ${brl(total)}.`
+  ];
+  if (f.hasAccount)
+    det.push(
+      kind === 'buy'
+        ? `Sai da conta corrente: saldo fica ${brl(round(f.balance - total))}.`
+        : `Entra na conta corrente: saldo fica ${brl(round(f.balance + total))}.`
+    );
   if (kind === 'sell') {
     const pm = stockAveragePrice(s);
     const lucro = round(total - pm * i.quantity);
-    det.push(`Preço médio ${brl(pm)}: ${lucro >= 0 ? 'lucro' : 'prejuízo'} de ${brl(Math.abs(lucro))}.${s.type === 'fii' && lucro > 0 ? ' Lucro na venda de FII paga 20% de IR (DARF até o fim do mês seguinte).' : ''}`);
+    det.push(
+      `Preço médio ${brl(pm)}: ${lucro >= 0 ? 'lucro' : 'prejuízo'} de ${brl(Math.abs(lucro))}.${s.type === 'fii' && lucro > 0 ? ' Lucro na venda de FII paga 20% de IR (DARF até o fim do mês seguinte).' : ''}`
+    );
   }
   return {
     text: kind === 'buy' ? `Lanço a compra de ${s.ticker}?` : `Lanço a venda de ${s.ticker}?`,
     mood: 'pensando',
     glow: 'acoes',
-    action: { kind: kind === 'buy' ? 'compra-cotas' : 'venda-cotas', label: `${kind === 'buy' ? 'Compra' : 'Venda'}: ${i.quantity.toLocaleString('pt-BR')} ${s.ticker} · ${brl(total)}`, details: det, stockId: s.id, quantity: i.quantity, amount: total, ticker: s.ticker, fromAccount: !!f.hasAccount }
+    action: {
+      kind: kind === 'buy' ? 'compra-cotas' : 'venda-cotas',
+      label: `${kind === 'buy' ? 'Compra' : 'Venda'}: ${i.quantity.toLocaleString('pt-BR')} ${s.ticker} · ${brl(total)}`,
+      details: det,
+      stockId: s.id,
+      quantity: i.quantity,
+      amount: total,
+      ticker: s.ticker,
+      fromAccount: !!f.hasAccount
+    }
   };
 }
 

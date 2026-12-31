@@ -3,7 +3,19 @@
 // Usam as mesmas funções das telas: planilha (db/expenses), conta corrente (db/account),
 // e as de useFinanceData que chegam em `ops` (marcar aporte, mudar bucket, cotações).
 import { db, newId, stamp } from '@/db/database';
-import { adjustBalance, creditAccount, debitAccount, deleteMovement, patchIncomePlan, removeByKey, removeVacation, restoreIncomePlan, restoreMovement, saveVacation, unpayBill } from '@/db/account';
+import {
+  adjustBalance,
+  creditAccount,
+  debitAccount,
+  deleteMovement,
+  patchIncomePlan,
+  removeByKey,
+  removeVacation,
+  restoreIncomePlan,
+  restoreMovement,
+  saveVacation,
+  unpayBill
+} from '@/db/account';
 import { duplicateExpenses, pinItem, setParcels, unpinItem, updatePinned } from '@/db/expenses';
 import { invalidateSnapshots } from '@/db/snapshots';
 import { aporteKey } from '@/lib/account';
@@ -115,7 +127,8 @@ async function runConfig(a) {
     return () => flag(key, cls, antes);
   }
   if (a.key === 'zoom') {
-    if (typeof location === 'undefined' || location.protocol !== 'app:') throw new Error('No navegador o zoom é pelo Ctrl + e Ctrl −. No app instalado eu mudo sozinho.');
+    if (typeof location === 'undefined' || location.protocol !== 'app:')
+      throw new Error('No navegador o zoom é pelo Ctrl + e Ctrl −. No app instalado eu mudo sozinho.');
     const antes = await zoomAtual();
     const i = ZOOMS.findIndex(z => Math.abs(z - antes) < 0.01);
     const alvo = typeof a.value === 'number' ? a.value : ZOOMS[Math.max(0, Math.min(ZOOMS.length - 1, (i < 0 ? 1 : i) + (a.value === 'mais' ? 1 : -1)))];
@@ -193,7 +206,10 @@ export async function runAppAction(a, { ops = null } = {}) {
       const pc = await backupIfPossible().catch(() => false);
       const nuvem = await cloudBackupIfPossible().catch(() => false);
       if (!pc && !nuvem) throw new Error('Nenhuma pasta de backup está pronta. Abra Backup e escolha (ou reative) a pasta.');
-      return { message: `Backup gravado${pc && nuvem ? ' no computador e no Google Drive' : pc ? ' na pasta do computador' : ' no Google Drive'}.`, undo: null };
+      return {
+        message: `Backup gravado${pc && nuvem ? ' no computador e no Google Drive' : pc ? ' na pasta do computador' : ' no Google Drive'}.`,
+        undo: null
+      };
     }
     case 'dolar-atualizar': {
       const rate = await fetchDollarRate();
@@ -216,7 +232,10 @@ export async function runAppAction(a, { ops = null } = {}) {
     }
     case 'ajuste-saldo': {
       const { diff, row } = await adjustBalance({ target: a.target, current: a.current, note: 'Ajuste pelo Cifra' });
-      return { message: `Saldo ajustado (${diff > 0 ? '+' : '−'}${brl(Math.abs(diff))}).`, undo: () => deleteMovement(row, diff > 0 ? 'extras' : 'withdrawals') };
+      return {
+        message: `Saldo ajustado (${diff > 0 ? '+' : '−'}${brl(Math.abs(diff))}).`,
+        undo: () => deleteMovement(row, diff > 0 ? 'extras' : 'withdrawals')
+      };
     }
     case 'gasto-editar': {
       const row = await db.withdrawals.get(a.id);
@@ -243,7 +262,13 @@ export async function runAppAction(a, { ops = null } = {}) {
       const volta = await snapPlanilha();
       try {
         const rec = await monthRecord(a.month);
-        const item = { id: newId(), name: a.name, vale: a.half === 15 ? round(a.value) : 0, pagamento: a.half === 15 ? 0 : round(a.value), ...(a.due ? { due: a.due } : {}) };
+        const item = {
+          id: newId(),
+          name: a.name,
+          vale: a.half === 15 ? round(a.value) : 0,
+          pagamento: a.half === 15 ? 0 : round(a.value),
+          ...(a.due ? { due: a.due } : {})
+        };
         await db.expenses.update(rec.id, { items: [...(rec.items || []).filter(i => String(i.name || '').trim()), item] });
         if (a.tipo === 'fixa' || a.tipo === 'parcelada') {
           const fixedId = await pinItem(a.month, item);
@@ -314,10 +339,18 @@ export async function runAppAction(a, { ops = null } = {}) {
       const stock = await db.stocks.get(a.stockId);
       if (!stock) throw new Error('Ativo não encontrado.');
       const sell = a.kind === 'venda-cotas';
-      if (sell && Number(a.quantity) > stockQuantity(stock)) throw new Error(`Você tem apenas ${stockQuantity(stock).toLocaleString('pt-BR')} cotas de ${stock.ticker}.`);
+      if (sell && Number(a.quantity) > stockQuantity(stock))
+        throw new Error(`Você tem apenas ${stockQuantity(stock).toLocaleString('pt-BR')} cotas de ${stock.ticker}.`);
       const id = newId();
       const date = today();
-      const op = { id, kind: sell ? 'sell' : 'buy', amount: round(a.amount), quantity: Number(a.quantity), date, note: sell ? 'Venda pelo Cifra' : 'Pelo Cifra' };
+      const op = {
+        id,
+        kind: sell ? 'sell' : 'buy',
+        amount: round(a.amount),
+        quantity: Number(a.quantity),
+        date,
+        note: sell ? 'Venda pelo Cifra' : 'Pelo Cifra'
+      };
       await db.stocks.update(stock.id, { contributions: [...(stock.contributions || []), op] });
       await invalidateSnapshots(date);
       if (a.fromAccount) {
@@ -364,7 +397,9 @@ export async function runAppAction(a, { ops = null } = {}) {
       if (!b) throw new Error('Bucket não encontrado.');
       const c = compareWithBank(a.app, a.bank);
       const antes = b.bank_checks;
-      await db.buckets.update(b.id, { bank_checks: withCheck(b, { date: today(), bank: c.bank, app: c.app, diff: c.diff, status: c.status, adjusted: false }) });
+      await db.buckets.update(b.id, {
+        bank_checks: withCheck(b, { date: today(), bank: c.bank, app: c.app, diff: c.diff, status: c.status, adjusted: false })
+      });
       return { message: 'Conferência registrada.', undo: () => db.buckets.update(b.id, { bank_checks: antes || [] }) };
     }
     case 'bucket-arquivar': {
@@ -387,7 +422,10 @@ export async function runAppAction(a, { ops = null } = {}) {
         await voltaAporte(month, rec, feitos);
         throw e;
       }
-      return { message: `Aporte do mês lançado em ${feitos.length} ${feitos.length === 1 ? 'investimento' : 'investimentos'}.`, undo: () => voltaAporte(month, rec, feitos) };
+      return {
+        message: `Aporte do mês lançado em ${feitos.length} ${feitos.length === 1 ? 'investimento' : 'investimentos'}.`,
+        undo: () => voltaAporte(month, rec, feitos)
+      };
     }
     case 'aporte-desfazer': {
       const month = today().slice(0, 7);

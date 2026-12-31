@@ -81,7 +81,12 @@ export function parseCalc(input, facts = {}) {
   const t = nameKey(input);
   if (!t || !/\d/.test(t)) return null;
   // Frase de ação ("gastei 300 em 3x", "muda o plano para 600") é do leitor de frases, não da calculadora.
-  if (/\b(gastei|comprei|paguei|quitei|parcelei|financiei|dividi|lanca|lancar|lance|anota|anotar|anote|muda|mudar|mude|coloca|colocar|deixa|passa|altera|ajusta)\b/.test(t)) return null;
+  if (
+    /\b(gastei|comprei|paguei|quitei|parcelei|financiei|dividi|lanca|lancar|lance|anota|anotar|anote|muda|mudar|mude|coloca|colocar|deixa|passa|altera|ajusta)\b/.test(
+      t
+    )
+  )
+    return null;
   // Consignado tem simulador próprio (com a margem do salário): quem responde é o lib/cifraApp.js.
   if (/consignado/.test(t)) return null;
   const rate = parseRate(t, facts);

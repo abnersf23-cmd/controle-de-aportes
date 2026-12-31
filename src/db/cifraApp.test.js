@@ -10,9 +10,23 @@ import { today } from '@/lib/dates';
 
 const month = today().slice(0, 7);
 const conta = { id: 'acc', name: 'Conta', kind: 'account', percentage: 0, account_since: '2026-01-01', created_date: '2026-01-01' };
-const cofrinho = { id: 'cof', name: 'Cofrinho', kind: 'normal', percentage: 50, rate_type: 'cdi', base_rate: 14, cdi_percentage: 100, created_date: '2026-01-01' };
+const cofrinho = {
+  id: 'cof',
+  name: 'Cofrinho',
+  kind: 'normal',
+  percentage: 50,
+  rate_type: 'cdi',
+  base_rate: 14,
+  cdi_percentage: 100,
+  created_date: '2026-01-01'
+};
 const tesouro = { id: 'tes', name: 'Tesouro', kind: 'normal', percentage: 50, rate_type: 'selic', base_rate: 14.25, created_date: '2026-01-01' };
-const tudo = async () => Object.fromEntries(await Promise.all(['buckets', 'records', 'extras', 'withdrawals', 'stocks', 'goals', 'expenses', 'fixed', 'settings'].map(async t => [t, await db[t].toArray()])));
+const tudo = async () =>
+  Object.fromEntries(
+    await Promise.all(
+      ['buckets', 'records', 'extras', 'withdrawals', 'stocks', 'goals', 'expenses', 'fixed', 'settings'].map(async t => [t, await db[t].toArray()])
+    )
+  );
 
 describe('ações do Cifra no banco', () => {
   beforeEach(async () => {
@@ -104,9 +118,26 @@ describe('ações do Cifra no banco', () => {
       const item = { bucket_id: bucket.id, amount, date: today() };
       if (cur) await db.records.update(cur.id, { allocations: [...cur.allocations, item] });
       else await db.records.add({ id: 'r1', month, planned_total: total, allocations: [item] });
-      await db.withdrawals.add({ id: `w-${bucket.id}`, bucket_id: 'acc', amount, date: today(), type: 'aporte', origin: { kind: 'aporte', key: `aporte-${month}-${bucket.id}` } });
+      await db.withdrawals.add({
+        id: `w-${bucket.id}`,
+        bucket_id: 'acc',
+        amount,
+        date: today(),
+        type: 'aporte',
+        origin: { kind: 'aporte', key: `aporte-${month}-${bucket.id}` }
+      });
     };
-    const r = await runAppAction({ kind: 'aporte-mes', total: 500, itens: [{ id: 'cof', amount: 250 }, { id: 'tes', amount: 250 }] }, { ops: { mark } });
+    const r = await runAppAction(
+      {
+        kind: 'aporte-mes',
+        total: 500,
+        itens: [
+          { id: 'cof', amount: 250 },
+          { id: 'tes', amount: 250 }
+        ]
+      },
+      { ops: { mark } }
+    );
     expect((await db.records.toArray())[0].allocations).toHaveLength(2);
     expect(await db.withdrawals.count()).toBe(2);
     await r.undo();

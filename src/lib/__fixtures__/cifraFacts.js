@@ -14,7 +14,15 @@ const buckets = [
   { id: 'fii', name: 'FIIs e Ações', kind: 'stocks', percentage: 20, rate_type: 'custom', base_rate: 0 }
 ];
 const records = [
-  { id: 'r11', month: '2026-11', planned_total: 500, allocations: [{ bucket_id: 'tes', amount: 175, date: '2026-11-30' }, { bucket_id: 'cof', amount: 225, date: '2026-11-30' }] },
+  {
+    id: 'r11',
+    month: '2026-11',
+    planned_total: 500,
+    allocations: [
+      { bucket_id: 'tes', amount: 175, date: '2026-11-30' },
+      { bucket_id: 'cof', amount: 225, date: '2026-11-30' }
+    ]
+  },
   { id: 'r12', month: '2026-12', planned_total: 500, allocations: [{ bucket_id: 'cof', amount: 225, date: '2026-12-28' }] }
 ];
 const stocks = [
@@ -49,15 +57,40 @@ export const facts = {
   keepPct: 20,
   keepMin: 100,
   accountPct: 0,
-  plan: { monthly: 500, actual: 225, missing: 275, rows: [{ id: 'tes', name: 'Tesouro Selic', planned: 175, actual: 0, percentage: 35 }, { id: 'cof', name: 'Cofrinho', planned: 225, actual: 225, percentage: 45 }, { id: 'fii', name: 'FIIs e Ações', planned: 100, actual: 0, percentage: 20 }] },
+  plan: {
+    monthly: 500,
+    actual: 225,
+    missing: 275,
+    rows: [
+      { id: 'tes', name: 'Tesouro Selic', planned: 175, actual: 0, percentage: 35 },
+      { id: 'cof', name: 'Cofrinho', planned: 225, actual: 225, percentage: 45 },
+      { id: 'fii', name: 'FIIs e Ações', planned: 100, actual: 0, percentage: 20 }
+    ]
+  },
   invested: 1500,
   buckets: buckets.map(b => ({ id: b.id, name: b.name, kind: b.kind, percentage: b.percentage, balance: 400, gain: 5, share: 25 })),
   stocks: stocks.map(s => ({ id: s.id, ticker: s.ticker, shares: s.contributions[0].quantity })),
   categories: [{ id: 'transporte', label: 'Transporte', value: 20, pct: 36 }],
   cdi: 14.15,
-  net: { gross: 1500, net: 1490, tax: 10, items: [{ id: 'tes', name: 'Tesouro Selic', kind: 'normal', gross: 400, net: 395 }, { id: 'cof', name: 'Cofrinho', kind: 'normal', gross: 410.2, net: 405 }] },
+  net: {
+    gross: 1500,
+    net: 1490,
+    tax: 10,
+    items: [
+      { id: 'tes', name: 'Tesouro Selic', kind: 'normal', gross: 400, net: 395 },
+      { id: 'cof', name: 'Cofrinho', kind: 'normal', gross: 410.2, net: 405 }
+    ]
+  },
   raw: {
-    data: { buckets, records, extras: [], withdrawals, stocks, goals: [{ id: 'g1', name: 'Reserva', target_amount: 10000 }], quotes: { MXRF11: { price: 9.8 }, GARE11: { price: 9.1 } } },
+    data: {
+      buckets,
+      records,
+      extras: [],
+      withdrawals,
+      stocks,
+      goals: [{ id: 'g1', name: 'Reserva', target_amount: 10000 }],
+      quotes: { MXRF11: { price: 9.8 }, GARE11: { price: 9.1 } }
+    },
     expenses: [
       { id: 'e11', month: '2026-11', items: items.slice(0, 4), income_15: 1200, income_30: 1800 },
       { id: 'e12', month: '2026-12', items, income_15: 1200, income_30: 1800 }
@@ -65,14 +98,29 @@ export const facts = {
     statement: [
       { id: 'w1', source: 'withdrawal', kind: 'gasto', category: 'transporte', date: '2026-12-30', amount: -20, label: 'Uber', row: withdrawals[0] },
       { id: 'w2', source: 'withdrawal', kind: 'gasto', category: 'comer fora', date: '2026-12-29', amount: -35, label: 'Lanche', row: withdrawals[1] },
-      { id: 's1', source: 'extra', kind: 'vale', date: '2026-12-15', amount: 1200, label: 'Vale', row: { id: 's1', amount: 1200, date: '2026-12-15', origin: { kind: 'vale', key: 'vale-2026-12' } } }
+      {
+        id: 's1',
+        source: 'extra',
+        kind: 'vale',
+        date: '2026-12-15',
+        amount: 1200,
+        label: 'Vale',
+        row: { id: 's1', amount: 1200, date: '2026-12-15', origin: { kind: 'vale', key: 'vale-2026-12' } }
+      }
     ],
     accountId: 'acc',
     accountYield: 0,
     budgets: { transporte: 100 },
     market: { selic: { value: 14.25, date: '2026-12-10' }, cdi: { value: 14.15, date: '2026-12-30' }, ipca: { value: 4.4, date: '2026-11-30' } },
-    points: [{ month: '2026-11', balance: 1200 }, { month: '2026-12', balance: 1500 }],
-    fixed: [{ id: 'fx-int', name: 'Internet', pagamento: 100, start: '2026-01' }, { id: 'fx-net', name: 'Netflix', pagamento: 40, start: '2026-01' }, { id: 'fx-tv', name: 'TV', pagamento: 120, start: '2026-10', parcels: 10, first: '2026-10' }],
+    points: [
+      { month: '2026-11', balance: 1200 },
+      { month: '2026-12', balance: 1500 }
+    ],
+    fixed: [
+      { id: 'fx-int', name: 'Internet', pagamento: 100, start: '2026-01' },
+      { id: 'fx-net', name: 'Netflix', pagamento: 40, start: '2026-01' },
+      { id: 'fx-tv', name: 'TV', pagamento: 120, start: '2026-10', parcels: 10, first: '2026-10' }
+    ],
     lastBackup: '2026-12-30T10:00:00.000Z',
     lastCloudBackup: null,
     retirement: { age: 30, retireAge: 60 },
@@ -82,4 +130,3 @@ export const facts = {
     irCodes: {}
   }
 };
-
