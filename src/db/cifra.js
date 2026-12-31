@@ -5,6 +5,7 @@ import { deleteMovement, manualDeposit, patchIncomePlan, payBill, quickExpense, 
 import { addExtraContribution, addWithdrawal, deleteExtraContribution, deleteWithdrawal } from '@/db/movements';
 import { receiveProvento, undoProvento } from '@/db/proventos';
 import { today } from '@/lib/dates';
+import { runAppAction } from '@/db/cifraApp';
 import { PLAN_DEFAULTS } from '@/lib/plan';
 import { backupAndInstall } from '@/services/appUpdate';
 
@@ -17,9 +18,9 @@ const setPaidFlag = async (month, itemId, half, value) => {
 
 const brlCurto = v => Number(v).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
 
-export async function runCifraAction(action, { bills = [], month } = {}) {
+export async function runCifraAction(action, { bills = [], month, ops = null } = {}) {
   if (action.kind === 'gasto') {
-    const row = await quickExpense({ amount: action.amount, category: action.category, note: action.note });
+    const row = await quickExpense({ amount: action.amount, category: action.category, note: action.note, ...(action.date ? { date: action.date } : {}) });
     return { message: `${action.note}: saiu da conta corrente.`, undo: () => deleteMovement(row, 'withdrawals') };
   }
   // Lançamentos: as mesmas funções dos botões das telas (aporte avulso, saque, depósito, provento).
@@ -132,5 +133,7 @@ export async function runCifraAction(action, { bills = [], month } = {}) {
     const before = await patchIncomePlan({ valeDay: action.valeDay });
     return { message: `O vale agora cai no dia ${action.valeDay}.`, undo: () => restoreIncomePlan(before) };
   }
+  const app = await runAppAction(action, { ops });
+  if (app) return app;
   throw new Error('Ação desconhecida.');
 }

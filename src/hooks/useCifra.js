@@ -22,6 +22,8 @@ import { passiveGoal, passiveIncome, proventosCalendar } from '@/lib/proventos';
 import { reserveSummary } from '@/lib/reserve';
 import { round } from '@/lib/finance';
 import { vacationReminders } from '@/lib/ferias';
+import { REMINDERS_KEY, REMINDER_DEFAULTS } from '@/lib/reminders';
+import { IR_CODES_KEY } from '@/lib/ir';
 
 export const RENDA_PASSIVA_KEY = 'rendaPassiva';
 // Linha do tempo do patrimônio investido (sem a conta corrente), igual ao gráfico do Início.
@@ -56,8 +58,22 @@ export default function useCifraFacts(data) {
   const [budgets] = useSetting('budgets', {});
   const [renda] = useSetting(RENDA_PASSIVA_KEY, { target: 0, label: '' });
   const snapshots = useLiveQuery(async () => (await db.settings.get(SNAPSHOT_KEY))?.value || {}, []);
+  // O que o Cifra lê das outras telas (planilha fixa, backup, simuladores, perfil, lembretes, IR).
+  const extra = useLiveQuery(async () => {
+    const get = async k => (await db.settings.get(k))?.value ?? null;
+    return {
+      fixed: await db.fixed.toArray(),
+      lastBackup: await get('lastBackup'),
+      lastCloudBackup: await get('lastCloudBackup'),
+      retirement: (await get('retirement')) || {},
+      cifraSettings: (await get('cifra')) || {},
+      perfil: (await get('perfil')) || {},
+      lembretes: { ...REMINDER_DEFAULTS, ...((await get(REMINDERS_KEY)) || {}) },
+      irCodes: (await get(IR_CODES_KEY)) || {}
+    };
+  }, []);
   return useMemo(() => {
-    if (acc.loading || assistant.loading || goalCfg.loading || !plan || !budgets || !renda || !snapshots) return null;
+    if (acc.loading || assistant.loading || goalCfg.loading || !plan || !budgets || !renda || !snapshots || !extra) return null;
     const month = monthKey();
     const monthly = Number(plan.monthly) || 0;
     const { buckets, records, extras, stocks } = data;
@@ -188,7 +204,19 @@ export default function useCifraFacts(data) {
       proventos: { calendar: proventosCalendar(stocks, quotes), passive },
       passiveGoal: rendaGoal ? { ...rendaGoal, label: renda.label || '' } : null,
       reserve,
-      ferias: acc.plan ? vacationReminders(acc.plan, assistant.records, acc.today) : []
+      ferias: acc.plan ? vacationReminders(acc.plan, assistant.records, acc.today) : [],
+      // Dados das telas para as respostas do lib/cifraAppRespostas.js (lidos, nunca recalculados aqui).
+      raw: {
+        data,
+        expenses: assistant.records,
+        statement: acc.statement || [],
+        accountId: acc.account?.id || null,
+        accountYield: acc.yield || 0,
+        budgets,
+        market: rates,
+        points,
+        ...extra
+      }
     };
-  }, [acc, assistant, plan, market, data, budgets, renda, snapshots, goalCfg.loading, goalCfg.basis, goalCfg.inflation, goalCfg.stockReturn]);
+  }, [acc, assistant, plan, market, data, budgets, renda, snapshots, extra, goalCfg.loading, goalCfg.basis, goalCfg.inflation, goalCfg.stockReturn]);
 }

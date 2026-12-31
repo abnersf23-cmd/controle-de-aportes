@@ -1,5 +1,6 @@
 import { CifraBadge, GLOW, useGlow } from '@/components/cifra/CifraContext';
 import { useEffect, useMemo, useRef, useState } from 'react';
+import { onCifraEvent } from '@/lib/cifraEvents';
 import { Archive, CopyPlus, FileDown, List, Scale, Table2 } from 'lucide-react';
 import AportesShortcut from '@/components/gastos/AportesShortcut';
 import { Field } from '@/components/ui/Bits';
@@ -115,6 +116,11 @@ export default function GastosMensais({ data: app, goTo }) {
 
   // Depois de fixar/desafixar, relê o mês direto do banco (os outros meses já foram atualizados).
   const reload = async () => show(await db.expenses.where('month').equals(month).first(), await db.fixed.toArray());
+  // O Cifra mexeu na planilha (conta nova, valor, remover, Desfazer): relê para a tela não
+  // gravar por cima com a cópia velha.
+  const reloadRef = useRef(reload);
+  reloadRef.current = reload;
+  useEffect(() => onCifraEvent(e => e.type === 'planilha' && reloadRef.current()), []);
   const togglePin = async (i, commitFirst = true) => {
     if (commitFirst) await commit();
     if (!i.fixed_id) {

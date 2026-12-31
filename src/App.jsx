@@ -313,7 +313,7 @@ export default function App() {
   };
 
   return (
-    <CifraProvider facts={facts} tab={tab} goTo={goTo}>
+    <CifraProvider facts={facts} ops={data} tab={tab} goTo={goTo}>
       <div className="min-h-screen lg:pl-64 print:pl-0">
         {/* Menu lateral (computador) */}
         <aside className="fixed inset-y-0 left-0 hidden w-64 print:!hidden flex-col gap-4 border-r border-line bg-surface2 p-4 lg:flex">

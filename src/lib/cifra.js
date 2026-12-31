@@ -15,6 +15,14 @@ import { parseQuadro, quadroAnswer } from './cifraViva';
 import { EXTRA_TYPES, extraAnswer, parseExtra } from './cifraExtras';
 import { corrigirFrase } from './cifraFuzzy';
 import { COMANDOS } from '../../electron/cifraComandos.js';
+import { parseApp } from './cifraApp';
+
+const diasAntes = (dateKey, n) => {
+  const d = new Date(`${dateKey}T12:00:00`);
+  d.setDate(d.getDate() - n);
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+};
+import { APP_TYPES, appAnswer, metades } from './cifraAppRespostas';
 
 export { COMANDOS };
 
@@ -125,7 +133,7 @@ export function parseMovimento(text, t, amount, facts = {}) {
     return { type: 'aporte', amount, bucketId: bucketEm(t, facts)?.id || null };
   }
   // Depósito na conta: "depositei 100 na conta", "entrou 100 na conta", "recebi 100 de pix".
-  if (V_DEPOSITO.test(t) && (isConta(t) || /\b(pix|transferencia|reembolso|presente|venda)\b/.test(t) || /^(depositei|deposito)\b/.test(t))) {
+  if (V_DEPOSITO.test(t) && (isConta(t) || /\b(pix|transferencia|reembolso|presente|venda|hora extra|horas extras|bonus|bonificacao|freela|comissao|gorjeta)\b/.test(t) || /^(depositei|deposito)\b/.test(t))) {
     const tipo = /\bpix\b/.test(t)
       ? 'Pix recebido'
       : /reembolso/.test(t)
@@ -135,7 +143,8 @@ export function parseMovimento(text, t, amount, facts = {}) {
           : /venda|vendi/.test(t)
             ? 'Venda de algo'
             : 'Outro';
-    return { type: 'deposito', amount, category: tipo };
+    const extra = /(hora extra|horas extras|bonus|bonificacao|freela|comissao|gorjeta)/.exec(t);
+    return { type: 'deposito', amount, category: tipo, ...(extra ? { note: extra[1] === 'horas extras' ? 'Hora extra' : extra[1][0].toUpperCase() + extra[1].slice(1) } : {}) };
   }
   return null;
 }
@@ -165,6 +174,11 @@ function parseIntentBase(input, facts = {}) {
   // ("abre gastos" continua indo até a aba.)
   const quadro = parseQuadro(text);
   if (quadro) return { type: 'quadro', kind: quadro };
+
+  // O app inteiro (lib/cifraApp.js): todas as telas, perguntas com número pronto e ações novas.
+  // Vem antes dos leitores antigos, que liam algumas dessas frases errado.
+  const app = parseApp(text, facts);
+  if (app) return app;
 
   // Navegar: "abre gastos", "ir para aportes".
   const nav = /^(abre|abrir|abra|ir para|ir pra|vai para|vai pra|mostra|mostrar|leva para|leva pra)\s+(a |o |as |os |tela |aba )*(.+)$/.exec(t);
@@ -222,9 +236,15 @@ function parseIntentBase(input, facts = {}) {
   if (curtaGasto || (amount && /\b(gastei|comprei|paguei|gasto|saiu|torrei|lanca|lancar|lance|anota|anotar|anote)\b/.test(t))) {
     const after = /(?:\b(?:no|na|nos|nas|em|com|de|do|da|pro|pra)\s+)([^\d]+?)\s*$/.exec(text.replace(/r\$\s*/gi, ''));
     const before = /\b(?:comprei|gastei)\s+(?:um|uma|uns|umas)?\s*([^\d]+?)\s+(?:de|por)\s+(?:r\$\s*)?\d/i.exec(text);
-    const raw = (after?.[1] || before?.[1] || '').replace(/^(um|uma|o|a)\s+/i, '').trim();
+    const raw = (after?.[1] || before?.[1] || '')
+      .replace(/^(um|uma|o|a)\s+/i, '')
+      .replace(/\s*\b(ontem|anteontem|hoje)\b\s*$/i, '')
+      .trim();
     const note = raw ? raw[0].toUpperCase() + raw.slice(1, 60) : '';
-    return { type: 'gasto', amount, note, category: guessExpenseCategory(`${text} ${note}`) };
+    // "ontem" / "anteontem": o gasto entra no dia certo (o rendimento e o extrato dependem da data).
+    const back = /\banteontem\b/.test(t) ? 2 : /\bontem\b/.test(t) ? 1 : 0;
+    const date = back && facts.today ? diasAntes(facts.today, back) : null;
+    return { type: 'gasto', amount, note, category: guessExpenseCategory(`${text} ${note}`), ...(date ? { date } : {}) };
   }
 
   // Temas comemorativos e funções novas: presente, "dá para comprar?", crescimento, metas do ano,
@@ -493,6 +513,13 @@ const monthName = (month, cap = true) => {
   const n = MONTHS[Number(String(month || '').slice(5, 7)) - 1] || 'o mês';
   return cap ? n[0].toUpperCase() + n.slice(1) : n;
 };
+// Vale (dia 15) e pagamento (dia 30) sempre separados, com a sobra de cada data (pedido do Abner).
+function metadesTexto(f) {
+  const ms = metades(f);
+  const parte = m => `${m.half === 15 ? 'vale' : 'pagamento'} ${brl(m.valor)} − contas ${brl(m.contas)} = ${brl(m.sobra)}`;
+  const tem = [ms[15], ms[30]].filter(m => m.valor > 0 || m.contas > 0);
+  return tem.length ? ` Por data: ${tem.map(parte).join(' · ')}.` : '';
+}
 const dayLabel = date => (date ? `${date.slice(8, 10)}/${date.slice(5, 7)}` : '');
 const billLabel = b => `${b.name}${b.due ? ` (dia ${b.due})` : ''}`;
 const plural = (n, one, many) => `${n} ${n === 1 ? one : many}`;
@@ -507,7 +534,7 @@ export function planSplit(buckets = [], monthly = 0, percentages = null) {
 const splitText = rows => rows.map(r => `${r.name} ${pctLabel(r.percentage)} = ${brl(r.amount)}${r.stays ? ' (fica na conta)' : ''}`).join(' · ');
 
 export const HELP_TEXT =
-  'Posso responder na hora, sem IA: saldo, quanto sobra no fim do mês, o que vence, quanto dá para aportar, "e se eu aportar 300?", como estão os aportes, patrimônio, onde você mais gasta, quanto fica líquido se resgatar, ganho real acima da inflação, "quando chego em 10 mil?" e se a caixinha bate com o banco. Também faço, sempre pedindo Confirmar antes: "gastei 20 no uber", "aportei 86 no cofrinho", "depositei 100 na conta", "saquei 200 do tesouro", "transferi 100 do cofrinho para a conta", "recebi 12,50 de MXRF11", "paguei a internet", "muda o plano para 600", "muda o Tesouro para 40%", "meu salário cai no último dia do mês", "este mês o salário cai dia 28" e "o vale cai dia 20". Depois, "desfaz" desfaz o último. Também digo se tem versão nova do app ("tem versão nova?") e atualizo com backup antes ("atualiza o app"). Nas datas comemorativas: "quanto posso gastar no presente?", "dá para comprar um fone de 300?", "quanto meu patrimônio cresceu?" e "revisar minhas metas". E ainda: "resumo do mês", "quanto vou receber de proventos?", "minha renda passiva cobre a meta?" e "como está minha reserva?". Para abrir uma tela: "abre gastos". Para ver um gráfico na hora, em qualquer tela: "mostra meus gastos por categoria", "mostra a evolução do patrimônio", "gráfico dos proventos" e "mostra minha carteira". Calculadora: "quanto rende 1000 em 12 meses a 1%?", "guardando 200 por mês, quando chego em 5 mil?", "quanto guardar por mês para ter 10 mil em 2 anos?", "parcela de 3000 em 10x a 2%" e "o que é CDI?".';
+  'Posso responder na hora, sem IA: saldo, quanto sobra no fim do mês, o que vence, quanto dá para aportar, "e se eu aportar 300?", como estão os aportes, patrimônio, onde você mais gasta, quanto fica líquido se resgatar, ganho real acima da inflação, "quando chego em 10 mil?" e se a caixinha bate com o banco. Também faço, sempre pedindo Confirmar antes: "gastei 20 no uber", "aportei 86 no cofrinho", "depositei 100 na conta", "saquei 200 do tesouro", "transferi 100 do cofrinho para a conta", "recebi 12,50 de MXRF11", "paguei a internet", "muda o plano para 600", "muda o Tesouro para 40%", "meu salário cai no último dia do mês", "este mês o salário cai dia 28" e "o vale cai dia 20". Depois, "desfaz" desfaz o último. Também digo se tem versão nova do app ("tem versão nova?") e atualizo com backup antes ("atualiza o app"). Nas datas comemorativas: "quanto posso gastar no presente?", "dá para comprar um fone de 300?", "quanto meu patrimônio cresceu?" e "revisar minhas metas". E ainda: "resumo do mês", "quanto vou receber de proventos?", "minha renda passiva cobre a meta?" e "como está minha reserva?". Agora também: "quanto sobra do vale?" e "do pagamento?" (cada data separada), "quanto gastei ontem / esta semana / com uber?", "quanto entrou este mês?", "saldo do dia 15", contas fixas, parcelas que faltam, maior conta, orçamento, "onde posso economizar?", "gastei mais que mês passado?", férias ("quanto vou receber de férias?"), divisão do plano em R$, sequência de aportes, colchão, "quanto aportei este ano / em novembro?", quanto tem e rende cada bucket, qual rende mais, "quanto rendi este mês?", cotas, preço médio, DY, "quantas cotas para ganhar 100 por mês?", lucro nos FIIs, saques, mês mais forte, marcos, relatório, retrospectiva, previsto x realizado, projeção, consignado, antecipar parcelas, aposentadoria, "1000 rende mais no tesouro ou no cdb?", imposto de renda (bens e direitos), Selic, CDI, IPCA, último backup e gasto com IA. E faço (com Confirmar): conta nova, fixa ou parcelada ("comprei uma tv de 1200 em 10x"), "a luz veio 180", "a internet vence dia 12", "tira a netflix", "desmarca a internet", "copia as contas para janeiro", "corrige o gasto do uber para 25", "apaga o último gasto", "ajusta o saldo para 1520", "meu salário agora é 2800", "vou tirar férias em março", "comprei 10 cotas de MXRF11 a 9,80", "vendi 5 cotas", "cadastra ITSA4", "muda a taxa do cofrinho para 102% do cdi", "o cofrinho no banco está 1530", "faz o aporte do mês", "muda o colchão para 300", "cria uma meta de 5 mil", "faz um backup", "me chama de Abner", "me lembra de pagar a luz". Na hora, sem perguntar (com Desfazer): tema escuro, esconder valores, zoom, animações, voz e "atualiza as cotações". Para abrir qualquer tela: "abre gastos", "abre o simulador de consignado", "abre o tesouro selic". Para ver um gráfico na hora, em qualquer tela: "mostra meus gastos por categoria", "mostra a evolução do patrimônio", "gráfico dos proventos" e "mostra minha carteira". Calculadora: "quanto rende 1000 em 12 meses a 1%?", "guardando 200 por mês, quando chego em 5 mil?", "quanto guardar por mês para ter 10 mil em 2 anos?", "parcela de 3000 em 10x a 2%" e "o que é CDI?".';
 
 // ---------- Respostas dos lançamentos ----------
 const MOV_TYPES = ['aporte', 'deposito', 'saque', 'transferir', 'provento'];
@@ -553,10 +580,11 @@ function movimentoAnswer(intent, f) {
       glow: 'conta',
       action: {
         kind: 'deposito',
-        label: `Depósito: ${intent.category || 'Outro'} · ${v}`,
+        label: `Depósito: ${intent.note || intent.category || 'Outro'} · ${v}`,
         details: [`Entra na conta corrente hoje. Saldo fica ${brl(round((f.balance || 0) + intent.amount))}.`],
         amount: intent.amount,
-        category: intent.category || 'Outro'
+        category: intent.category || 'Outro',
+        ...(intent.note ? { note: intent.note } : {})
       }
     };
   }
@@ -661,6 +689,7 @@ function respondBase(intent, f = {}) {
     return salaryAnswer(intent, f);
   }
   if (EXTRA_TYPES.includes(intent.type)) return extraAnswer(intent, f);
+  if (APP_TYPES.includes(intent.type)) return appAnswer(intent, f);
   switch (intent.type) {
     case 'vazio':
       return { text: 'Pode perguntar ou pedir. Ex.: "quanto sobra no fim do mês?"', mood: 'calma' };
@@ -676,7 +705,7 @@ function respondBase(intent, f = {}) {
       const toPay = round((f.bills || []).reduce((s, b) => s + Math.max(0, b.left), 0));
       const toCome = round((f.incomes || []).filter(i => i.date > f.today).reduce((s, i) => s + i.amount, 0));
       return {
-        text: `Previsto para o fim do mês: ${brl(f.projected)}. É o saldo de hoje (${brl(f.balance)}) + ${brl(toCome)} que ainda entram − ${brl(toPay)} de contas que faltam pagar.${f.projected < 0 ? ' Vai faltar dinheiro: vale rever alguma conta ou adiar um gasto.' : ''}`,
+        text: `Previsto para o fim do mês: ${brl(f.projected)}. É o saldo de hoje (${brl(f.balance)}) + ${brl(toCome)} que ainda entram − ${brl(toPay)} de contas que faltam pagar.${f.projected < 0 ? ' Vai faltar dinheiro: vale rever alguma conta ou adiar um gasto.' : ''}${metadesTexto(f)}`,
         mood: f.projected < 0 ? 'alerta' : 'calma',
         glow: 'previsto'
       };
@@ -794,7 +823,7 @@ function respondBase(intent, f = {}) {
     case 'entradas': {
       const next = (f.incomes || []).filter(i => i.date > f.today);
       if (!next.length) return { text: 'Não há mais entradas programadas neste mês.', mood: 'calma' };
-      return { text: `Ainda entram: ${next.map(i => `${i.label || 'entrada'} ${brl(i.amount)} em ${dayLabel(i.date)}`).join(' · ')}.`, mood: 'calma' };
+      return { text: `Ainda entram: ${next.map(i => `${i.label || 'entrada'} ${brl(i.amount)} em ${dayLabel(i.date)}`).join(' · ')}.${metadesTexto(f)}`, mood: 'calma' };
     }
     case 'gasto': {
       const note = intent.note || intent.category[0].toUpperCase() + intent.category.slice(1);
@@ -806,10 +835,11 @@ function respondBase(intent, f = {}) {
         action: {
           kind: 'gasto',
           label: `Gasto: ${note} · ${brl(intent.amount)}`,
-          details: [`Categoria: ${intent.category}`, `Sai da conta corrente hoje. Saldo fica ${brl(after)}.`],
+          details: [`Categoria: ${intent.category}`, `Sai da conta corrente ${intent.date ? `em ${intent.date.slice(8, 10)}/${intent.date.slice(5, 7)}` : 'hoje'}. Saldo fica ${brl(after)}.`],
           amount: intent.amount,
           note,
-          category: intent.category
+          category: intent.category,
+          ...(intent.date ? { date: intent.date } : {})
         }
       };
     }
