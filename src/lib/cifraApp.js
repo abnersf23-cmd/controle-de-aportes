@@ -124,7 +124,7 @@ export function findName(list, text, name = x => x.name) {
   );
 }
 // Palavras comuns demais para identificar um bucket ou conta sozinhas.
-const STOP_NOMES = new Set(['conta', 'contas', 'mensal', 'fundo', 'banco', 'meu', 'minha']);
+const STOP_NOMES = new Set(['conta', 'contas', 'mensal', 'fundo', 'banco', 'meu', 'minha', 'rende', 'rendimento', 'mais']);
 
 const buckets = f => (f.buckets || []).filter(b => b.kind !== 'account');
 const items = f => (f.raw?.expenses || []).find(r => r.month === f.month)?.items?.filter(i => String(i.name || '').trim()) || [];
@@ -191,6 +191,17 @@ export function parseApp(input, f = {}) {
   const nums = numbersIn(text);
   const pergunta = Q.test(t) || /\?\s*$/.test(text);
 
+  // "paguei a internet" quando ela já está paga: o leitor antigo não acha conta em aberto e
+  // mandava para a IA. Com conta em aberto, quem lança o pagamento continua sendo o leitor antigo.
+  if (/^(paguei|pago|quitei|ja paguei)\b/.test(t) && !nums.length) {
+    const aberta = findName(
+      (f.bills || []).filter(b => b.left > 0),
+      t
+    );
+    const item = findName(items(f), t);
+    if (!aberta && item) return { type: 'conta-ja-paga', name: item.name };
+  }
+
   // ----- Conversa -----
   if (/^(muito )?(obrigad[oa]|obg|valeu|vlw|brigad[oa]|agradeco|thanks)\b/.test(t)) return { type: 'conversa', kind: 'obrigado' };
   if (/^(tudo (bem|bom|certo|joia)|como (vai|voce esta|voce ta|ta voce)|beleza|blz|e ai)\b/.test(t)) return { type: 'conversa', kind: 'tudo-bem' };
@@ -216,8 +227,9 @@ export function parseApp(input, f = {}) {
       qual: taxa[taxa.length - 2] === 'inflacao' ? 'ipca' : taxa.find(x => ['selic', 'cdi', 'ipca', 'dolar'].includes(x)) || 'selic'
     };
   if (/(atualiza|atualizar|busca|buscar|puxa) (a |as )?(cotacao do dolar|dolar)/.test(t)) return { type: 'dolar-atualizar' };
+  if (/(atualiza|atualizar|busca|buscar|puxa) (a |as |o )?(taxas|selic|cdi|ipca|(cotacao|taxa) (da |do )?(selic|cdi|ipca))/.test(t))
+    return { type: 'taxas-atualizar' };
   if (/(atualiza|atualizar|busca|buscar|puxa) (a |as )?(cotacoes|cotacao|precos dos (fiis|ativos)|precos)/.test(t)) return { type: 'cotacoes-atualizar' };
-  if (/(atualiza|atualizar|busca|buscar) (a |as )?taxas/.test(t)) return { type: 'taxas-atualizar' };
 
   // ----- Configurações (sem Confirmar: é só tela) -----
   if (/(tema|modo) (escuro|noturno|dark)|(liga|ativa|coloca|poe|muda para|muda pro) (o )?(tema |modo )?(escuro|dark)/.test(t))
@@ -473,8 +485,12 @@ export function parseApp(input, f = {}) {
       total: total ? numbersIn(total[0]).slice(-1)[0] : null
     };
   }
-  if (/^(cadastra|cadastrar|adiciona|adicionar|inclui|incluir|cria|criar|coloca|colocar|segue|seguir|acompanha|acompanhar)\b/.test(t) && tickerNovo && !ativo)
-    return { type: 'ativo-novo', ticker: tickerNovo.toUpperCase(), tipo: /\bfii\b|fundo/.test(t) || /11$/.test(tickerNovo) ? 'fii' : 'acao' };
+  if (/^(cadastra|cadastrar|adiciona|adicionar|inclui|incluir|cria|criar|coloca|colocar|segue|seguir|acompanha|acompanhar)\b/.test(t) && (tickerNovo || ativo))
+    return {
+      type: 'ativo-novo',
+      ticker: (ativo?.ticker || tickerNovo).toUpperCase(),
+      tipo: /\bfii\b|fundo/.test(t) || /11$/.test(ativo?.ticker || tickerNovo) ? 'fii' : 'acao'
+    };
   if (/\b(dy|dividend yield|yield|yoc|yield on cost)\b/.test(t)) return { type: 'dy', stockId: ativo?.id || null };
   if (/quantas cotas (eu )?(preciso|para|pra|de)|cotas (para|pra) (ganhar|receber|ter)/.test(t))
     return { type: 'cotas-para-renda', stockId: ativo?.id || null, target: nums.filter(v => v > 0).slice(-1)[0] || null };
@@ -512,6 +528,13 @@ export function parseApp(input, f = {}) {
   if (/^(cria|criar|crie|adiciona|adicionar|novo|nova|abre|abrir|abri)\b.*\b(bucket|investimento|caixinha|cofrinho novo|aplicacao)\b/.test(t) && !bk)
     return { type: 'abrir-explicando', tab: 'investimentos', kind: 'bucket-novo' };
   if (
+    /(qual|quais|que) (investimento|bucket|aplicacao|caixinha)s? (rende|rendem|paga|pagam|esta rendendo|ta rendendo) mais|o que (mais )?rende mais|ranking|melhor rendimento|rende mais/.test(
+      t
+    ) &&
+    !/(tesouro ou|cdb ou|lci ou| ou )/.test(t)
+  )
+    return { type: 'ranking-rendimento' };
+  if (
     bk &&
     bk.kind !== 'stocks' &&
     (pergunta || /\b(saldo|taxa|rendimento)\b/.test(t)) &&
@@ -524,13 +547,6 @@ export function parseApp(input, f = {}) {
       bucketId: bk.id,
       aspect: /taxa|juros|quanto (rende|paga)\b|rende (por|ao) (mes|ano)/.test(t) ? 'taxa' : /rend/.test(t) ? 'rendimento' : 'tudo'
     };
-  if (
-    /(qual|quais|que) (investimento|bucket|aplicacao|caixinha)s? (rende|rendem|paga|pagam|esta rendendo|ta rendendo) mais|o que (mais )?rende mais|ranking|melhor rendimento|rende mais/.test(
-      t
-    ) &&
-    !/(tesouro ou|cdb ou|lci ou| ou )/.test(t)
-  )
-    return { type: 'ranking-rendimento' };
   if (
     /^(quanto|qto) (eu )?(ja )?(rendi|ganhei de rendimento|ganhei de juros|os investimentos renderam|a carteira rendeu|rendeu)\b|quanto (rendeu|renderam) (sozinho|sozinhos|de juros)|rendeu sozinho/.test(
       t

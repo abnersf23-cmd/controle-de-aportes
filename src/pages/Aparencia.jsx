@@ -124,6 +124,15 @@ export default function Aparencia() {
   const [zoom, setZoom] = useZoom();
   const [compact, setCompact] = useCompact();
   const [hidden, setHidden] = useHideValues();
+  // O Cifra também muda tema e animações: esta tela acompanha se estiver aberta.
+  useEffect(() => {
+    const sync = e => {
+      if (e.detail?.key === 'tema') setDark(e.detail.on);
+      if (e.detail?.key === 'animacoes') setMotion(e.detail.on);
+    };
+    window.addEventListener('preferencia-de-tela', sync);
+    return () => window.removeEventListener('preferencia-de-tela', sync);
+  }, []);
   useEffect(() => {
     document.documentElement.classList.toggle('dark', dark);
     write('tema', dark ? 'escuro' : 'claro');

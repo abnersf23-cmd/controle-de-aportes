@@ -175,6 +175,12 @@ function SectionTabs({ items, active, goTo }) {
 
 function ThemeToggle() {
   const [dark, setDark] = useState(() => document.documentElement.classList.contains('dark'));
+  // O Cifra também muda o tema ("liga o tema escuro"): o botão acompanha.
+  useEffect(() => {
+    const sync = e => e.detail?.key === 'tema' && setDark(e.detail.on);
+    window.addEventListener('preferencia-de-tela', sync);
+    return () => window.removeEventListener('preferencia-de-tela', sync);
+  }, []);
   useEffect(() => {
     document.documentElement.classList.toggle('dark', dark);
     try {

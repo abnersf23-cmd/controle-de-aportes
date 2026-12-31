@@ -37,18 +37,46 @@ async function patchSetting(key, patch, defaults = {}) {
   await db.settings.put({ key, value: { ...defaults, ...(raw || {}), ...patch } });
   return () => (raw === undefined ? db.settings.delete(key) : db.settings.put({ key, value: raw }));
 }
-// A planilha inteira (todos os meses + contas fixas): é pouca coisa e o Desfazer volta exatamente.
+// Desfazer da planilha (Gastos mensais + contas fixas): compara antes, logo depois e na hora do
+// Desfazer. Só volta a linha que o Cifra mexeu E que ninguém mudou depois; o que você editou
+// na tela depois da ação fica como está.
+const TABELAS_PLANILHA = ['expenses', 'fixed'];
+const porId = rows => new Map(rows.map(r => [r.id, r]));
+const igual = (a, b) => JSON.stringify(a) === JSON.stringify(b);
 async function snapPlanilha() {
-  const [expenses, fixed] = await Promise.all([db.expenses.toArray(), db.fixed.toArray()]);
-  return async () => {
+  const antes = {};
+  for (const t of TABELAS_PLANILHA) antes[t] = porId(await db[t].toArray());
+  let depois = null;
+  const fechar = async () => {
+    depois = {};
+    for (const t of TABELAS_PLANILHA) depois[t] = porId(await db[t].toArray());
+  };
+  const volta = async () => {
+    if (!depois) await fechar(); // erro no meio da ação: volta tudo o que ela chegou a gravar
+    let mantidas = 0;
     await db.transaction('rw', db.expenses, db.fixed, async () => {
-      await db.expenses.clear();
-      await db.fixed.clear();
-      if (expenses.length) await db.expenses.bulkPut(expenses);
-      if (fixed.length) await db.fixed.bulkPut(fixed);
+      for (const t of TABELAS_PLANILHA) {
+        const agora = porId(await db[t].toArray());
+        const ids = new Set([...antes[t].keys(), ...depois[t].keys()]);
+        for (const id of ids) {
+          const a = antes[t].get(id),
+            d = depois[t].get(id),
+            n = agora.get(id);
+          if (igual(a, d)) continue; // o Cifra não mexeu nesta linha
+          if (!igual(n, d)) {
+            mantidas++; // mudou de novo depois da ação: não passo por cima
+            continue;
+          }
+          if (a) await db[t].put(a);
+          else await db[t].delete(id);
+        }
+      }
     });
     cifraEvent('planilha');
+    if (mantidas) throw new Error('Desfeito em parte: você editou essa conta depois, e a sua edição ficou como está.');
   };
+  volta.fechar = fechar;
+  return volta;
 }
 async function monthRecord(month) {
   const rec = await db.expenses.where('month').equals(month).first();
@@ -89,6 +117,7 @@ const flag = (key, className, on) => {
   lsSet(key, on ? 'on' : 'off');
   window.dispatchEvent(new CustomEvent('preferencia-de-tela', { detail: { key, on } }));
 };
+const avisaTela = (key, on) => window.dispatchEvent(new CustomEvent('preferencia-de-tela', { detail: { key, on } }));
 const ZOOMS = [0.8, 0.9, 1, 1.1];
 async function zoomAtual() {
   const r = await fetch('/__zoom');
@@ -106,18 +135,22 @@ async function runConfig(a) {
     const dark = a.value === 'escuro';
     document.documentElement.classList.toggle('dark', dark);
     lsSet('tema', dark ? 'escuro' : 'claro');
+    avisaTela('tema', dark);
     return () => {
       document.documentElement.classList.toggle('dark', antes);
       lsSet('tema', antes ? 'escuro' : 'claro');
+      avisaTela('tema', antes);
     };
   }
   if (a.key === 'animacoes') {
     const antes = lsGet('animacoes');
     document.documentElement.classList.toggle('no-motion', !a.value);
     lsSet('animacoes', a.value ? 'on' : 'off');
+    avisaTela('animacoes', Boolean(a.value));
     return () => {
       document.documentElement.classList.toggle('no-motion', antes === 'off');
       lsSet('animacoes', antes);
+      avisaTela('animacoes', antes !== 'off');
     };
   }
   if (a.key === 'valores' || a.key === 'compacto') {
@@ -193,6 +226,7 @@ export async function runAppAction(a, { ops = null } = {}) {
     case 'lembrete-conta': {
       const volta = await snapPlanilha();
       if (a.due) await editItem(today().slice(0, 7), a.itemId, { due: a.due }, true);
+      await volta.fechar();
       const voltaCfg = await patchSetting(REMINDERS_KEY, { contas: true }, REMINDER_DEFAULTS);
       return {
         message: 'Combinado: aviso no dia do vencimento.',
@@ -224,7 +258,8 @@ export async function runAppAction(a, { ops = null } = {}) {
     }
     case 'taxas-atualizar': {
       const v = await fetchMarketRates();
-      return { message: `Taxas atualizadas: Selic ${v.selic?.value ?? '—'}%, CDI ${v.cdi?.value ?? '—'}%, IPCA ${v.ipca?.value ?? '—'}%.`, undo: null };
+      const p = x => (x?.value == null ? '—' : `${Number(x.value).toLocaleString('pt-BR')}%`);
+      return { message: `Taxas atualizadas: Selic ${p(v.selic)}, CDI ${p(v.cdi)}, IPCA ${p(v.ipca)}.`, undo: null };
     }
     case 'renda': {
       const before = await patchIncomePlan(a.patch);
@@ -279,11 +314,13 @@ export async function runAppAction(a, { ops = null } = {}) {
         throw e;
       }
       cifraEvent('planilha');
+      await volta.fechar();
       return { message: `"${a.name}" adicionada em Gastos mensais.`, undo: volta };
     }
     case 'conta-editar': {
       const volta = await snapPlanilha();
       await editItem(a.month, a.itemId, a.patch, a.sempre);
+      await volta.fechar();
       return { message: 'Conta atualizada.', undo: volta };
     }
     case 'conta-remover': {
@@ -297,6 +334,7 @@ export async function runAppAction(a, { ops = null } = {}) {
         await db.expenses.update(cur.id, { items: (cur.items || []).filter(i => i.id !== a.itemId) });
       }
       cifraEvent('planilha');
+      await volta.fechar();
       return { message: `"${item.name}" removida.`, undo: volta };
     }
     case 'conta-desmarcar': {
@@ -322,6 +360,7 @@ export async function runAppAction(a, { ops = null } = {}) {
       if (!src) throw new Error('O mês de origem está vazio.');
       await duplicateExpenses(src, [a.to], { incomes: false, mode: 'merge' });
       cifraEvent('planilha');
+      await volta.fechar();
       return { message: 'Contas copiadas.', undo: volta };
     }
     case 'ferias': {
@@ -400,11 +439,12 @@ export async function runAppAction(a, { ops = null } = {}) {
       await db.buckets.update(b.id, {
         bank_checks: withCheck(b, { date: today(), bank: c.bank, app: c.app, diff: c.diff, status: c.status, adjusted: false })
       });
-      return { message: 'Conferência registrada.', undo: () => db.buckets.update(b.id, { bank_checks: antes || [] }) };
+      return { message: 'Conferência registrada.', undo: () => voltaCampo(b.id, 'bank_checks', antes) };
     }
     case 'bucket-arquivar': {
+      const antes = (await db.buckets.get(a.bucketId))?.archived;
       await precisaOps(ops, 'updateBucket')(a.bucketId, { archived: true });
-      return { message: 'Arquivado.', undo: () => db.buckets.update(a.bucketId, { archived: false }) };
+      return { message: 'Arquivado.', undo: () => voltaCampo(a.bucketId, 'archived', antes) };
     }
     case 'aporte-mes': {
       const mark = precisaOps(ops, 'mark');
@@ -461,6 +501,14 @@ export async function runAppAction(a, { ops = null } = {}) {
     default:
       return null;
   }
+}
+
+// Volta um campo do bucket como era, inclusive "não existia" (sem deixar um [] ou false no lugar).
+async function voltaCampo(id, campo, antes) {
+  const cur = await db.buckets.get(id);
+  if (!cur) return;
+  const { [campo]: _fora, ...resto } = cur;
+  await db.buckets.put(antes === undefined ? resto : { ...resto, [campo]: antes });
 }
 
 // Muda uma linha da planilha. `sempre`: leva para os próximos meses (conta fixa).

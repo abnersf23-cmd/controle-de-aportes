@@ -24,6 +24,7 @@ import { monthUsage } from './cifraUsage';
 import { nameKey } from './text';
 
 export const APP_TYPES = [
+  'conta-ja-paga',
   'conversa',
   'taxa-mercado',
   'dolar-atualizar',
@@ -196,6 +197,12 @@ const CONFIG_LABEL = {
 };
 
 const RESP = {
+  'conta-ja-paga'(i, f) {
+    const bs = (f.bills || []).filter(b => nameKey(b.name) === nameKey(i.name));
+    if (!bs.length) return { text: `${i.name} não tem valor para pagar neste mês na planilha.`, mood: 'calma', goTo: 'gastos' };
+    const det = bs.map(b => `${b.half === 15 ? 'vale (dia 15)' : 'pagamento (dia 30)'} ${brl(b.value)}`).join(' e ');
+    return { text: `${i.name} já está paga neste mês: ${det}. Para desmarcar, diga "desmarca ${nameKey(i.name)}".`, mood: 'feliz', goTo: 'gastos' };
+  },
   conversa(i, f) {
     const nome = raw(f).perfil?.nome ? `, ${raw(f).perfil.nome}` : '';
     if (i.kind === 'obrigado') return { text: `De nada${nome}! Precisando, é só falar.`, mood: 'feliz' };
@@ -865,7 +872,9 @@ const RESP = {
   'venda-cotas'(i, f) {
     return tradeAnswer(i, f, 'sell');
   },
-  'ativo-novo'(i) {
+  'ativo-novo'(i, f) {
+    if ((data(f).stocks || []).some(s => String(s.ticker).toUpperCase() === i.ticker))
+      return { text: `${i.ticker} já está em FIIs e Ações. Para lançar cotas: "comprei 10 cotas de ${i.ticker} a 9,80".`, mood: 'calma', goTo: 'acoes' };
     return {
       text: `Cadastro ${i.ticker} em FIIs e Ações?`,
       mood: 'pensando',
@@ -1071,8 +1080,14 @@ const RESP = {
     const p = i.period;
     const meses = p.month ? [p.month] : monthsBetween(`${String(p.from).slice(0, 7)}`, String(p.to).slice(0, 7) > f.month ? f.month : String(p.to).slice(0, 7));
     const earned = round(meses.reduce((s, m) => s + closingOf(f, m).patrimony.earned, 0));
+    // O Fechamento conta FIIs e ações pelo custo: a subida ou queda da cotação fica de fora.
+    const acoes = (data(f).stocks || [])
+      .filter(s => stockQuantity(s) > 0)
+      .map(s => ({ mkt: stockMarketValue(s, quoteOf(f, s)), custo: stockInvested(s) }))
+      .filter(x => x.mkt != null);
+    const cot = acoes.length ? round(acoes.reduce((s, x) => s + x.mkt - x.custo, 0)) : null;
     return {
-      text: `${capital(p.label)} os investimentos renderam ${brl(earned)} (variação do patrimônio − aportes + saques, igual ao Fechamento).${p.month === f.month ? ' O mês ainda não acabou.' : ''}`,
+      text: `${capital(p.label)} os investimentos renderam ${brl(earned)} (variação do patrimônio − aportes + saques, igual ao Fechamento).${p.month === f.month ? ' O mês ainda não acabou.' : ''}${cot != null && Math.abs(cot) >= 0.01 ? ` A cotação dos FIIs e ações fica de fora: hoje eles estão ${cot >= 0 ? '+' : '−'}${brl(Math.abs(cot))} em relação ao que você pagou.` : ''}`,
       mood: earned >= 0 ? 'feliz' : 'calma'
     };
   },

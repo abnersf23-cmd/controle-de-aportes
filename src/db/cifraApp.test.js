@@ -64,6 +64,28 @@ describe('ações do Cifra no banco', () => {
     expect(await tudo()).toEqual(antes);
   });
 
+  it('Desfazer da planilha não apaga o que você editou depois', async () => {
+    const r = await runAppAction({ kind: 'conta-nova', month, name: 'Academia', value: 90, half: 30, due: 5, tipo: 'unica' });
+    // você muda a Luz na tela depois da ação do Cifra
+    const rec = await db.expenses.get('e1');
+    await db.expenses.update('e1', { items: rec.items.map(i => (i.id === 'luz' ? { ...i, pagamento: 170 } : i)) });
+    await expect(r.undo()).rejects.toThrow(/Desfeito em parte/);
+    const depois = await db.expenses.get('e1');
+    expect(depois.items.find(i => i.id === 'luz').pagamento).toBe(170); // sua edição ficou
+  });
+
+  it('Desfazer da planilha volta tudo quando ninguém mexeu depois', async () => {
+    await db.expenses.add({ id: 'e2', month: '2000-01', items: [{ id: 'x', name: 'Outra', vale: 0, pagamento: 10 }], fixed_applied: [] });
+    const antes = await tudo();
+    const r = await runAppAction({ kind: 'conta-nova', month, name: 'Academia', value: 90, half: 30, tipo: 'fixa' });
+    await db.expenses.update('e2', { items: [{ id: 'x', name: 'Outra', vale: 0, pagamento: 99 }] }); // outro mês, sem relação
+    await r.undo();
+    const depois = await tudo();
+    expect(depois.fixed).toEqual(antes.fixed);
+    expect((await db.expenses.get('e1')).items).toEqual(antes.expenses.find(e => e.id === 'e1').items);
+    expect((await db.expenses.get('e2')).items[0].pagamento).toBe(99);
+  });
+
   it('compra de cotas sai da conta e o Desfazer tira as duas coisas', async () => {
     const r = await runAppAction({ kind: 'compra-cotas', stockId: 'mx', quantity: 10, amount: 98, ticker: 'MXRF11', fromAccount: true });
     const s = await db.stocks.get('mx');

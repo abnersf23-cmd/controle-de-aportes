@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { parseIntent, respond } from './cifra';
 import { parseApp, parsePeriod } from './cifraApp';
 import { metades } from './cifraAppRespostas';
+import { corrigirFrase } from './cifraFuzzy';
 
 import { facts } from './__fixtures__/cifraFacts';
 
@@ -169,5 +170,28 @@ describe('Correções do pacote A', () => {
   });
   it('pergunta de opinião continua indo para a IA', () => {
     expect(parseApp('vale a pena antecipar a parcela da tv?', facts)).toBe(null);
+  });
+});
+
+describe('check-up com os dados reais (31/12)', () => {
+  const comDolar = { ...facts, buckets: [...facts.buckets, { id: 'usd', name: 'Dólar (Wise Rende+)', kind: 'normal', percentage: 0, balance: 0 }] };
+  it('"cadastra ITSA4" não vira ITSA44 e ativo repetido não é cadastrado de novo', () => {
+    expect(corrigirFrase('cadastra ITSA4', facts).texto).toBe('cadastra ITSA4');
+    expect(corrigirFrase('cadastra MXRF11', facts).texto).toBe('cadastra MXRF11');
+    expect(ask('cadastra MXRF11').text).toMatch(/já está em FIIs e Ações/);
+    expect(ask('cadastra MXRF11').action).toBeUndefined();
+  });
+  it('"rende mais" não acha o bucket "Dólar (Wise Rende+)"', () => {
+    expect(parseIntent('qual investimento rende mais?', comDolar).type).toBe('ranking-rendimento');
+  });
+  it('"paguei" uma conta já paga responde, sem ir para a IA', () => {
+    expect(parseIntent('paguei a faculdade', facts)).toMatchObject({ type: 'conta-ja-paga', name: 'Faculdade' });
+    expect(ask('paguei a faculdade').text).toMatch(/já está paga/);
+    expect(parseIntent('paguei a internet', facts).type).toBe('pagar'); // em aberto: continua lançando o pagamento
+  });
+  it('"atualiza a selic" busca as taxas, não as cotações dos FIIs', () => {
+    expect(parseIntent('atualiza a selic', facts).type).toBe('taxas-atualizar');
+    expect(parseIntent('atualiza a cotação da selic', facts).type).toBe('taxas-atualizar');
+    expect(parseIntent('atualiza as cotações', facts).type).toBe('cotacoes-atualizar');
   });
 });
